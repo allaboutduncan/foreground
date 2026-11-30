@@ -1,0 +1,114 @@
+# Foreground
+
+A self-hosted Flask service for an always-on screen. It shows a grid of widget cards, and any
+widget can take the full screen when a trigger fires (a record plays, a meeting starts, a
+schedule fires). Widgets are folders. Outside devices drive widgets by posting events over a
+token-protected HTTP API. Runs as one Docker container on a trusted home or office network.
+
+Read `README.md` for user-facing behavior, `docs/widgets.md` for the widget contract and
+`docs/theming.md` for tokens and CSS hooks. Do not duplicate their content here.
+
+## Commands
+
+```bash
+pip install -e ".[dev]"
+
+pytest --ignore=tests/e2e                    # unit tests, about 3 seconds
+pytest tests/e2e --browser-channel chrome    # browser tests, uses installed Chrome
+pytest tests/e2e                             # same, after `playwright install chromium`
+
+# Run locally without Docker
+FOREGROUND_CONFIG_DIR=./config FOREGROUND_WIDGETS_DIR=./widgets FOREGROUND_DATA_DIR=./data \
+  EVENT_TOKEN=dev flask --app foreground run --port 8080
+
+bash tests/docker_smoke.sh                   # builds the image and checks it end to end
+```
+
+Run the unit suite before every commit. Run the browser suite when touching anything under
+`foreground/static/`, `foreground/templates/` or a widget's `index.html`.
+
+## Layout
+
+| Path | Responsibility |
+| --- | --- |
+| `foreground/__init__.py` | `create_app()`: wires everything together |
+| `foreground/manifest.py` | Parse and validate one `widget.yaml` |
+| `foreground/config.py` | Parse `foreground.yaml`, resolve theme. Never raises. |
+| `foreground/arbiter.py` | Focus rules: claims, priority, ttl, pin, dismiss. Pure logic. |
+| `foreground/bus.py` | In-process pub/sub with bounded per-subscriber queues |
+| `foreground/registry.py` | Discover widgets, load backends, build instances, dispatch events |
+| `foreground/context.py` | The `ctx` object handed to a widget backend |
+| `foreground/scheduler.py` | APScheduler wrapper |
+| `foreground/routes/api.py` | JSON API: state, events, stream, control, focus |
+| `foreground/routes/pages.py` | Display page, control page, widget files, `custom.css` |
+| `foreground/static/` | `theme.css`, `sdk.js` (widget SDK), display and control page JS and CSS |
+| `foreground/widgets/` | Built-in widgets: clock, iframe, weather, now-playing, status, slideshow |
+| `tests/fixtures/widgets/` | Test widgets, including two that fail on purpose |
+
+## Rules that must hold
+
+- **One worker.** Focus state and the event bus live in memory. gunicorn runs `--workers 1`
+  with threads. Never add workers or move state out of process without redesigning both.
+- **A broken widget never stops the app.** Bad manifests, backends that raise, and routes that
+  cannot be registered mark that one widget failed. Keep every widget-loading path inside a
+  try that ends in "failed", not in a crash.
+- **A bad config never stops the app.** `load_config` collects problems and returns.
+- **Theme tokens only.** Every colour, gap, radius and font comes from a `--fg-*` variable in
+  `theme.css`. No literal colours in widget HTML or page CSS; a test enforces this.
+- **Stable hooks are a public contract.** The class names and `data-*` attributes listed in
+  `docs/theming.md` cannot be renamed or removed. A design pass replaces stylesheets only.
+- **No frontend build step and no JS framework.** Plain HTML, CSS and JavaScript.
+- **Widget iframes are never reloaded** when a card changes view. Animations must carry
+  through the fullscreen transition.
+- **The display page owns the only event stream** and forwards events into widget iframes
+  with `postMessage`. Widgets do not open their own stream.
+- **DOM writes use `textContent`**, never `innerHTML`, for anything from events or settings.
+  URLs from events or settings are scheme-checked before use.
+- **Docs cannot drift.** `tests/test_docs.py` checks that every token, SDK function, `ctx`
+  member and hook is documented. Update the docs in the same change as the code.
+
+## Conventions
+
+- Tests first: write the failing test, watch it fail, then implement.
+- Conventional commit prefixes: `feat:`, `fix:`, `docs:`, `test:`, `chore:`.
+- Runtime dependencies stay minimal: Flask, gunicorn, PyYAML, APScheduler, tzdata. Widgets
+  that need more list them in their own `requirements.txt`.
+- Built-in widgets follow the same contract as third-party ones. If a built-in needs a core
+  feature, add it to `ctx` or the SDK and document it.
+- Shell scripts keep LF line endings (`.gitattributes`). The server is deployed from a
+  Windows machine, and CRLF breaks the container entrypoint.
+- Module-level `clock` and `opener` in widget backends exist so tests can replace them.
+
+## Key behavior to keep in mind
+
+- Focus: highest priority active claim holds the screen, ties go to the most recent claim,
+  Show pins above everything, Dismiss suppresses a claim until it ends and a new one starts.
+- Event order: backend handlers, then frontends, then manifest event triggers.
+- Priorities: status 80, now-playing 50, others 0.
+- `/api/state` carries `boot_id`. Pages reload themselves when it changes after a reconnect.
+- Schedule triggers run in the container's `TZ`.
+
+## Not built yet
+
+- **Record capture service** for a Raspberry Pi: listens to a turntable, identifies tracks,
+  posts `audio` and `track` events to `now-playing`. Event formats are fixed in `README.md`.
+- **status-pi reporter**: a change in the `allaboutduncan/status-pi` repository to post the
+  `status` event. Format is fixed in `README.md`.
+- **Visual design pass**: current styling is functional only.
+
+## Known issues (deferred from code review)
+
+- Each open display or control page holds one server thread (32 available).
+- A non-string `instance_id` sent to control or focus routes returns 500, not 404.
+- `/api/control/dismiss` accepts cross-site form posts. No Origin or Host checks anywhere.
+- An oversize chunked event body returns 400, not 413.
+- A user widget named like `clock-2` can collide with a second `clock` placement.
+- A widget that fails during `setup` can leave `ctx.every` jobs running.
+- An invalid clock `locale` stops the clock updating.
+- A negative `lost_contact_seconds` leaves status on "unknown".
+- `"meeting": {}` is not treated as a meeting.
+- The status widget's silence check uses wall-clock time, not a monotonic clock.
+
+## Never verified
+
+- The weather widget has only run against a hand-written sample response.
