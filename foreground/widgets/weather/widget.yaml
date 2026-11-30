@@ -1,0 +1,10 @@
+id: weather
+name: Weather
+version: 0.1.0
+author: Foreground
+settings:
+  latitude: {type: float, required: true}
+  longitude: {type: float, required: true}
+  label: {type: str, default: ""}
+  units: {type: str, default: imperial}   # imperial or metric
+  refresh_minutes: {type: int, default: 15}

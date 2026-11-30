@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Weather</title>
+<style>
+  body { display: flex; flex-direction: column; justify-content: center; gap: 2vmin; padding: 5vmin; }
+  .weather-label { font-size: 7vmin; color: var(--fg-text-muted); }
+  .weather-now { display: flex; align-items: baseline; gap: 4vmin; flex-wrap: wrap; }
+  .weather-temp { font-size: 30vmin; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+  .weather-summary { font-size: 10vmin; }
+  .weather-range { font-size: 8vmin; color: var(--fg-text-muted); font-variant-numeric: tabular-nums; }
+  .weather-stale { font-size: 5vmin; color: var(--fg-warn); }
+  .weather-error { font-size: 7vmin; color: var(--fg-text-muted); }
+  .weather-days { display: none; list-style: none; margin: 4vmin 0 0; padding: 0; gap: 3vmin; }
+  .weather-days li { flex: 1; padding: 3vmin; background: var(--fg-surface-raised); border: 1px solid var(--fg-border); border-radius: var(--fg-radius); font-size: 4vmin; }
+  .weather-days .day-name { font-weight: 600; }
+  .weather-days .day-range { color: var(--fg-text-muted); font-variant-numeric: tabular-nums; }
+  html[data-view="fullscreen"] .weather-days { display: flex; }
+  html[data-view="fullscreen"] .weather-temp { font-size: 22vmin; }
+  html[data-view="fullscreen"] .weather-summary { font-size: 8vmin; }
+  html[data-view="fullscreen"] .weather-label, html[data-view="fullscreen"] .weather-range { font-size: 5vmin; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="weather-label" hidden></div>
+<div class="weather-now">
+  <span class="weather-temp"></span>
+  <span class="weather-summary"></span>
+</div>
+<div class="weather-range"></div>
+<div class="weather-stale" hidden>Not updated recently</div>
+<div class="weather-error" hidden></div>
+<ul class="weather-days"></ul>
+<script src="/static/sdk.js"></script>
+<script>
+  Foreground.ready(function (info) {
+    var el = function (name) { return document.querySelector(name); };
+    var REFETCH_MS = 5 * 60 * 1000;
+
+    if (info.settings.label) {
+      el(".weather-label").textContent = info.settings.label;
+      el(".weather-label").hidden = false;
+    }
+
+    function degrees(value) { return Math.round(value) + "°"; }
+
+    function dayName(isoDate) {
+      var parts = isoDate.split("-");
+      var date = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+      return date.toLocaleDateString("en-US", { weekday: "short" });
+    }
+
+    function draw(result) {
+      var data = result.data;
+      el(".weather-stale").hidden = !result.stale;
+      el(".weather-error").hidden = !!data;
+      el(".weather-now").hidden = !data;
+      el(".weather-range").hidden = !data;
+      if (!data) {
+        el(".weather-error").textContent = "Weather is unavailable";
+        el(".weather-days").textContent = "";
+        return;
+      }
+      el(".weather-temp").textContent = degrees(data.current.temp);
+      el(".weather-summary").textContent = data.current.summary;
+      el(".weather-range").textContent = "High " + degrees(data.today.high) + "  Low " + degrees(data.today.low);
+      var list = el(".weather-days");
+      list.textContent = "";
+      data.days.forEach(function (day) {
+        var item = document.createElement("li");
+        var name = document.createElement("div");
+        name.className = "day-name";
+        name.textContent = dayName(day.date);
+        var summary = document.createElement("div");
+        summary.textContent = day.summary;
+        var range = document.createElement("div");
+        range.className = "day-range";
+        range.textContent = degrees(day.high) + " / " + degrees(day.low);
+        item.appendChild(name);
+        item.appendChild(summary);
+        item.appendChild(range);
+        list.appendChild(item);
+      });
+    }
+
+    function refresh() {
+      Foreground.api("forecast").then(draw).catch(function () {
+        draw({ data: null, stale: false });
+      });
+    }
+
+    refresh();
+    setInterval(refresh, REFETCH_MS);
+  });
+</script>
+</body>
+</html>

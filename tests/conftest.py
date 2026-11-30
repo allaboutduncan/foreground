@@ -145,3 +145,41 @@ def app(make_app):
 @pytest.fixture
 def client(app):
     return app.test_client()
+
+
+BUILTIN_WIDGETS = Path(__file__).parent.parent / "foreground" / "widgets"
+
+BUILTIN_CONFIG = """
+widgets:
+  - {id: weather, col: 1, row: 1, settings: {latitude: 41.88, longitude: -87.63}}
+"""
+
+
+@pytest.fixture
+def make_builtin_app(tmp_path, config_dir):
+    """An app serving the real built-in widgets."""
+    from foreground import create_app
+
+    def make(config_text=BUILTIN_CONFIG, data_dir=None):
+        (config_dir / "foreground.yaml").write_text(config_text)
+        app = create_app(
+            config_dir=config_dir,
+            widget_dirs=[BUILTIN_WIDGETS],
+            data_dir=data_dir or (tmp_path / "data"),
+            env={"EVENT_TOKEN": "secret"},
+            start_scheduler=False,
+        )
+        app.testing = True
+        return app
+
+    return make
+
+
+@pytest.fixture
+def builtin_app(make_builtin_app):
+    return make_builtin_app()
+
+
+@pytest.fixture
+def builtin_client(builtin_app):
+    return builtin_app.test_client()
