@@ -1,0 +1,116 @@
+/* Control page: a single column sized for a phone. */
+
+html,
+body {
+  margin: 0;
+  background: var(--fg-bg);
+  color: var(--fg-text);
+  font-family: var(--fg-font);
+}
+
+.fg-control {
+  box-sizing: border-box;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: var(--fg-gap);
+}
+
+.fg-control-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fg-gap);
+}
+
+.fg-control-header h1 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.fg-control-holder {
+  margin: calc(var(--fg-gap) / 2) 0 var(--fg-gap);
+  color: var(--fg-text-muted);
+  font-size: 0.9rem;
+}
+
+.fg-control-list,
+.fg-control-problems {
+  list-style: none;
+  margin: 0 0 var(--fg-gap);
+  padding: 0;
+}
+
+.fg-control-problems {
+  padding: calc(var(--fg-gap) / 1.5) var(--fg-gap);
+  border: 1px solid var(--fg-warn);
+  border-radius: var(--fg-radius);
+  font-size: 0.85rem;
+}
+
+.fg-control-problems[hidden] {
+  display: none;
+}
+
+.fg-control-problems li + li {
+  margin-top: 4px;
+}
+
+.fg-control-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fg-gap);
+  min-height: 44px;
+  margin-bottom: calc(var(--fg-gap) / 2);
+  padding: calc(var(--fg-gap) / 1.5) var(--fg-gap);
+  background: var(--fg-surface);
+  border: 1px solid var(--fg-border);
+  border-left-width: 4px;
+  border-radius: var(--fg-radius);
+  box-shadow: var(--fg-shadow);
+}
+
+.fg-control-row[data-state="holding"] { border-left-color: var(--fg-accent); }
+.fg-control-row[data-state="claiming"] { border-left-color: var(--fg-warn); }
+.fg-control-row[data-state="failed"] { border-left-color: var(--fg-bad); }
+
+.fg-control-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.fg-control-detail {
+  margin-top: 2px;
+  color: var(--fg-text-muted);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.fg-btn {
+  flex: none;
+  min-height: 44px;
+  min-width: 76px;
+  padding: 0 16px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--fg-text);
+  background: var(--fg-surface-raised);
+  border: 1px solid var(--fg-border);
+  border-radius: calc(var(--fg-radius) / 1.5);
+  cursor: pointer;
+}
+
+.fg-btn--show {
+  border-color: var(--fg-accent);
+}
+
+.fg-btn--dismiss:not(:disabled) {
+  background: var(--fg-accent);
+  border-color: var(--fg-accent);
+  color: var(--fg-bg);
+}
+
+.fg-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

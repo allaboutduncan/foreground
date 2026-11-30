@@ -22,6 +22,11 @@ def display():
     return render_template("display.html")
 
 
+@bp.get("/control")
+def control():
+    return render_template("control.html")
+
+
 @bp.get("/widgets/<widget_id>/")
 def widget_index(widget_id: str):
     return send_from_directory(_widget_folder(widget_id), "index.html")

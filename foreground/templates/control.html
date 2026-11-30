@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Foreground control</title>
+  <link rel="stylesheet" href="/static/theme.css">
+  <link rel="stylesheet" href="/static/control.css">
+  <link rel="stylesheet" href="/custom.css">
+</head>
+<body>
+  <main class="fg-control">
+    <header class="fg-control-header">
+      <h1>Foreground</h1>
+      <button type="button" class="fg-btn fg-btn--dismiss" disabled>Dismiss</button>
+    </header>
+    <p class="fg-control-holder" aria-live="polite"></p>
+    <ul class="fg-control-problems" hidden></ul>
+    <ul class="fg-control-list"></ul>
+  </main>
+  <script src="/static/control.js"></script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+from playwright.sync_api import expect
+
+ROW = '.fg-control-row[data-instance="%s"]'
+
+
+def test_lists_every_instance_including_failed(page, live):
+    page.goto(live.url + "/control")
+    expect(page.locator(".fg-control-row")).to_have_count(4)  # good-backend, scheduled, bad-manifest, bad-backend
+    expect(page.locator(ROW % "bad-backend")).to_have_attribute("data-state", "failed")
+    expect(page.locator(ROW % "bad-backend")).to_contain_text("RuntimeError")
+    expect(page.locator(ROW % "bad-backend" + " .fg-btn--show")).to_have_count(0)
+    expect(page.locator(ROW % "good-backend")).to_have_attribute("data-state", "grid")
+
+
+def test_show_pins_and_dismiss_releases(page, live):
+    page.goto(live.url + "/control")
+    expect(page.locator(".fg-btn--dismiss")).to_be_disabled()
+    page.locator(ROW % "scheduled" + " .fg-btn--show").click()
+    expect(page.locator(ROW % "scheduled")).to_have_attribute("data-state", "holding")
+    expect(page.locator(".fg-btn--dismiss")).to_be_enabled()
+    page.locator(".fg-btn--dismiss").click()
+    expect(page.locator(ROW % "scheduled")).to_have_attribute("data-state", "grid")
+    expect(page.locator(".fg-btn--dismiss")).to_be_disabled()
+
+
+def test_rows_update_live_when_a_widget_claims(page, live):
+    page.goto(live.url + "/control")
+    expect(page.locator(".fg-control-row")).to_have_count(4)
+    page.wait_for_function("() => window.fgStreamOpen === true")
+    live.post_event("good-backend", "ping", {"n": 1})
+    expect(page.locator(ROW % "good-backend")).to_have_attribute("data-state", "holding")
+
+
+def test_dismissed_widget_that_is_still_claiming_shows_as_claiming(page, live):
+    page.goto(live.url + "/control")
+    page.wait_for_function("() => window.fgStreamOpen === true")
+    live.post_event("good-backend", "ping", {"n": 1})
+    expect(page.locator(ROW % "good-backend")).to_have_attribute("data-state", "holding")
+    page.locator(".fg-btn--dismiss").click()
+    expect(page.locator(ROW % "good-backend")).to_have_attribute("data-state", "claiming")
+
+
+def test_config_problems_are_shown(page, live_with_overlap):
+    page.goto(live_with_overlap.url + "/control")
+    expect(page.locator(".fg-control-problems")).to_contain_text("overlaps")
+
+
+def test_problems_box_is_hidden_when_there_are_none(page, live):
+    page.goto(live.url + "/control")
+    expect(page.locator(".fg-control-row")).to_have_count(4)
+    expect(page.locator(".fg-control-problems")).to_be_hidden()
+
+
+def test_control_page_uses_configured_theme(page, live_light_custom):
+    page.goto(live_light_custom.url + "/control")
+    expect(page.locator("html")).to_have_attribute("data-theme", "light")
