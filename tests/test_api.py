@@ -1,0 +1,134 @@
+import json
+
+import pytest
+
+AUTH = {"Authorization": "Bearer secret"}  # the app fixture sets EVENT_TOKEN=secret
+
+
+def holder(client):
+    return client.get("/api/state").get_json()["focus"]["holder"]
+
+
+def test_state_shape(client):
+    s = client.get("/api/state").get_json()
+    assert set(s) == {"theme", "grid", "instances", "focus", "problems"}
+    assert s["grid"] == {"columns": 4, "rows": 3}
+    assert s["theme"] == "dark"
+    assert s["focus"] == {"holder": None, "pinned": None, "claims": []}
+
+
+def test_state_lists_every_instance_with_its_fields(make_app):
+    c = make_app(config_text="widgets:\n  - {id: good-backend, col: 2, row: 1, width: 2}\n").test_client()
+    instances = {i["instance_id"]: i for i in c.get("/api/state").get_json()["instances"]}
+    assert set(instances) == {"good-backend", "scheduled", "bad-manifest", "bad-backend"}
+    assert instances["good-backend"] == {
+        "instance_id": "good-backend", "widget_id": "good-backend", "name": "Good Backend",
+        "placed": True, "col": 2, "row": 1, "width": 2, "height": 1,
+        "priority": 5, "status": "ok", "error": None,
+    }
+    assert instances["bad-backend"]["status"] == "failed" and "RuntimeError" in instances["bad-backend"]["error"]
+
+
+def test_event_accepted_and_claims_screen(client):
+    r = client.post("/api/events/good-backend", json={"event": "ping", "data": {"n": 1}}, headers=AUTH)
+    assert r.status_code == 202 and r.get_json() == {"ok": True}
+    assert holder(client) == "good-backend"
+
+
+def test_event_data_defaults_to_empty_object(client):
+    assert client.post("/api/events/good-backend", json={"event": "other"}, headers=AUTH).status_code == 202
+
+
+@pytest.mark.parametrize(
+    "headers,path,kwargs,status",
+    [
+        ({}, "/api/events/good-backend", {"json": {"event": "ping"}}, 401),
+        ({"Authorization": "Bearer wrong"}, "/api/events/good-backend", {"json": {"event": "ping"}}, 401),
+        ({"Authorization": "secret"}, "/api/events/good-backend", {"json": {"event": "ping"}}, 401),
+        (AUTH, "/api/events/nope", {"json": {"event": "ping"}}, 404),
+        (AUTH, "/api/events/bad-backend", {"json": {"event": "ping"}}, 404),
+        (AUTH, "/api/events/good-backend", {"data": "not json", "content_type": "application/json"}, 400),
+        (AUTH, "/api/events/good-backend", {"json": {"data": {}}}, 400),
+        (AUTH, "/api/events/good-backend", {"json": [1, 2]}, 400),
+        (AUTH, "/api/events/good-backend", {"json": {"event": 5}}, 400),
+        (AUTH, "/api/events/good-backend", {"json": {"event": "ping", "data": "text"}}, 400),
+        (AUTH, "/api/events/good-backend", {"json": {"event": "ping", "data": {"x": "a" * 70000}}}, 413),
+    ],
+)
+def test_event_api_rejects_bad_input(client, headers, path, kwargs, status):
+    assert client.post(path, headers=headers, **kwargs).status_code == status
+    assert holder(client) is None
+
+
+def test_event_api_is_503_without_token(make_app):
+    c = make_app(env={}).test_client()
+    assert c.post("/api/events/good-backend", json={"event": "ping"}).status_code == 503
+    assert c.get("/api/state").status_code == 200
+
+
+def test_show_then_dismiss(client):
+    assert client.post("/api/control/show", json={"instance_id": "good-backend"}).status_code == 200
+    assert client.get("/api/state").get_json()["focus"]["pinned"] == "good-backend"
+    assert client.post("/api/control/dismiss").status_code == 200
+    assert holder(client) is None
+
+
+def test_unknown_or_failed_instance_is_404(client):
+    for instance_id in ("nope", "bad-backend"):
+        for path in ("/api/control/show", "/api/focus/claim", "/api/focus/release"):
+            assert client.post(path, json={"instance_id": instance_id}).status_code == 404
+    assert client.get("/api/instances/nope/settings").status_code == 404
+    assert client.post("/api/control/show", data="x").status_code == 404
+
+
+def test_frontend_claim_and_release(client):
+    client.post("/api/focus/claim", json={"instance_id": "good-backend"})
+    assert holder(client) == "good-backend"
+    client.post("/api/focus/release", json={"instance_id": "good-backend"})
+    assert holder(client) is None
+
+
+def test_instance_settings(client):
+    r = client.get("/api/instances/good-backend/settings").get_json()
+    assert r == {"instance_id": "good-backend", "widget_id": "good-backend", "settings": {"greeting": "hello"}}
+
+
+def _data_messages(resp, count):
+    out = []
+    for chunk in resp.response:
+        text = chunk.decode()
+        if text.startswith("data: "):
+            out.append(json.loads(text.removeprefix("data: ")))
+            if len(out) == count:
+                break
+    return out
+
+
+def test_stream_delivers_events_and_focus_changes(client):
+    resp = client.get("/api/stream", buffered=False)
+    assert resp.mimetype == "text/event-stream"
+    client.post("/api/events/good-backend", json={"event": "ping", "data": {"n": 1}}, headers=AUTH)
+    msgs = _data_messages(resp, 2)
+    assert msgs[0] == {"topic": "good-backend", "event": "ping", "data": {"n": 1}}
+    assert msgs[1]["topic"] == "core" and msgs[1]["event"] == "focus"
+    assert msgs[1]["data"]["holder"] == "good-backend"
+    resp.close()
+
+
+def test_stream_subscription_is_closed_when_client_goes_away(app, client):
+    bus = app.extensions["foreground"].bus
+    resp = client.get("/api/stream", buffered=False)
+    next(resp.response)
+    assert bus.subscriber_count == 1
+    resp.close()
+    assert bus.subscriber_count == 0
+
+
+def test_backend_blueprint_is_mounted(client):
+    assert client.get("/api/widgets/good-backend/hello").get_json() == {"hello": "world"}
+
+
+def test_expired_claims_are_not_reported_as_holding(app, client):
+    arbiter = app.extensions["foreground"].arbiter
+    arbiter.claim("good-backend", 5, ttl=-1)  # already past its limit
+    assert holder(client) is None

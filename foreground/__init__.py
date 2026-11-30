@@ -1,0 +1,72 @@
+"""Foreground: a grid of widget cards where any widget can take the full screen."""
+from __future__ import annotations
+
+import logging
+import os
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Mapping
+
+from flask import Flask
+
+__version__ = "0.1.0"
+
+PACKAGE_DIR = Path(__file__).parent
+MAX_EVENT_BYTES = 64 * 1024
+
+
+def create_app(
+    config_dir: Path | None = None,
+    widget_dirs: list[Path] | None = None,
+    data_dir: Path | None = None,
+    env: Mapping[str, str] = os.environ,
+    start_scheduler: bool = True,
+) -> Flask:
+    from .arbiter import FocusArbiter
+    from .bus import EventBus
+    from .registry import Registry
+    from .routes import api, pages
+    from .scheduler import Scheduler
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
+    config_dir = Path(config_dir or env.get("FOREGROUND_CONFIG_DIR", "/app/config"))
+    data_dir = Path(data_dir or env.get("FOREGROUND_DATA_DIR", "/app/data"))
+    if widget_dirs is None:
+        widget_dirs = [PACKAGE_DIR / "widgets", Path(env.get("FOREGROUND_WIDGETS_DIR", "/app/widgets"))]
+
+    app = Flask(__name__)
+    app.config["MAX_CONTENT_LENGTH"] = MAX_EVENT_BYTES
+
+    bus = EventBus()
+    arbiter = FocusArbiter(on_change=lambda snapshot: bus.publish("core", "focus", snapshot))
+    scheduler = Scheduler()
+    registry = Registry(
+        widget_dirs=widget_dirs,
+        config_path=config_dir / "foreground.yaml",
+        data_dir=data_dir,
+        bus=bus,
+        arbiter=arbiter,
+        scheduler=scheduler,
+        env=env,
+    )
+    registry.load()
+    scheduler.every(1, arbiter.tick)
+
+    app.extensions["foreground"] = SimpleNamespace(
+        registry=registry,
+        bus=bus,
+        arbiter=arbiter,
+        scheduler=scheduler,
+        config_dir=config_dir,
+        event_token=env.get("EVENT_TOKEN") or None,
+    )
+
+    app.register_blueprint(api.bp)
+    app.register_blueprint(pages.bp)
+    for blueprint in registry.blueprints:
+        app.register_blueprint(blueprint)
+
+    if start_scheduler:
+        scheduler.start()
+    return app

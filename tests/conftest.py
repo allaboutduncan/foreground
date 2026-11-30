@@ -108,3 +108,40 @@ def make_registry(tmp_path, bus, arbiter, fake_scheduler):
 @pytest.fixture
 def reg(make_registry):
     return make_registry()
+
+
+@pytest.fixture
+def config_dir(tmp_path):
+    path = tmp_path / "config"
+    path.mkdir()
+    return path
+
+
+@pytest.fixture
+def make_app(tmp_path, config_dir):
+    from foreground import create_app
+
+    def make(env=None, config_text=None, widget_dirs=None, data_dir=None):
+        if config_text is not None:
+            (config_dir / "foreground.yaml").write_text(config_text)
+        app = create_app(
+            config_dir=config_dir,
+            widget_dirs=widget_dirs or [FIXTURE_WIDGETS],
+            data_dir=data_dir or (tmp_path / "data"),
+            env={"EVENT_TOKEN": "secret"} if env is None else env,
+            start_scheduler=False,
+        )
+        app.testing = True
+        return app
+
+    return make
+
+
+@pytest.fixture
+def app(make_app):
+    return make_app()
+
+
+@pytest.fixture
+def client(app):
+    return app.test_client()

@@ -1,0 +1,41 @@
+"""HTML pages, widget files and the user's stylesheet."""
+from __future__ import annotations
+
+from flask import Blueprint, Response, abort, current_app, send_from_directory
+
+bp = Blueprint("pages", __name__)
+
+
+def _fg():
+    return current_app.extensions["foreground"]
+
+
+def _widget_folder(widget_id: str):
+    manifest = _fg().registry.manifests.get(widget_id)
+    if manifest is None:
+        abort(404)
+    return manifest.path
+
+
+@bp.get("/widgets/<widget_id>/")
+def widget_index(widget_id: str):
+    return send_from_directory(_widget_folder(widget_id), "index.html")
+
+
+@bp.get("/widgets/<widget_id>/static/<path:filename>")
+def widget_static(widget_id: str, filename: str):
+    return send_from_directory(_widget_folder(widget_id) / "static", filename)
+
+
+@bp.get("/custom.css")
+def custom_css():
+    path = _fg().config_dir / "custom.css"
+    text = ""
+    if path.is_file():
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            text = ""
+    response = Response(text, mimetype="text/css")
+    response.headers["Cache-Control"] = "no-cache"
+    return response
