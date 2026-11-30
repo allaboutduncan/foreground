@@ -11,7 +11,8 @@ RUN pip install --no-cache-dir .
 
 COPY config.example /app/config.example
 COPY entrypoint.sh /app/entrypoint.sh
-RUN chmod +x /app/entrypoint.sh && mkdir -p /app/config /app/widgets /app/data
+# Strip Windows line endings in case the repository was checked out with CRLF.
+RUN sed -i 's/\r$//' /app/entrypoint.sh && chmod +x /app/entrypoint.sh && mkdir -p /app/config /app/widgets /app/data
 
 WORKDIR /app
 EXPOSE 8080

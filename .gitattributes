@@ -1,0 +1,9 @@
+# Keep Unix line endings on every platform. A Windows checkout would otherwise turn
+# LF into CRLF, and the container cannot run a script whose first line ends in \r.
+* text=auto eol=lf
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.png binary
+*.jpg binary
+*.gif binary
+*.webp binary

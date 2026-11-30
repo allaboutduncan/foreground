@@ -63,3 +63,12 @@ def test_time_zone_for_schedules_is_set_and_explained():
     assert "TZ" in (ROOT / "README.md").read_text()
     assert "time zone" in (ROOT / "docs" / "widgets.md").read_text().lower()
     assert "tzdata" in (ROOT / "pyproject.toml").read_text()
+
+
+def test_shell_scripts_keep_unix_line_endings_on_windows_checkouts():
+    # A Windows checkout can turn LF into CRLF, and then the container cannot run "/bin/sh\r".
+    attributes = (ROOT / ".gitattributes").read_text()
+    assert "*.sh text eol=lf" in attributes
+    dockerfile = (ROOT / "Dockerfile").read_text()
+    assert r"sed -i 's/\r$//' /app/entrypoint.sh" in dockerfile
+    assert b"\r" not in (ROOT / "entrypoint.sh").read_bytes()
