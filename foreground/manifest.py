@@ -1,0 +1,137 @@
+"""Parse and validate one widget's widget.yaml."""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+import yaml
+
+ID_PATTERN = re.compile(r"^[a-z0-9-]+$")
+SETTING_TYPES = {"str", "int", "float", "bool", "list"}
+
+
+class ManifestError(Exception):
+    """A widget folder cannot be loaded. The message names the folder and field."""
+
+
+@dataclass(frozen=True)
+class Trigger:
+    kind: str  # "event" | "schedule"
+    event: str | None
+    cron: str | None
+    hold: int | None
+
+
+@dataclass(frozen=True)
+class SettingSpec:
+    type: str  # "str" | "int" | "float" | "bool" | "list"
+    default: object
+    required: bool
+
+
+@dataclass(frozen=True)
+class Manifest:
+    id: str
+    name: str
+    version: str
+    author: str
+    priority: int
+    triggers: tuple[Trigger, ...]
+    release_after: int | None
+    settings: dict[str, SettingSpec]
+    path: Path
+    has_backend: bool
+
+
+def _is_int(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def load_manifest(folder: Path) -> Manifest:
+    folder = Path(folder)
+    where = f"widget '{folder.name}'"
+
+    def fail(field: str, reason: str) -> ManifestError:
+        return ManifestError(f"{where}: {field}: {reason}")
+
+    manifest_file = folder / "widget.yaml"
+    if not manifest_file.is_file():
+        raise fail("widget.yaml", "file is missing")
+    try:
+        raw = yaml.safe_load(manifest_file.read_text(encoding="utf-8"))
+    except (yaml.YAMLError, OSError, UnicodeDecodeError) as exc:
+        raise fail("widget.yaml", f"cannot be read: {exc}") from exc
+    if not isinstance(raw, dict):
+        raise fail("widget.yaml", "must be a mapping of fields")
+    if not (folder / "index.html").is_file():
+        raise fail("index.html", "file is missing")
+
+    widget_id = raw.get("id")
+    if not isinstance(widget_id, str) or not ID_PATTERN.match(widget_id):
+        raise fail("id", "is required and may only contain a-z, 0-9 and '-'")
+    if widget_id != folder.name:
+        raise fail("id", f"'{widget_id}' must equal the folder name")
+
+    name = raw.get("name")
+    if not isinstance(name, str) or not name.strip():
+        raise fail("name", "is required")
+
+    priority = raw.get("priority", 0)
+    if not _is_int(priority):
+        raise fail("priority", "must be a whole number")
+
+    release_after = raw.get("release_after")
+    if release_after is not None and (not _is_int(release_after) or release_after <= 0):
+        raise fail("release_after", "must be a positive number of seconds")
+
+    triggers: list[Trigger] = []
+    raw_triggers = raw.get("triggers") or []
+    if not isinstance(raw_triggers, list):
+        raise fail("triggers", "must be a list")
+    for index, item in enumerate(raw_triggers):
+        field = f"triggers[{index}]"
+        if not isinstance(item, dict):
+            raise fail(field, "must be a mapping")
+        if "event" in item:
+            if not isinstance(item["event"], str) or not item["event"]:
+                raise fail(field, "event must be a name")
+            if release_after is None:
+                raise fail("release_after", "is required when an event trigger is present")
+            triggers.append(Trigger("event", item["event"], None, None))
+        elif "schedule" in item:
+            cron = item["schedule"]
+            if not isinstance(cron, str) or len(cron.split()) != 5:
+                raise fail(field, "schedule must be a 5-field cron expression")
+            hold = item.get("hold")
+            if not _is_int(hold) or hold <= 0:
+                raise fail(field, "hold (seconds) is required with schedule")
+            triggers.append(Trigger("schedule", None, cron, hold))
+        else:
+            raise fail(field, "must have 'event' or 'schedule'")
+
+    settings: dict[str, SettingSpec] = {}
+    raw_settings = raw.get("settings") or {}
+    if not isinstance(raw_settings, dict):
+        raise fail("settings", "must be a mapping")
+    for key, spec in raw_settings.items():
+        field = f"settings.{key}"
+        if not isinstance(spec, dict):
+            raise fail(field, "must be a mapping with a type")
+        kind = spec.get("type", "str")
+        if kind not in SETTING_TYPES:
+            raise fail(field, f"type must be one of {sorted(SETTING_TYPES)}")
+        settings[str(key)] = SettingSpec(kind, spec.get("default"), bool(spec.get("required", False)))
+
+    return Manifest(
+        id=widget_id,
+        name=name,
+        version=str(raw.get("version", "0.0.0")),
+        author=str(raw.get("author", "")),
+        priority=priority,
+        triggers=tuple(triggers),
+        release_after=release_after,
+        settings=settings,
+        path=folder,
+        has_backend=(folder / "backend.py").is_file(),
+    )

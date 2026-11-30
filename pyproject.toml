@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "foreground"
+version = "0.1.0"
+description = "Self-hosted display service: a grid of widget cards where any widget can take the full screen."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.12"
+dependencies = [
+    "Flask>=3.0,<4",
+    "gunicorn>=22",
+    "PyYAML>=6",
+    "APScheduler>=3.10,<4",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-playwright>=0.5", "requests>=2"]
+
+[tool.setuptools.packages.find]
+include = ["foreground*"]
+
+[tool.setuptools.package-data]
+foreground = ["templates/*", "static/*", "widgets/**/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
