@@ -118,3 +118,9 @@ def test_non_mapping_placement_is_reported_not_raised(write_config, manifests):
 def test_resolve_settings_keeps_overrides_over_defaults(manifests):
     merged, problems = resolve_settings(manifests["now-playing"], {"history_size": 5})
     assert merged == {"history_size": 5} and problems == []
+
+
+def test_yaml_value_that_makes_the_parser_raise_is_reported_not_raised(write_config, manifests):
+    # An impossible date makes PyYAML raise ValueError, which is not a YAMLError.
+    c = load_config(write_config("installed: 2024-02-30\nwidgets:\n  - {id: clock, col: 1, row: 1}\n"), manifests, env={})
+    assert c.placements == () and "foreground.yaml" in c.problems[0]

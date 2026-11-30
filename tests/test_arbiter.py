@@ -137,3 +137,22 @@ def test_concurrent_claims_do_not_corrupt_state(arb):
     [t.start() for t in threads]
     [t.join() for t in threads]
     assert arb.holder() is None and arb.snapshot()["claims"] == []
+
+
+def test_focus_changes_are_delivered_in_the_order_they_happened():
+    import time
+
+    seen = []
+    arbiter = None
+
+    def on_change(snapshot):
+        if not seen and snapshot["holder"] == "x":
+            # While this first notice is still being delivered, another thread changes focus.
+            threading.Thread(target=lambda: arbiter.release("x")).start()
+            time.sleep(0.1)
+        seen.append(snapshot["holder"])
+
+    arbiter = FocusArbiter(on_change=on_change)
+    arbiter.claim("x", 1)
+    time.sleep(0.3)
+    assert seen == ["x", None]

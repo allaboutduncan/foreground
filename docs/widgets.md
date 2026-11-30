@@ -14,7 +14,7 @@ widgets/
 
 Put the folder in the `widgets` folder mounted into the container, then restart Foreground. The folder name is the widget's id.
 
-A widget that fails to load never stops the display. It is listed as failed on the control page, with the reason.
+A widget that fails to load never stops the display. After a restart, open display and control pages reload themselves to pick up the change. It is listed as failed on the control page, with the reason.
 
 > **Trust.** `backend.py` runs inside the Foreground container with Foreground's own permissions. Tell your users what your backend does, and keep it small.
 
@@ -49,6 +49,7 @@ settings:
 
 - **Event trigger.** `- event: audio` means: every time an `audio` event arrives for this widget, claim the screen for `release_after` seconds. Each new event restarts the clock, so the widget stays up while events keep coming and lets go when they stop.
 - **Schedule trigger.** `- schedule: "0 9 * * 1-5"` with `hold: 120` means: at 9:00 on weekdays, claim the screen for 2 minutes. The expression is standard 5-field cron: minute, hour, day of month, month, day of week.
+- **Time zone.** Schedules run in the container's time zone, which the user sets with `TZ` in `docker-compose.yml`. It is `UTC` unless they change it.
 - **No triggers.** The widget only goes fullscreen when a user presses Show, or when your own code claims the screen.
 
 A worked schedule example: to show a slideshow every evening, copy the built-in `slideshow` folder into your `widgets` folder (a user widget with the same id replaces the built-in one) and add to its `widget.yaml`:

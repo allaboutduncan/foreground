@@ -1,7 +1,10 @@
 """Browser tests. Run with: pytest tests/e2e --browser-channel chrome (or after `playwright install chromium`)."""
 import os
 import socket
+import subprocess
+import sys
 import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -107,3 +110,49 @@ widgets:
 @pytest.fixture
 def live_builtin(make_live):
     return make_live(config_text=BUILTIN_CONFIG, widget_dirs=[BUILTIN_WIDGETS])
+
+
+@pytest.fixture
+def live_process(tmp_path):
+    """The app in its own process, so a restart really drops open connections."""
+    root = tmp_path / "process"
+    config_dir, data_dir = root / "config", root / "data"
+    config_dir.mkdir(parents=True)
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    url = f"http://127.0.0.1:{port}"
+    state = {"process": None}
+
+    def stop():
+        if state["process"] is not None:
+            state["process"].terminate()
+            state["process"].wait(timeout=10)
+            state["process"] = None
+
+    def start(config_text):
+        stop()
+        (config_dir / "foreground.yaml").write_text(config_text)
+        env = dict(
+            os.environ,
+            FOREGROUND_CONFIG_DIR=str(config_dir),
+            FOREGROUND_WIDGETS_DIR=str(FIXTURE_WIDGETS),
+            FOREGROUND_DATA_DIR=str(data_dir),
+            EVENT_TOKEN="secret",
+        )
+        state["process"] = subprocess.Popen(
+            [sys.executable, "-m", "flask", "--app", "foreground:create_app()", "run", "--port", str(port)],
+            env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            cwd=str(Path(__file__).parent.parent.parent),
+        )
+        deadline = time.time() + 20
+        while time.time() < deadline:
+            try:
+                if requests.get(url + "/api/state", timeout=1).status_code == 200:
+                    return
+            except requests.RequestException:
+                time.sleep(0.2)
+        raise RuntimeError("server process did not start")
+
+    yield SimpleNamespace(url=url, start=start, stop=stop)
+    stop()

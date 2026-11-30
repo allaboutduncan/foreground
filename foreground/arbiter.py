@@ -116,6 +116,7 @@ class FocusArbiter:
             before = self._holder_unlocked()
             apply()
             changed = self._holder_unlocked() != before
-            snapshot = self._snapshot_unlocked() if changed and self._on_change else None
-        if snapshot is not None:
-            self._on_change(snapshot)
+            if changed and self._on_change:
+                # Called while still holding the lock, so notices cannot overtake each other.
+                # The callback must not block; publishing to the event bus never does.
+                self._on_change(self._snapshot_unlocked())

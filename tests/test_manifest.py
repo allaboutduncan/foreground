@@ -70,3 +70,8 @@ def test_missing_widget_yaml_raises(tmp_path):
     (tmp_path / "clock").mkdir()
     with pytest.raises(ManifestError):
         load_manifest(tmp_path / "clock")
+
+
+def test_yaml_value_that_makes_the_parser_raise_is_a_manifest_error(tmp_widget):
+    with pytest.raises(ManifestError):
+        load_manifest(tmp_widget("clock", "id: clock\nname: Clock\nreleased: 2024-02-30\n"))

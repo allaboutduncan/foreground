@@ -73,8 +73,8 @@ class Registry:
         for name, folder in folders.items():
             try:
                 self.manifests[name] = load_manifest(folder)
-            except ManifestError as exc:
-                failures[name] = str(exc)
+            except Exception as exc:  # ManifestError, or anything unexpected: this widget only
+                failures[name] = str(exc) if isinstance(exc, ManifestError) else f"{type(exc).__name__}: {exc}"
                 log.error("widget %s failed to load: %s", name, exc)
 
         self.config = load_config(self.config_path, self.manifests, self.env)
@@ -116,12 +116,7 @@ class Registry:
                 error = f"backend: {type(exc).__name__}: {exc}"
                 log.exception("widget %s backend failed to load", widget_id)
                 failures[widget_id] = error
-                dropped = [i.instance_id for i in self.instances.values() if i.widget_id == widget_id and i.placed]
-                problems.extend(f"{instance_id}: widget failed to load" for instance_id in dropped)
-                for instance_id in [i.instance_id for i in self.instances.values() if i.widget_id == widget_id]:
-                    del self.instances[instance_id]
-                del self.manifests[widget_id]
-                self._handlers.pop(widget_id, None)
+                problems.extend(self._drop_widget(widget_id))
                 continue
             if manifest.has_backend:
                 self.blueprints.append(ctx.blueprint)
@@ -134,6 +129,28 @@ class Registry:
             self.config,
             placements=tuple(p for p in self.config.placements if p.instance_id in ok_instances),
             problems=tuple(problems),
+        )
+
+    def _drop_widget(self, widget_id: str) -> list[str]:
+        """Remove a widget's instances, manifest and handlers. Returns problems for dropped placements."""
+        dropped = [i.instance_id for i in self.instances.values() if i.widget_id == widget_id and i.placed]
+        for instance_id in [i.instance_id for i in self.instances.values() if i.widget_id == widget_id]:
+            del self.instances[instance_id]
+            self.arbiter.release(instance_id)
+        self.manifests.pop(widget_id, None)
+        self._handlers.pop(widget_id, None)
+        return [f"{instance_id}: widget failed to load" for instance_id in dropped]
+
+    def mark_failed(self, widget_id: str, error: str) -> None:
+        """Mark a loaded widget as failed after the fact (for example, its routes could not be registered)."""
+        problems = self._drop_widget(widget_id)
+        self.blueprints = [b for b in self.blueprints if b.url_prefix != f"/api/widgets/{widget_id}"]
+        self.instances[widget_id] = Instance(widget_id, widget_id, widget_id, False, None, None, None, None, 0, {}, "failed", error)
+        ok_instances = {i.instance_id for i in self.instances.values() if i.status == "ok"}
+        self.config = dataclasses.replace(
+            self.config,
+            placements=tuple(p for p in self.config.placements if p.instance_id in ok_instances),
+            problems=tuple(list(self.config.problems) + problems),
         )
 
     def _load_backend(self, manifest: Manifest, ctx: WidgetContext) -> None:

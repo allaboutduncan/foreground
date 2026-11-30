@@ -14,6 +14,7 @@ dependencies = [
     "gunicorn>=22",
     "PyYAML>=6",
     "APScheduler>=3.10,<4",
+    "tzdata",
 ]
 
 [project.optional-dependencies]

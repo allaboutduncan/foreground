@@ -60,7 +60,7 @@ def load_manifest(folder: Path) -> Manifest:
         raise fail("widget.yaml", "file is missing")
     try:
         raw = yaml.safe_load(manifest_file.read_text(encoding="utf-8"))
-    except (yaml.YAMLError, OSError, UnicodeDecodeError) as exc:
+    except Exception as exc:  # PyYAML raises more than YAMLError (e.g. ValueError for an impossible date)
         raise fail("widget.yaml", f"cannot be read: {exc}") from exc
     if not isinstance(raw, dict):
         raise fail("widget.yaml", "must be a mapping of fields")

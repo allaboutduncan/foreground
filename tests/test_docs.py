@@ -55,3 +55,11 @@ def test_readme_covers_what_a_new_user_needs():
     readme = (ROOT / "README.md").read_text()
     for needle in ("docker compose", "FOREGROUND_THEME", "EVENT_TOKEN", "/control", "custom.css", "kiosk", "MIT"):
         assert needle in readme
+
+
+def test_time_zone_for_schedules_is_set_and_explained():
+    compose = (ROOT / "docker-compose.yml").read_text()
+    assert "TZ:" in compose
+    assert "TZ" in (ROOT / "README.md").read_text()
+    assert "time zone" in (ROOT / "docs" / "widgets.md").read_text().lower()
+    assert "tzdata" in (ROOT / "pyproject.toml").read_text()

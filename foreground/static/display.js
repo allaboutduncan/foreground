@@ -13,6 +13,8 @@
   var instances = {};   // instance_id -> instance from /api/state
   var cards = {};       // instance_id -> .fg-card element
   var holder = null;
+  var bootId = null;
+  var RETRY_MS = 3000;
 
   function resolveTheme(configured) {
     if (configured === "auto") {
@@ -173,7 +175,13 @@
       window.fgStreamOpen = true;
       if (dropped) {
         dropped = false;
-        fetchState().then(function (state) { applyFocus(state.focus.holder); }).catch(function () {});
+        fetchState().then(function (state) {
+          if (state.boot_id !== bootId) {
+            window.location.reload();  // the server restarted: layout and widgets may have changed
+            return;
+          }
+          applyFocus(state.focus.holder);
+        }).catch(function () {});
       }
     };
     source.onerror = function () {
@@ -208,10 +216,17 @@
     }, BURN_IN_SECONDS * 1000);
   }
 
-  fetchState().then(function (state) {
-    build(state);
-    openStream();
-    applyFocus(state.focus.holder);
-    startBurnInGuard();
-  });
+  function start() {
+    fetchState().then(function (state) {
+      bootId = state.boot_id;
+      build(state);
+      openStream();
+      applyFocus(state.focus.holder);
+      startBurnInGuard();
+    }).catch(function () {
+      window.setTimeout(start, RETRY_MS);  // server not up yet: keep trying
+    });
+  }
+
+  start();
 })();

@@ -44,6 +44,10 @@ Set `FOREGROUND_THEME` in `docker-compose.yml` to `dark`, `light` or `auto` befo
 
 To change it later, set `theme:` in `config/foreground.yaml`. The file wins over the environment variable. The default is `dark`.
 
+### Set your time zone
+
+Set `TZ` in `docker-compose.yml` to your time zone, for example `America/Chicago`. Widgets that take the screen on a schedule use it. It defaults to `UTC`. The clock widget is not affected, because it uses the time zone of the browser showing the display.
+
 ### Change the event token
 
 `EVENT_TOKEN` in `docker-compose.yml` is the password outside devices use to post events. Change it from `change-me`. If it is unset, the event API is switched off and everything else still works.

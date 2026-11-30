@@ -57,6 +57,7 @@ def state():
             ],
             "focus": fg.arbiter.snapshot(),
             "problems": list(registry.config.problems),
+            "boot_id": fg.boot_id,
         }
     )
 

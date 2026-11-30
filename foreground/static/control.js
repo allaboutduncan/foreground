@@ -9,6 +9,7 @@
 
   var instances = [];
   var rows = {};   // instance_id -> row element
+  var bootId = null;
 
   var STATE_TEXT = { grid: "On the grid", claiming: "Wants the screen", holding: "On screen now", failed: "Failed to load" };
 
@@ -111,7 +112,10 @@
       window.fgStreamOpen = true;
       if (dropped) {
         dropped = false;
-        fetchState().then(function (state) { applyFocus(state.focus); }).catch(function () {});
+        fetchState().then(function (state) {
+          if (state.boot_id !== bootId) { window.location.reload(); return; }
+          applyFocus(state.focus);
+        }).catch(function () {});
       }
     };
     source.onerror = function () { dropped = true; window.fgStreamOpen = false; };
@@ -125,12 +129,19 @@
     };
   }
 
-  fetchState().then(function (state) {
-    document.documentElement.dataset.theme = resolveTheme(state.theme);
-    instances = state.instances;
-    buildRows();
-    showProblems(state.problems);
-    applyFocus(state.focus);
-    openStream();
-  });
+  function start() {
+    fetchState().then(function (state) {
+      bootId = state.boot_id;
+      document.documentElement.dataset.theme = resolveTheme(state.theme);
+      instances = state.instances;
+      buildRows();
+      showProblems(state.problems);
+      applyFocus(state.focus);
+      openStream();
+    }).catch(function () {
+      window.setTimeout(start, 3000);  // server not up yet: keep trying
+    });
+  }
+
+  start();
 })();

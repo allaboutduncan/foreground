@@ -100,3 +100,28 @@ def test_page_opened_while_a_widget_already_holds_the_screen(page, live):
     page.goto(live.url)
     expect(page.locator(GOOD)).to_have_attribute("data-state", "fullscreen")
     expect(page.frame_locator(GOOD + " iframe").locator("#view")).to_have_text("fullscreen")
+
+
+def test_display_retries_when_the_first_state_request_fails(page, live):
+    calls = {"n": 0}
+
+    def flaky(route):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            route.abort()
+        else:
+            route.continue_()
+
+    page.route("**/api/state", flaky)
+    page.goto(live.url)
+    expect(page.locator(".fg-grid > .fg-card")).to_have_count(2, timeout=15000)
+
+
+def test_display_picks_up_a_new_layout_after_the_server_restarts(page, live_process):
+    live_process.start("widgets:\n  - {id: good-backend, col: 1, row: 1}\n  - {id: scheduled, col: 2, row: 1}\n")
+    page.goto(live_process.url)
+    expect(page.locator(".fg-grid > .fg-card")).to_have_count(2)
+    page.wait_for_function("() => window.fgStreamOpen === true")
+    live_process.start("widgets:\n  - {id: scheduled, col: 1, row: 1}\n")  # stop, change config, start again
+    expect(page.locator(".fg-grid > .fg-card")).to_have_count(1, timeout=30000)
+    expect(page.locator(SCHEDULED)).to_have_attribute("data-state", "card")

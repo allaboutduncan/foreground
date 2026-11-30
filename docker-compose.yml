@@ -14,4 +14,6 @@ services:
       EVENT_TOKEN: change-me
       # Theme on a fresh install: dark, light or auto. "theme:" in foreground.yaml overrides it.
       FOREGROUND_THEME: dark
+      # Your time zone, used by widgets that take the screen on a schedule. Example: America/Chicago
+      TZ: UTC
     restart: unless-stopped

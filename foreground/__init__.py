@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import os
+import uuid
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Mapping
@@ -61,12 +62,18 @@ def create_app(
         scheduler=scheduler,
         config_dir=config_dir,
         event_token=env.get("EVENT_TOKEN") or None,
+        boot_id=uuid.uuid4().hex,
     )
 
     app.register_blueprint(api.bp)
     app.register_blueprint(pages.bp)
-    for blueprint in registry.blueprints:
-        app.register_blueprint(blueprint)
+    for blueprint in list(registry.blueprints):
+        try:
+            app.register_blueprint(blueprint)
+        except Exception as exc:  # e.g. two routes with the same function name: fail this widget only
+            widget_id = blueprint.url_prefix.rsplit("/", 1)[-1]
+            logging.getLogger("foreground").exception("widget %s routes could not be registered", widget_id)
+            registry.mark_failed(widget_id, f"backend routes: {type(exc).__name__}: {exc}")
 
     if start_scheduler:
         scheduler.start()

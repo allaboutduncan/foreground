@@ -98,8 +98,8 @@ def load_config(path: Path, manifests: dict[str, Manifest], env: Mapping[str, st
     if path.is_file():
         try:
             raw = yaml.safe_load(path.read_text(encoding="utf-8"))
-        except (yaml.YAMLError, OSError, UnicodeDecodeError) as exc:
-            problems.append(f"{path.name}: cannot be read: {str(exc).splitlines()[0]}")
+        except Exception as exc:  # PyYAML raises more than YAMLError (e.g. ValueError for an impossible date)
+            problems.append(f"{path.name}: cannot be read: {(str(exc) or type(exc).__name__).splitlines()[0]}")
             raw = None
     if raw is None:
         raw = {}

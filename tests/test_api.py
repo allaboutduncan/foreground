@@ -11,7 +11,7 @@ def holder(client):
 
 def test_state_shape(client):
     s = client.get("/api/state").get_json()
-    assert set(s) == {"theme", "grid", "instances", "focus", "problems"}
+    assert set(s) == {"theme", "grid", "instances", "focus", "problems", "boot_id"}
     assert s["grid"] == {"columns": 4, "rows": 3}
     assert s["theme"] == "dark"
     assert s["focus"] == {"holder": None, "pinned": None, "claims": []}
@@ -132,3 +132,27 @@ def test_expired_claims_are_not_reported_as_holding(app, client):
     arbiter = app.extensions["foreground"].arbiter
     arbiter.claim("good-backend", 5, ttl=-1)  # already past its limit
     assert holder(client) is None
+
+
+def test_state_carries_a_boot_id_that_changes_per_start(make_app):
+    first = make_app().test_client().get("/api/state").get_json()["boot_id"]
+    second = make_app().test_client().get("/api/state").get_json()["boot_id"]
+    assert isinstance(first, str) and first and first != second
+
+
+def test_backend_whose_routes_cannot_be_registered_fails_alone(make_app, tmp_widget):
+    from tests.conftest import FIXTURE_WIDGETS
+
+    folder = tmp_widget("dup-routes", "id: dup-routes\nname: Dup Routes\n")
+    (folder / "backend.py").write_text(
+        "def setup(ctx):\n"
+        "    @ctx.blueprint.get('/a')\n"
+        "    def view():\n        return 'a'\n"
+        "    def view():\n        return 'b'\n"
+        "    ctx.blueprint.get('/b')(view)\n"
+    )
+    c = make_app(widget_dirs=[FIXTURE_WIDGETS, folder.parent]).test_client()
+    instances = {i["instance_id"]: i for i in c.get("/api/state").get_json()["instances"]}
+    assert instances["dup-routes"]["status"] == "failed" and instances["dup-routes"]["error"]
+    assert instances["good-backend"]["status"] == "ok"
+    assert c.get("/api/widgets/good-backend/hello").status_code == 200
