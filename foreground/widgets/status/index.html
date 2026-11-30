@@ -51,7 +51,8 @@
 
     /* Two lines of detail: what, then when. Either may be empty. */
     function detailLines(state) {
-      if (state.state === "meeting" && state.meeting) {
+      /* A live mic reads as busy, but the meeting under way is still what to name. */
+      if ((state.state === "meeting" || state.state === "busy") && state.meeting) {
         var end = clockTime(state.meeting.ends_at);
         return [state.meeting.title || "Meeting", end ? "Until " + end : ""];
       }
