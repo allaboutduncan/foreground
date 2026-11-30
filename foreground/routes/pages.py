@@ -1,7 +1,7 @@
 """HTML pages, widget files and the user's stylesheet."""
 from __future__ import annotations
 
-from flask import Blueprint, Response, abort, current_app, send_from_directory
+from flask import Blueprint, Response, abort, current_app, render_template, send_from_directory
 
 bp = Blueprint("pages", __name__)
 
@@ -15,6 +15,11 @@ def _widget_folder(widget_id: str):
     if manifest is None:
         abort(404)
     return manifest.path
+
+
+@bp.get("/")
+def display():
+    return render_template("display.html")
 
 
 @bp.get("/widgets/<widget_id>/")

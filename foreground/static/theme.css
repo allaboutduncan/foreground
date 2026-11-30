@@ -1,0 +1,59 @@
+/* Foreground theme tokens. Every colour, gap, radius and font used anywhere comes from here.
+   Loaded on the display page, the control page and inside every widget.
+   Override any of these in config/custom.css. The theme selectors use :where() so a plain
+   `:root { --fg-accent: ... }` in custom.css wins over both themes. */
+
+:root:where([data-theme="dark"]) {
+  color-scheme: dark;
+  --fg-bg: #0e1116;
+  --fg-surface: #171b22;
+  --fg-surface-raised: #1f2530;
+  --fg-border: #2b3340;
+  --fg-text: #e8ecf1;
+  --fg-text-muted: #94a0b0;
+  --fg-accent: #5aa9ff;
+  --fg-good: #3ecf8e;
+  --fg-warn: #f5b740;
+  --fg-bad: #f2545b;
+  --fg-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+:root:where([data-theme="light"]) {
+  color-scheme: light;
+  --fg-bg: #eef1f5;
+  --fg-surface: #ffffff;
+  --fg-surface-raised: #f4f6f9;
+  --fg-border: #d5dbe3;
+  --fg-text: #1a2029;
+  --fg-text-muted: #5d6877;
+  --fg-accent: #1f6fd6;
+  --fg-good: #15803d;
+  --fg-warn: #b45309;
+  --fg-bad: #c62828;
+  --fg-shadow: 0 1px 2px rgba(16, 24, 40, 0.12);
+}
+
+:root {
+  --fg-radius: 14px;
+  --fg-gap: 14px;
+  --fg-font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --fg-font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;
+  --fg-transition: 400ms ease;
+}
+
+/* Base for widget pages: transparent, so the card frame's surface shows through. */
+html[data-widget],
+html[data-widget] body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  color: var(--fg-text);
+  font-family: var(--fg-font);
+  overflow: hidden;
+}
+
+html[data-widget] *,
+html[data-widget] *::before,
+html[data-widget] *::after {
+  box-sizing: border-box;
+}
