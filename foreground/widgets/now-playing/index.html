@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Now Playing</title>
+<style>
+  body { display: flex; align-items: center; gap: 5vmin; padding: 6vmin; }
+  .np-cover { position: relative; flex: none; width: 60vmin; height: 60vmin; }
+  .np-art { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: cover; border-radius: var(--fg-radius); box-shadow: var(--fg-shadow); background: var(--fg-surface-raised); }
+  .np-art[hidden] { display: block; visibility: hidden; }
+  .np-art-placeholder { position: absolute; inset: 0; border-radius: var(--fg-radius); background: var(--fg-surface-raised); border: 1px solid var(--fg-border); }
+  .np-record { display: none; }
+  .np-text { min-width: 0; flex: 1; }
+  .np-title { font-size: 11vmin; font-weight: 600; line-height: 1.1; overflow-wrap: anywhere; }
+  .np-artist { margin-top: 2vmin; font-size: 8vmin; color: var(--fg-text-muted); overflow-wrap: anywhere; }
+  .np-album { display: none; margin-top: 1vmin; font-size: 3.5vmin; color: var(--fg-text-muted); }
+  .np-ago { margin-top: 3vmin; font-size: 6vmin; color: var(--fg-text-muted); }
+  .np-unconfirmed { margin-top: 2vmin; font-size: 5vmin; color: var(--fg-warn); }
+  .np-empty { font-size: 8vmin; color: var(--fg-text-muted); }
+  .np-history { display: none; }
+  [hidden] { display: none !important; }
+
+  /* Fullscreen: big cover with a record sliding out from behind it, and recent plays. */
+  html[data-view="fullscreen"] body { gap: 8vmin; padding: 8vmin; }
+  html[data-view="fullscreen"] .np-cover { width: 62vmin; height: 62vmin; margin-right: 18vmin; }
+  html[data-view="fullscreen"] .np-record {
+    display: block; position: absolute; top: 4%; left: 34%; width: 92%; height: 92%; border-radius: 50%;
+    background:
+      radial-gradient(circle, var(--fg-accent) 0 14%, transparent 14.5%),
+      repeating-radial-gradient(circle, var(--fg-text) 0 1px, transparent 1px 5px),
+      var(--fg-bg);
+    border: 1px solid var(--fg-border);
+    opacity: 0.9;
+    animation: np-spin 1.8s linear infinite;
+  }
+  html[data-view="fullscreen"] .np-title { font-size: 7vmin; }
+  html[data-view="fullscreen"] .np-artist { font-size: 4.5vmin; }
+  html[data-view="fullscreen"] .np-album { display: block; }
+  html[data-view="fullscreen"] .np-ago { display: none; }
+  html[data-view="fullscreen"] .np-unconfirmed { font-size: 3vmin; }
+  html[data-view="fullscreen"] .np-history { display: block; list-style: none; margin: 5vmin 0 0; padding: 0; font-size: 2.6vmin; color: var(--fg-text-muted); }
+  html[data-view="fullscreen"] .np-history li { padding: 0.8vmin 0; border-top: 1px solid var(--fg-border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html:not([data-view="fullscreen"]) .np-record { animation-play-state: paused; }
+  @keyframes np-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .np-record { animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="np-cover">
+  <div class="np-record"></div>
+  <div class="np-art-placeholder"></div>
+  <img class="np-art" alt="" hidden>
+</div>
+<div class="np-text">
+  <div class="np-empty">Nothing played yet</div>
+  <div class="np-title" hidden></div>
+  <div class="np-artist" hidden></div>
+  <div class="np-album" hidden></div>
+  <div class="np-ago" hidden></div>
+  <div class="np-unconfirmed" hidden>Not sure this is still playing</div>
+  <ul class="np-history"></ul>
+</div>
+<script src="/static/sdk.js"></script>
+<script>
+  Foreground.ready(function () {
+    var el = function (name) { return document.querySelector(name); };
+    var current = null;
+
+    function ago(playedAt) {
+      var minutes = Math.max(0, Math.round((Date.now() / 1000 - playedAt) / 60));
+      if (minutes < 1) { return "Just now"; }
+      if (minutes < 60) { return minutes + " min ago"; }
+      var hours = Math.round(minutes / 60);
+      if (hours < 24) { return hours + (hours === 1 ? " hour ago" : " hours ago"); }
+      var days = Math.round(hours / 24);
+      return days + (days === 1 ? " day ago" : " days ago");
+    }
+
+    function show(node, text) {
+      node.textContent = text || "";
+      node.hidden = !text;
+    }
+
+    function draw(state) {
+      current = state;
+      var track = state.track;
+      el(".np-empty").hidden = !!track;
+      show(el(".np-title"), track && track.title);
+      show(el(".np-artist"), track && track.artist);
+      show(el(".np-album"), track && track.album);
+      show(el(".np-ago"), track && ago(track.played_at));
+      el(".np-unconfirmed").hidden = !track || state.confirmed;
+
+      var art = el(".np-art");
+      var url = track && track.art_url;
+      if (url && /^https?:\/\//i.test(url)) {
+        if (art.getAttribute("src") !== url) { art.src = url; }
+        art.hidden = false;
+      } else {
+        art.removeAttribute("src");
+        art.hidden = true;
+      }
+
+      var list = el(".np-history");
+      list.textContent = "";
+      state.history.slice(1, 8).forEach(function (play) {
+        var item = document.createElement("li");
+        item.textContent = play.title + " — " + play.artist;
+        list.appendChild(item);
+      });
+    }
+
+    el(".np-art").addEventListener("error", function () { this.hidden = true; });
+
+    Foreground.on("now", draw);
+    Foreground.api("now").then(draw).catch(function () {});
+    setInterval(function () { if (current) { draw(current); } }, 60 * 1000);  // keep "min ago" fresh
+  });
+</script>
+</body>
+</html>

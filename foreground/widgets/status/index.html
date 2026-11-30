@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Status</title>
+<style>
+  html { --status-color: var(--fg-text-muted); }
+  html[data-status="busy"] { --status-color: var(--fg-bad); }
+  html[data-status="meeting"], html[data-status="focus"] { --status-color: var(--fg-warn); }
+  html[data-status="free"] { --status-color: var(--fg-good); }
+  body { display: flex; flex-direction: column; justify-content: center; gap: 3vmin; padding: 6vmin; border-left: 3vmin solid var(--status-color); }
+  .status-word { font-family: var(--fg-font-mono); font-size: 20vmin; font-weight: 700; line-height: 1; color: var(--status-color); overflow-wrap: anywhere; }
+  .status-detail { font-size: 7vmin; color: var(--fg-text-muted); overflow-wrap: anywhere; }
+  html[data-view="fullscreen"] body { align-items: center; text-align: center; border-left: 0; border-top: 4vmin solid var(--status-color); }
+  html[data-view="fullscreen"] .status-word { font-size: 18vmin; }
+  html[data-view="fullscreen"] .status-detail { font-size: 5vmin; }
+</style>
+</head>
+<body>
+<div class="status-word"></div>
+<div class="status-detail"></div>
+<script src="/static/sdk.js"></script>
+<script>
+  Foreground.ready(function () {
+    var word = document.querySelector(".status-word");
+    var detail = document.querySelector(".status-detail");
+    var current = null;
+
+    function clockTime(iso) {
+      var date = new Date(iso);
+      if (isNaN(date.getTime())) { return ""; }
+      return date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+    }
+
+    function countdown(timer) {
+      if (!timer || timer.paused) { return ""; }
+      var seconds = Math.round((new Date(timer.ends_at).getTime() - Date.now()) / 1000);
+      if (isNaN(seconds) || seconds <= 0) { return ""; }
+      var minutes = Math.floor(seconds / 60);
+      var rest = seconds % 60;
+      return minutes + ":" + (rest < 10 ? "0" : "") + rest + " left";
+    }
+
+    function detailText(state) {
+      if (state.state === "meeting" && state.meeting) {
+        var end = clockTime(state.meeting.ends_at);
+        return (state.meeting.title || "Meeting") + (end ? " until " + end : "");
+      }
+      if (state.state === "focus" && state.custom && state.custom.expires_at) {
+        var until = clockTime(state.custom.expires_at);
+        if (until) { return "Until " + until; }
+      }
+      var timer = countdown(state.timer);
+      if (timer) { return timer; }
+      if (state.state === "free" && state.custom && typeof state.custom.text === "string") {
+        return state.custom.text;
+      }
+      if (state.state === "unknown") { return "No recent status report"; }
+      if (state.next_meeting && state.next_meeting.title) {
+        var start = clockTime(state.next_meeting.starts_at);
+        return "Next: " + state.next_meeting.title + (start ? " at " + start : "");
+      }
+      return "";
+    }
+
+    function draw(state) {
+      current = state;
+      document.documentElement.dataset.status = state.state;
+      word.textContent = state.label;
+      detail.textContent = detailText(state);
+      var color = state.state === "focus" && state.custom && state.custom.color;
+      if (typeof color === "string" && /^#[0-9a-fA-F]{6}$/.test(color)) {
+        document.documentElement.style.setProperty("--status-color", color);
+      } else {
+        document.documentElement.style.removeProperty("--status-color");
+      }
+    }
+
+    Foreground.on("state", draw);
+    Foreground.api("state").then(draw).catch(function () {});
+    setInterval(function () { if (current) { draw(current); } }, 1000);  // keeps the countdown moving
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+id: status
+name: Status
+version: 0.1.0
+author: Foreground
+priority: 80              # above now-playing, so a meeting covers a playing record
+settings:
+  focus_keywords: {type: list, default: [focus]}
+  lost_contact_seconds: {type: int, default: 180}
