@@ -64,3 +64,10 @@ widgets:
   #   width: 2
   #   settings:
   #     interval: 30
+
+  # - id: calendar           # the calendar your status-pi reads from Home Assistant
+  #   col: 1
+  #   row: 3
+  #   settings:
+  #     address: 192.168.1.50   # your status-pi, the same address as the status widget
+  #     max_events: 4

@@ -91,6 +91,18 @@ html[data-widget="weather"][data-view="fullscreen"] .weather-days li { backgroun
 html[data-widget="weather"] .day-name, html[data-widget="weather"] .day-high { font-weight: 500; }
 html[data-widget="weather"] .day-summary { font-size: 0.82em; }
 
+/* ---- calendar ---- */
+
+html[data-widget="calendar"] .cal-title { font-weight: 600; }
+html[data-widget="calendar"] .cal-event { font-weight: 500; }
+html[data-widget="calendar"] .cal-time { font-size: 0.82em; }
+html[data-widget="calendar"] .cal-event[data-current="true"] .cal-time, html[data-widget="calendar"] .cal-next-label { font-weight: 600; }
+html[data-widget="calendar"][data-view="fullscreen"] body { gap: 4.4vw; padding: 7.8vh 4.4vw; }
+html[data-widget="calendar"][data-view="fullscreen"] .cal-next-name { font-weight: 600; letter-spacing: -0.02em; }
+html[data-widget="calendar"][data-view="fullscreen"] .cal-list { gap: 1.6vh; }
+html[data-widget="calendar"][data-view="fullscreen"] .cal-event { background: var(--fg-surface); border-radius: 24px; box-shadow: var(--fg-shadow); padding: 2vh 2.5vw; }
+html[data-widget="calendar"][data-view="fullscreen"] .cal-day { font-weight: 600; padding-left: 0.6vw; }
+
 /* ---- now playing ---- */
 
 html[data-widget="now-playing"] .np-cover { border-radius: var(--fg-radius); }

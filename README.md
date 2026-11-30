@@ -6,7 +6,7 @@ It runs as one Docker container. Widgets are folders, so you can add your own.
 
 - **Display page** at `/`, for the TV or monitor.
 - **Control page** at `/control`, for a phone or computer on the same network.
-- **Six built-in widgets:** clock, weather, now playing, status, web page (iframe) and slideshow.
+- **Seven built-in widgets:** clock, weather, calendar, now playing, status, web page (iframe) and slideshow.
 - **Three themes** (Dusk, Instrument, Marquee), each in dark and light, plus a `custom.css` for your own styling.
 
 ## Quick start
@@ -127,6 +127,7 @@ widgets:
 | --- | --- | --- |
 | `clock` | Time and date | `hour12` (false for 24-hour time), `timezone` (such as `America/Chicago`; empty uses the display's own), `show_seconds`, `show_date`, `locale` |
 | `weather` | Current conditions, today's range, 5-day forecast when fullscreen. Data from Open-Meteo, no API key. | `zip` (in quotes) and `country`, or `latitude` and `longitude`; `label`, `units` (`imperial` or `metric`), `refresh_minutes` |
+| `calendar` | What is coming up on the calendar your [status-pi](https://github.com/allaboutduncan/status-pi) reads. The next few events on the card, the full agenda when fullscreen. | `address` and `token` of your status-pi, `title`, `max_events`, `show_all_day`, `hour12`, `refresh_seconds` |
 | `now-playing` | The last recognized track. Goes fullscreen when audio is detected and returns after 5 minutes of silence. | `history_size`, `unconfirmed_after` |
 | `status` | Busy, in a meeting, focus, or free. Goes fullscreen for a live microphone, a meeting, or focus time. | `address` and `token` of your [status-pi](https://github.com/allaboutduncan/status-pi), `focus_keywords`, `lost_contact_seconds` |
 | `iframe` | Any http or https page | `url` (required), `refresh`, `title` |
@@ -220,6 +221,10 @@ The status widget takes the screen when `mic_live` is true, when `meeting` is pr
 ### status-pi
 
 If you run [status-pi](https://github.com/allaboutduncan/status-pi), you do not need to post the `status` event. Enter the Pi's IP address as the status widget's **status-pi address** on the settings page (port 8080 is assumed; write `192.168.1.50:9000` for another port). Foreground then asks the Pi for its state every 10 seconds: a live microphone, the current and next meeting, the custom status and the timer. If your status-pi has an `auth_token`, enter it as the token.
+
+**What counts as busy is decided on the status-pi.** Its Home Assistant settings name a camera or microphone entity and a rule, "Busy when the state is" one of a list, or anything except a list. Foreground reads the outcome of that rule, not the entity, so the status widget takes the screen exactly when the status-pi itself shows busy. Change the rule there and Foreground follows within 10 seconds.
+
+**The calendar comes the same way.** The `calendar` widget lists the events of the calendar chosen on the status-pi (a Home Assistant calendar entity or an ICS address). Enter the same address, and token if you use one, in the calendar widget's settings. Foreground needs no Home Assistant address or token of its own. The widget sees as far ahead as the status-pi's `lookahead_hours` (12 by default) and picks up calendar changes as often as the status-pi refreshes (`refresh_seconds`, 5 minutes by default).
 
 ### Planned companions
 

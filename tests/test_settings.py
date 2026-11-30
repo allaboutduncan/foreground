@@ -444,3 +444,23 @@ def test_poll_does_nothing_without_an_address(make_builtin_app):
     module.poll()
     assert module.opener.requests == []
 
+
+
+# The status-pi decides what "busy" means with its own "Busy when the state is" setting and reports
+# the outcome as mic_on. Foreground follows that outcome and never reads the entity's state itself.
+@pytest.mark.parametrize(
+    "home_assistant,holder,state",
+    [
+        ({"state": "on", "mic_on": True}, "status", "busy"),
+        ({"state": "Phillip's AirPods", "mic_on": True}, "status", "busy"),   # busy_match: none_of
+        ({"state": "Inactive", "mic_on": False}, None, "free"),
+        ({"state": "on", "mic_on": False}, None, "free"),                      # "on" listed under none_of
+        ({"state": "unavailable", "mic_on": None}, None, "free"),
+    ],
+)
+def test_screen_follows_the_status_pi_busy_rule(status_app, home_assistant, holder, state):
+    c, module = status_app
+    module.opener = PiOpener(dict(PI_STATE, events=[], home_assistant=home_assistant))
+    module.poll()
+    assert c.get("/api/widgets/status/state").get_json()["state"] == state
+    assert c.get("/api/state").get_json()["focus"]["holder"] == holder

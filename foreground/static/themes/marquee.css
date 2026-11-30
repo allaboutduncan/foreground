@@ -128,6 +128,23 @@ html[data-widget="weather"] .day-name { width: 2.6em; }
 html[data-widget="weather"] .day-summary { font-size: 0.66em; font-weight: 600; }
 html[data-widget="weather"] .day-high, html[data-widget="weather"] .day-low { width: 1.7em; }
 
+/* ---- calendar ---- */
+
+html[data-widget="calendar"] body { font-family: var(--fg-font-display); font-weight: 700; text-transform: uppercase; gap: 1.4vh; padding: 8vh 6vw; }
+html[data-widget="calendar"] .cal-title { font-size: min(7.6vh, 5.6vw); letter-spacing: 0.08em; }
+html[data-widget="calendar"] .cal-event { font-size: min(11vh, 7.4vw); line-height: 1.1; }
+html[data-widget="calendar"] .cal-time { font-size: 0.7em; font-weight: 600; width: 5em; }
+html[data-widget="calendar"][data-view="fullscreen"] body { gap: var(--fg-gap); padding: var(--fg-gap); background: var(--fg-bg); }
+html[data-widget="calendar"][data-view="fullscreen"] .cal-main { width: 40%; padding: 5vh 3.1vw; background: var(--fg-surface); }
+html[data-widget="calendar"][data-view="fullscreen"] .cal-title { font-size: 4.2vh; color: var(--fg-accent); }
+html[data-widget="calendar"][data-view="fullscreen"] .cal-next-label { font-size: 4.2vh; letter-spacing: 0.08em; }
+html[data-widget="calendar"][data-view="fullscreen"] .cal-next-name { font-size: min(13vh, 6.4vw); font-weight: 700; line-height: 0.95; }
+html[data-widget="calendar"][data-view="fullscreen"] .cal-next-time { font-size: 6.1vh; font-weight: 600; }
+html[data-widget="calendar"][data-view="fullscreen"] .cal-list { gap: var(--fg-gap); }
+html[data-widget="calendar"][data-view="fullscreen"] .cal-day { font-size: 3.6vh; letter-spacing: 0.08em; margin-top: 0; padding: 0 2.8vw; }
+html[data-widget="calendar"][data-view="fullscreen"] .cal-event { background: var(--fg-surface); padding: 1.6vh 2.8vw; font-size: 6.4vh; line-height: 1; }
+html[data-widget="calendar"][data-view="fullscreen"] .cal-end { font-size: 0.6em; font-weight: 600; }
+
 /* ---- now playing ---- */
 
 html[data-widget="now-playing"] body { gap: 0; padding: 0; align-items: stretch; }

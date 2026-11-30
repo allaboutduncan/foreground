@@ -44,7 +44,7 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 | `foreground/static/` | `theme.css` (base tokens), `sdk.js` (widget SDK), display, control and settings page JS and CSS |
 | `foreground/static/themes/` | One stylesheet per theme: `dusk.css`, `instrument.css`, `marquee.css` |
 | `foreground/static/fonts/` | Bundled theme fonts (OFL) and their `LICENSES.md` |
-| `foreground/widgets/` | Built-in widgets: clock, iframe, weather, now-playing, status, slideshow |
+| `foreground/widgets/` | Built-in widgets: clock, iframe, weather, calendar, now-playing, status, slideshow |
 | `tests/fixtures/widgets/` | Test widgets, including two that fail on purpose |
 
 ## Rules that must hold
@@ -101,6 +101,9 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - Priorities: status 80, now-playing 50, others 0.
 - `/api/state` carries `boot_id`. Pages reload themselves when it changes after a reconnect.
 - Schedule triggers run in the container's `TZ`.
+- `status` and `calendar` both read a status-pi's `GET /api/state`. Busy is its `home_assistant.mic_on`
+  (the status-pi applies its own busy rule); the calendar is its `events` list. Foreground never talks
+  to Home Assistant itself. Each widget has its own `address` and `token` settings.
 - Adding a theme: add `static/themes/<name>.css`, then add the name to `THEMES`, `THEME_INFO`
   and `THEME_SWATCHES` in `config.py`. `tests/test_themes.py` checks palettes and fonts.
 - Old configs with `theme: dark|light|auto` are read as the appearance; keep that working.
@@ -128,3 +131,5 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 ## Never verified
 
 - The weather widget has only run against a hand-written sample response.
+- The calendar widget and the status poll have only run against payloads shaped like the status-pi
+  source code says, never against a running status-pi.

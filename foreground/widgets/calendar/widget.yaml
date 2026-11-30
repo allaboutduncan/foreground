@@ -1,0 +1,13 @@
+id: calendar
+name: Calendar
+version: 0.1.0
+author: Foreground
+multiple: true
+settings:
+  address: {type: str, default: "", label: status-pi address, help: "The IP address or name of your status-pi, such as 192.168.1.50. Port 8080 is assumed. The calendar shown is the one chosen on the status-pi."}
+  token: {type: str, default: "", secret: true, label: status-pi token, help: Only if you set an auth_token on your status-pi.}
+  title: {type: str, default: "", label: Title, help: Leave empty to show "Calendar".}
+  max_events: {type: int, default: 4, label: Events on the card, help: The full screen view shows more.}
+  show_all_day: {type: bool, default: true, label: Show all-day events}
+  hour12: {type: bool, default: true, label: 12-hour times}
+  refresh_seconds: {type: int, default: 60, label: Ask the status-pi every (seconds)}

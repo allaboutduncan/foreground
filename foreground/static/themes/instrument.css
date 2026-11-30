@@ -133,6 +133,23 @@ html[data-widget="weather"] .day-summary { color: var(--fg-text); }
 html[data-widget="weather"] .day-high, html[data-widget="weather"] .day-low { font-family: var(--fg-font-mono); font-size: 1.1em; }
 html[data-widget="weather"] .day-high { font-weight: 500; }
 
+/* ---- calendar ---- */
+
+html[data-widget="calendar"] body { gap: 2vh; padding: 5.5vh 5vw; }
+html[data-widget="calendar"] .cal-title, html[data-widget="calendar"] .cal-day, html[data-widget="calendar"] .cal-next-label { font-family: var(--fg-font-mono); letter-spacing: 0.1em; text-transform: uppercase; }
+html[data-widget="calendar"] .cal-title { font-size: min(5.5vh, 4vw); }
+html[data-widget="calendar"] .cal-event { font-size: min(8vh, 5vw); font-weight: 500; }
+html[data-widget="calendar"] .cal-time, html[data-widget="calendar"] .cal-end, html[data-widget="calendar"] .cal-next-time { font-family: var(--fg-font-mono); }
+html[data-widget="calendar"] .cal-time { font-size: 0.8em; width: 5.6em; text-transform: uppercase; }
+html[data-widget="calendar"][data-view="fullscreen"] body { gap: 0; padding: 0; }
+html[data-widget="calendar"][data-view="fullscreen"] .cal-main { padding: 4.4vh 3.1vw; border-right: 1px solid var(--fg-border); }
+html[data-widget="calendar"][data-view="fullscreen"] .cal-title { font-size: 2.5vh; }
+html[data-widget="calendar"][data-view="fullscreen"] .cal-next-label { font-size: 2.5vh; }
+html[data-widget="calendar"][data-view="fullscreen"] .cal-list { gap: 0; padding: 2vh 3.1vw; }
+html[data-widget="calendar"][data-view="fullscreen"] .cal-day { font-size: 2.5vh; padding-top: 1.4vh; }
+html[data-widget="calendar"][data-view="fullscreen"] .cal-event { font-size: 4.2vh; border-bottom: 1px solid var(--fg-border); }
+html[data-widget="calendar"][data-view="fullscreen"] .cal-event:last-child { border-bottom: 0; }
+
 /* ---- now playing ---- */
 
 html[data-widget="now-playing"] body { gap: 3.5vw; padding: 5.5vh 2.5vw; }

@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Calendar</title>
+<style>
+  /* Layout only. Fonts, weights, colours and per-theme details come from the theme stylesheet. */
+  body { display: flex; flex-direction: column; gap: 2vmin; padding: 6vmin; }
+  .cal-main { display: flex; flex-direction: column; gap: 1.5vmin; min-width: 0; }
+  .cal-title { font-size: min(8vh, 6vw); color: var(--fg-text-muted); }
+  .cal-next { display: none; flex-direction: column; gap: 1.5vh; min-width: 0; }
+  .cal-next-label { font-size: 3.4vh; color: var(--fg-accent); }
+  .cal-next-name { font-size: min(9vh, 4.6vw); font-weight: 600; line-height: 1.1; overflow-wrap: anywhere; }
+  .cal-next-time { font-size: 4.4vh; color: var(--fg-text-muted); font-variant-numeric: tabular-nums; }
+  .cal-stale { font-size: min(6vh, 4vw); color: var(--fg-warn); }
+  .cal-empty { font-size: min(8vh, 6vw); color: var(--fg-text-muted); }
+  .cal-list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 1.5vmin; list-style: none; margin: 0; padding: 0; overflow: hidden; }
+  .cal-day { display: none; font-size: 3.2vh; color: var(--fg-text-muted); }
+  .cal-event { display: flex; align-items: baseline; gap: 0.8em; font-size: min(9vh, 5.6vw); line-height: 1.25; }
+  .cal-time { flex: none; width: 4.6em; color: var(--fg-text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .cal-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cal-end { display: none; flex: none; color: var(--fg-text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .cal-event[data-current="true"] .cal-time { color: var(--fg-accent); }
+  /* The card shows the first few events. The rest wait for the full screen. */
+  html:not([data-view="fullscreen"]) .cal-event[data-extra="true"] { display: none; }
+  /* Rows that would be cut off by the bottom edge are left out whole. */
+  .cal-list [data-clipped="true"] { display: none; }
+  /* Fullscreen: what is on now or next on the left, the agenda as rows on the right. */
+  html[data-view="fullscreen"] body { flex-direction: row; gap: 4vw; padding: 6vh 4vw; }
+  html[data-view="fullscreen"] .cal-main { flex: none; width: 34%; gap: 3vh; }
+  html[data-view="fullscreen"] .cal-title { font-size: 3.4vh; }
+  html[data-view="fullscreen"] .cal-next { display: flex; }
+  html[data-view="fullscreen"] .cal-stale { font-size: 3vh; }
+  html[data-view="fullscreen"] .cal-empty { font-size: 5vh; }
+  html[data-view="fullscreen"] .cal-list { gap: 1.2vh; }
+  html[data-view="fullscreen"] .cal-day { display: block; margin-top: 1.4vh; }
+  html[data-view="fullscreen"] .cal-day:first-child { margin-top: 0; }
+  html[data-view="fullscreen"] .cal-event { align-items: center; gap: 1.6vw; padding: 1.4vh 0; font-size: 4.2vh; }
+  html[data-view="fullscreen"] .cal-end { display: block; font-size: 0.8em; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="cal-main">
+  <div class="cal-title"></div>
+  <div class="cal-next" hidden>
+    <div class="cal-next-label"></div>
+    <div class="cal-next-name"></div>
+    <div class="cal-next-time"></div>
+  </div>
+  <div class="cal-stale" hidden>Not updated recently</div>
+  <div class="cal-empty" hidden></div>
+</div>
+<ol class="cal-list"></ol>
+<script src="/static/sdk.js"></script>
+<script>
+  Foreground.ready(function (info) {
+    var el = function (name) { return document.querySelector(name); };
+    var settings = info.settings || {};
+    var REDRAW_MS = 30 * 1000;
+    var FULLSCREEN_ROWS = 10;
+    var refetchMs = Math.max(10, Number(settings.refresh_seconds) || 60) * 1000;
+    var onCard = Math.max(1, Number(settings.max_events) || 4);
+    var last = null;
+
+    el(".cal-title").textContent = settings.title || "Calendar";
+
+    function clockTime(date) {
+      return date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: settings.hour12 !== false });
+    }
+
+    function startOfDay(date) { return new Date(date.getFullYear(), date.getMonth(), date.getDate()); }
+
+    function dayLabel(date, today) {
+      var days = Math.round((startOfDay(date) - startOfDay(today)) / 86400000);
+      if (days <= 0) return "Today";
+      if (days === 1) return "Tomorrow";
+      return date.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
+    }
+
+    function add(parent, tag, className, text) {
+      var node = document.createElement(tag);
+      node.className = className;
+      if (text !== undefined) node.textContent = text;
+      parent.appendChild(node);
+      return node;
+    }
+
+    function coming(data, now) {
+      return (data.events || []).map(function (event) {
+        return { title: event.title, allDay: event.all_day === true, start: new Date(event.start), end: new Date(event.end) };
+      }).filter(function (event) {
+        return !isNaN(event.start) && !isNaN(event.end) && event.end > now;
+      }).slice(0, FULLSCREEN_ROWS);
+    }
+
+    function say(message) {
+      el(".cal-empty").textContent = message || "";
+      el(".cal-empty").hidden = !message;
+    }
+
+    function drawNext(events, now) {
+      var timed = events.filter(function (event) { return !event.allDay; });
+      var next = timed[0] || events[0];
+      el(".cal-next").hidden = !next;
+      if (!next) return;
+      var current = next.start <= now;
+      el(".cal-next-label").textContent = next.allDay ? dayLabel(next.start, now) : current ? "Now" : "Next";
+      el(".cal-next-name").textContent = next.title;
+      el(".cal-next-time").textContent = next.allDay ? "All day"
+        : current ? "Until " + clockTime(next.end)
+        : clockTime(next.start) + " to " + clockTime(next.end);
+    }
+
+    function draw() {
+      var result = last || {};
+      var data = result.data;
+      var list = el(".cal-list");
+      list.textContent = "";
+      el(".cal-stale").hidden = !(data && result.stale);
+      if (!data) {
+        el(".cal-next").hidden = true;
+        say(result.configured === false ? "Add your status-pi address in Settings" : "Calendar is unavailable");
+        return;
+      }
+      var now = new Date();
+      var events = coming(data, now);
+      drawNext(events, now);
+      say(events.length ? "" : "Nothing coming up");
+      var day = null;
+      events.forEach(function (event, index) {
+        var label = dayLabel(event.start, now);
+        if (label !== day) {
+          add(list, "li", "cal-day", label);
+          day = label;
+        }
+        var current = event.start <= now;
+        var row = add(list, "li", "cal-event");
+        row.dataset.current = String(current && !event.allDay);
+        row.dataset.allDay = String(event.allDay);
+        row.dataset.extra = String(index >= onCard);
+        add(row, "span", "cal-time", event.allDay ? "All day" : current ? "Now" : clockTime(event.start));
+        add(row, "span", "cal-name", event.title);
+        add(row, "span", "cal-end", event.allDay ? "" : "to " + clockTime(event.end));
+      });
+      fit();
+    }
+
+    /* Leave out the rows that do not fit, and a day heading left with no rows under it. */
+    function fit() {
+      var list = el(".cal-list");
+      var rows = Array.prototype.slice.call(list.children);
+      rows.forEach(function (row) { row.dataset.clipped = "false"; });
+      var bottom = list.getBoundingClientRect().bottom + 1;
+      var full = false;
+      rows.forEach(function (row) {
+        if (!row.offsetHeight) return;  // already hidden in this view
+        full = full || row.getBoundingClientRect().bottom > bottom;
+        if (full) row.dataset.clipped = "true";
+      });
+      var shown = rows.filter(function (row) { return row.offsetHeight; });
+      var last = shown[shown.length - 1];
+      if (last && last.className === "cal-day") last.dataset.clipped = "true";
+    }
+
+    function refresh() {
+      Foreground.api("events").then(function (result) { last = result; draw(); }).catch(function () {
+        if (!last) { last = { data: null }; draw(); }
+      });
+    }
+
+    if (window.ResizeObserver) new ResizeObserver(fit).observe(el(".cal-list"));
+    Foreground.onView(fit);
+    refresh();
+    setInterval(refresh, refetchMs);
+    setInterval(draw, REDRAW_MS);
+  });
+</script>
+</body>
+</html>
