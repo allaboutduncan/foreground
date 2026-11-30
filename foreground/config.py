@@ -1,6 +1,7 @@
 """Parse and validate foreground.yaml. Never raises: problems are collected."""
 from __future__ import annotations
 
+import dataclasses
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,10 +21,10 @@ DEFAULT_ROWS = 3
 class Placement:
     instance_id: str
     widget_id: str
-    col: int
-    row: int
-    width: int
-    height: int
+    col: int | None       # None for all four: full screen only, never a card on the grid
+    row: int | None
+    width: int | None
+    height: int | None
     priority: int | None
     settings: dict
 
@@ -35,6 +36,12 @@ class Config:
     theme: str
     placements: tuple[Placement, ...]
     problems: tuple[str, ...]
+    # Every usable entry of the file in order, including switched-off ones, for the settings page.
+    # Each is {widget_id, instance_id, mode, col, row, width, height, priority, settings};
+    # mode is "grid", "fullscreen" or "off".
+    entries: tuple[dict, ...] = ()
+    # Widgets whose every entry is switched off: they get no instance at all.
+    disabled: frozenset = frozenset()
 
 
 def _is_int(value: object) -> bool:
@@ -70,6 +77,9 @@ def resolve_settings(manifest: Manifest, overrides: dict) -> tuple[dict, list[st
         if not _type_ok(spec.type, value):
             problems.append(f"setting '{key}' must be of type {spec.type}")
             continue
+        if spec.choices and value not in spec.choices:
+            problems.append(f"setting '{key}' must be one of {', '.join(str(c) for c in spec.choices)}")
+            continue
         merged[key] = value
     for key, value in overrides.items():
         if key not in manifest.settings:
@@ -101,10 +111,49 @@ def load_config(path: Path, manifests: dict[str, Manifest], env: Mapping[str, st
         except Exception as exc:  # PyYAML raises more than YAMLError (e.g. ValueError for an impossible date)
             problems.append(f"{path.name}: cannot be read: {(str(exc) or type(exc).__name__).splitlines()[0]}")
             raw = None
+    config = parse_config(raw, manifests, env, path.name)
+    return dataclasses.replace(config, problems=tuple(problems) + config.problems)
+
+
+def read_raw(path: Path) -> dict:
+    """The file as a mapping, or {} when it is missing or unusable."""
+    try:
+        raw = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+    return raw if isinstance(raw, dict) else {}
+
+
+SAVED_HEADER = "# Written by the Foreground settings page (http://<server>:8080/settings).\n"
+
+
+def write_raw(path: Path, raw: dict) -> None:
+    """Replace the file. A hand-written file is kept once as foreground.yaml.bak, comments and all."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_file():
+        try:
+            old = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            old = None
+        if old is not None and not old.startswith(SAVED_HEADER):
+            path.with_name(path.name + ".bak").write_text(old, encoding="utf-8", newline="\n")
+    text = SAVED_HEADER + "# You can still edit it by hand; restart Foreground afterwards.\n\n"
+    text += yaml.safe_dump(raw, sort_keys=False, allow_unicode=True, default_flow_style=False)
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(text, encoding="utf-8", newline="\n")
+    os.replace(temporary, path)
+
+
+def parse_config(
+    raw: object, manifests: dict[str, Manifest], env: Mapping[str, str] = os.environ, name: str = "foreground.yaml"
+) -> Config:
+    """Validate the parsed file. Never raises: problems are collected."""
+    problems: list[str] = []
     if raw is None:
         raw = {}
     if not isinstance(raw, dict):
-        problems.append(f"{path.name}: must be a mapping of settings")
+        problems.append(f"{name}: must be a mapping of settings")
         raw = {}
 
     theme = _resolve_theme(raw.get("theme"), env, problems)
@@ -121,6 +170,8 @@ def load_config(path: Path, manifests: dict[str, Manifest], env: Mapping[str, st
         entries = []
 
     placements: list[Placement] = []
+    views: list[dict] = []
+    off_widgets: set[str] = set()
     occupied: dict[tuple[int, int], str] = {}
     seen: dict[str, int] = {}
 
@@ -129,8 +180,12 @@ def load_config(path: Path, manifests: dict[str, Manifest], env: Mapping[str, st
             problems.append(f"widgets[{index}]: must be a mapping with an id")
             continue
         widget_id = entry["id"]
-        seen[widget_id] = seen.get(widget_id, 0) + 1
-        instance_id = widget_id if seen[widget_id] == 1 else f"{widget_id}-{seen[widget_id]}"
+        off = entry.get("enabled") is False
+        if off:
+            instance_id = widget_id  # only used to name it in a problem
+        else:
+            seen[widget_id] = seen.get(widget_id, 0) + 1
+            instance_id = widget_id if seen[widget_id] == 1 else f"{widget_id}-{seen[widget_id]}"
 
         manifest = manifests.get(widget_id)
         if manifest is None:
@@ -139,12 +194,30 @@ def load_config(path: Path, manifests: dict[str, Manifest], env: Mapping[str, st
 
         col, row = entry.get("col"), entry.get("row")
         width, height = entry.get("width", 1), entry.get("height", 1)
-        if not all(_is_int(v) for v in (col, row, width, height)) or width < 1 or height < 1:
-            problems.append(f"{instance_id}: col, row, width and height must be whole numbers")
+
+        if off:
+            # Kept in the file so its settings and position survive being switched off.
+            settings, _ = resolve_settings(manifest, entry.get("settings") or {})
+            priority = entry.get("priority")
+            views.append({
+                "widget_id": widget_id, "instance_id": None, "mode": "off",
+                "col": col if _is_int(col) else None, "row": row if _is_int(row) else None,
+                "width": width if _is_int(width) else 1, "height": height if _is_int(height) else 1,
+                "priority": priority if _is_int(priority) else None, "settings": settings,
+            })
+            off_widgets.add(widget_id)
             continue
-        if col < 1 or row < 1 or col + width - 1 > columns or row + height - 1 > rows:
-            problems.append(f"{instance_id}: outside the {columns}x{rows} grid")
-            continue
+
+        on_grid = not (col is None and row is None)  # neither given: full screen only
+        if on_grid:
+            if not all(_is_int(v) for v in (col, row, width, height)) or width < 1 or height < 1:
+                problems.append(f"{instance_id}: col, row, width and height must be whole numbers")
+                continue
+            if col < 1 or row < 1 or col + width - 1 > columns or row + height - 1 > rows:
+                problems.append(f"{instance_id}: outside the {columns}x{rows} grid")
+                continue
+        else:
+            width = height = None
 
         priority = entry.get("priority")
         if priority is not None and not _is_int(priority):
@@ -156,7 +229,7 @@ def load_config(path: Path, manifests: dict[str, Manifest], env: Mapping[str, st
             problems.extend(f"{instance_id}: {p}" for p in setting_problems)
             continue
 
-        cells = [(c, r) for c in range(col, col + width) for r in range(row, row + height)]
+        cells = [(c, r) for c in range(col, col + width) for r in range(row, row + height)] if on_grid else []
         clash = next((cell for cell in cells if cell in occupied), None)
         if clash is not None:
             problems.append(f"{instance_id}: overlaps {occupied[clash]} at col {clash[0]}, row {clash[1]}")
@@ -165,5 +238,10 @@ def load_config(path: Path, manifests: dict[str, Manifest], env: Mapping[str, st
             occupied[cell] = instance_id
 
         placements.append(Placement(instance_id, widget_id, col, row, width, height, priority, settings))
+        views.append({
+            "widget_id": widget_id, "instance_id": instance_id, "mode": "grid" if on_grid else "fullscreen",
+            "col": col, "row": row, "width": width, "height": height, "priority": priority, "settings": settings,
+        })
 
-    return Config(columns, rows, theme, tuple(placements), tuple(problems))
+    disabled = frozenset(off_widgets - {p.widget_id for p in placements})
+    return Config(columns, rows, theme, tuple(placements), tuple(problems), tuple(views), disabled)

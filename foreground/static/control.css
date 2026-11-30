@@ -27,6 +27,12 @@ body {
   font-size: 1.25rem;
 }
 
+.fg-control-link {
+  margin-left: auto;
+  color: var(--fg-text-muted);
+  font-size: 0.9rem;
+}
+
 .fg-control-holder {
   margin: calc(var(--fg-gap) / 2) 0 var(--fg-gap);
   color: var(--fg-text-muted);

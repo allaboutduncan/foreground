@@ -1,0 +1,148 @@
+/* Settings page: builds on control.css. One card per widget, sized for a phone. */
+
+.fg-settings-message {
+  min-height: 1.2em;
+  margin: calc(var(--fg-gap) / 2) 0 var(--fg-gap);
+  color: var(--fg-text-muted);
+  font-size: 0.9rem;
+}
+
+.fg-settings-message[data-kind="ok"] { color: var(--fg-good); }
+.fg-settings-message[data-kind="bad"] { color: var(--fg-bad); }
+
+.fg-btn--save {
+  background: var(--fg-accent);
+  border-color: var(--fg-accent);
+  color: var(--fg-bg);
+}
+
+.fg-settings-card {
+  margin-bottom: var(--fg-gap);
+  padding: var(--fg-gap);
+  background: var(--fg-surface);
+  border: 1px solid var(--fg-border);
+  border-left-width: 4px;
+  border-radius: var(--fg-radius);
+  box-shadow: var(--fg-shadow);
+}
+
+.fg-settings-card[data-mode="grid"] { border-left-color: var(--fg-accent); }
+.fg-settings-card[data-mode="fullscreen"] { border-left-color: var(--fg-warn); }
+.fg-settings-card[data-mode="off"] > :not(.fg-settings-head):not(.fg-btn--remove) { display: none; }
+
+.fg-settings-card h2 {
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.fg-settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fg-gap);
+}
+
+.fg-settings-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+  gap: calc(var(--fg-gap) / 2);
+  margin-top: var(--fg-gap);
+}
+
+.fg-settings-row[hidden] { display: none; }
+
+.fg-settings label,
+.fg-settings-field {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--fg-text-muted);
+}
+
+.fg-settings-field {
+  margin-top: var(--fg-gap);
+}
+
+.fg-settings-field--check label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  color: var(--fg-text);
+  font-size: 0.95rem;
+}
+
+.fg-settings-help {
+  margin-top: 4px;
+  font-size: 0.8rem;
+}
+
+.fg-settings input:not([type="checkbox"]),
+.fg-settings select {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  margin-top: 4px;
+  padding: 0 10px;
+  font: inherit;
+  color: var(--fg-text);
+  background: var(--fg-surface-raised);
+  border: 1px solid var(--fg-border);
+  border-radius: calc(var(--fg-radius) / 2);
+}
+
+.fg-settings-head select {
+  width: auto;
+  margin-top: 0;
+}
+
+.fg-settings input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--fg-accent);
+}
+
+.fg-settings-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin: calc(var(--fg-gap) * -0.25) 0 var(--fg-gap);
+}
+
+.fg-settings-card .fg-btn--remove {
+  margin-top: var(--fg-gap);
+  border-color: var(--fg-bad);
+}
+
+/* A small picture of the grid: which cells each widget covers. */
+.fg-settings-map {
+  display: grid;
+  gap: 4px;
+  margin-top: var(--fg-gap);
+  aspect-ratio: 16 / 9;
+  background: var(--fg-bg);
+  border: 1px solid var(--fg-border);
+  border-radius: calc(var(--fg-radius) / 2);
+  padding: 4px;
+}
+
+.fg-settings-map div {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  overflow: hidden;
+  padding: 2px;
+  font-size: 0.7rem;
+  text-align: center;
+  background: var(--fg-surface-raised);
+  border: 1px solid var(--fg-accent);
+  border-radius: 6px;
+  opacity: 0.85;
+}
+
+.fg-settings-map div[data-clash] {
+  border-color: var(--fg-bad);
+  color: var(--fg-bad);
+}

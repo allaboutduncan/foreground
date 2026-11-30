@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Foreground settings</title>
+  <link rel="stylesheet" href="/static/theme.css">
+  <link rel="stylesheet" href="/static/control.css">
+  <link rel="stylesheet" href="/static/settings.css">
+  <link rel="stylesheet" href="/custom.css">
+</head>
+<body>
+  <main class="fg-control fg-settings">
+    <header class="fg-control-header">
+      <h1>Settings</h1>
+      <a class="fg-control-link" href="/control">Control</a>
+      <button type="button" class="fg-btn fg-btn--save">Save</button>
+    </header>
+    <p class="fg-settings-message" aria-live="polite"></p>
+    <ul class="fg-control-problems" hidden></ul>
+
+    <section class="fg-settings-card">
+      <h2>Grid</h2>
+      <div class="fg-settings-row">
+        <label>Columns <input type="number" min="1" class="fg-settings-columns"></label>
+        <label>Rows <input type="number" min="1" class="fg-settings-rows"></label>
+      </div>
+      <div class="fg-settings-map" aria-hidden="true"></div>
+    </section>
+
+    <div class="fg-settings-widgets"></div>
+  </main>
+  <script src="/static/settings.js"></script>
+</body>
+</html>

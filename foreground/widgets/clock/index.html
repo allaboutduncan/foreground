@@ -24,21 +24,33 @@
 
     function pad(n) { return (n < 10 ? "0" : "") + n; }
 
+    // An empty time zone means the zone of the browser showing the display.
+    var zone = settings.timezone || undefined;
+    var parts;
+    try {
+      parts = new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", hour: "numeric", minute: "numeric", second: "numeric" });
+    } catch (error) {  // a zone name the browser does not know
+      zone = undefined;
+      parts = new Intl.DateTimeFormat("en-US", { hourCycle: "h23", hour: "numeric", minute: "numeric", second: "numeric" });
+    }
+
     function draw() {
       var now = new Date();
-      var hours = now.getHours();
+      var time = {};
+      parts.formatToParts(now).forEach(function (part) { time[part.type] = Number(part.value); });
+      var hours = time.hour % 24;
       var text;
       if (settings.hour12) {
-        text = (hours % 12 || 12) + ":" + pad(now.getMinutes());
-        if (settings.show_seconds) { text += ":" + pad(now.getSeconds()); }
+        text = (hours % 12 || 12) + ":" + pad(time.minute);
+        if (settings.show_seconds) { text += ":" + pad(time.second); }
         text += hours < 12 ? " AM" : " PM";
       } else {
-        text = pad(hours) + ":" + pad(now.getMinutes());
-        if (settings.show_seconds) { text += ":" + pad(now.getSeconds()); }
+        text = pad(hours) + ":" + pad(time.minute);
+        if (settings.show_seconds) { text += ":" + pad(time.second); }
       }
       timeEl.textContent = text;
       if (settings.show_date) {
-        dateEl.textContent = now.toLocaleDateString(settings.locale || "en-US", { weekday: "long", month: "long", day: "numeric" });
+        dateEl.textContent = now.toLocaleDateString(settings.locale || "en-US", { weekday: "long", month: "long", day: "numeric", timeZone: zone });
       } else {
         dateEl.textContent = "";
       }

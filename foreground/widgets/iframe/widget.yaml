@@ -1,8 +1,9 @@
 id: iframe
 name: Web page
-version: 0.1.0
+version: 0.2.0
 author: Foreground
+multiple: true            # the settings page offers "Add another Web page"
 settings:
-  url: {type: str, required: true}
-  refresh: {type: int, default: 0}
-  title: {type: str, default: ""}
+  url: {type: str, required: true, label: Address, help: "The http or https page to show. Some sites refuse to be embedded."}
+  refresh: {type: int, default: 0, label: Reload every (seconds), help: 0 means never.}
+  title: {type: str, default: "", label: Title, help: Read out by screen readers. Optional.}

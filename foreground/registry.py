@@ -80,30 +80,7 @@ class Registry:
         self.config = load_config(self.config_path, self.manifests, self.env)
         problems = list(self.config.problems)
 
-        for placement in self.config.placements:
-            manifest = self.manifests[placement.widget_id]
-            self.instances[placement.instance_id] = Instance(
-                instance_id=placement.instance_id,
-                widget_id=placement.widget_id,
-                name=manifest.name,
-                placed=True,
-                col=placement.col,
-                row=placement.row,
-                width=placement.width,
-                height=placement.height,
-                priority=manifest.priority if placement.priority is None else placement.priority,
-                settings=placement.settings,
-                status="ok",
-                error=None,
-            )
-        placed_widgets = {p.widget_id for p in self.config.placements}
-        for widget_id, manifest in self.manifests.items():
-            if widget_id not in placed_widgets:
-                settings, _ = resolve_settings(manifest, {})
-                self.instances[widget_id] = Instance(
-                    widget_id, widget_id, manifest.name, False, None, None, None, None,
-                    manifest.priority, settings, "ok", None,
-                )
+        self.instances.update(self._build_instances(self.config))
 
         for widget_id in list(self.manifests):
             manifest = self.manifests[widget_id]
@@ -130,6 +107,50 @@ class Registry:
             placements=tuple(p for p in self.config.placements if p.instance_id in ok_instances),
             problems=tuple(problems),
         )
+
+    def _build_instances(self, config: Config) -> dict[str, Instance]:
+        """The ok instances a config asks for, plus a default one for each widget it does not mention."""
+        instances: dict[str, Instance] = {}
+        for placement in config.placements:
+            manifest = self.manifests[placement.widget_id]
+            instances[placement.instance_id] = Instance(
+                instance_id=placement.instance_id,
+                widget_id=placement.widget_id,
+                name=manifest.name,
+                placed=placement.col is not None,
+                col=placement.col,
+                row=placement.row,
+                width=placement.width,
+                height=placement.height,
+                priority=manifest.priority if placement.priority is None else placement.priority,
+                settings=placement.settings,
+                status="ok",
+                error=None,
+            )
+        mentioned = {p.widget_id for p in config.placements} | set(config.disabled)
+        for widget_id, manifest in self.manifests.items():
+            if widget_id not in mentioned:
+                settings, _ = resolve_settings(manifest, {})
+                instances[widget_id] = Instance(
+                    widget_id, widget_id, manifest.name, False, None, None, None, None,
+                    manifest.priority, settings, "ok", None,
+                )
+        return instances
+
+    def reload_config(self) -> None:
+        """Read foreground.yaml again and swap in its layout and settings. Backends keep running."""
+        config = load_config(self.config_path, self.manifests, self.env)
+        instances = self._build_instances(config)
+        for instance in self.instances.values():
+            if instance.status == "failed":
+                instances[instance.instance_id] = instance
+        gone = set(self.instances) - set(instances)
+        self.instances = instances
+        self.config = config
+        for instance_id in gone:
+            self.arbiter.release(instance_id)
+        if self.arbiter.snapshot()["pinned"] in gone:
+            self.arbiter.dismiss()
 
     def _drop_widget(self, widget_id: str) -> list[str]:
         """Remove a widget's instances, manifest and handlers. Returns problems for dropped placements."""

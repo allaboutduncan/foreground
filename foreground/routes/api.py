@@ -3,12 +3,18 @@ from __future__ import annotations
 
 import hmac
 import json
+import threading
+import uuid
 
 from flask import Blueprint, Response, current_app, jsonify, request
+
+from ..config import THEMES, parse_config, read_raw, write_raw
 
 bp = Blueprint("api", __name__, url_prefix="/api")
 
 PING_SECONDS = 15
+MODES = ("grid", "fullscreen", "off")
+_save_lock = threading.Lock()
 
 
 def _fg():
@@ -147,4 +153,103 @@ def instance_settings(instance_id: str):
     instance = _fg().registry.instances.get(instance_id)
     if instance is None or instance.status != "ok":
         return _error(404, "unknown instance")
-    return jsonify({"instance_id": instance.instance_id, "widget_id": instance.widget_id, "settings": instance.settings})
+    manifest = _fg().registry.manifests.get(instance.widget_id)
+    secret = {key for key, spec in manifest.settings.items() if spec.secret} if manifest else set()
+    settings = {key: value for key, value in instance.settings.items() if key not in secret}
+    return jsonify({"instance_id": instance.instance_id, "widget_id": instance.widget_id, "settings": settings})
+
+
+# -- the settings page -------------------------------------------------------
+
+
+def _settings_view():
+    registry = _fg().registry
+    config = registry.config
+    return {
+        "theme": config.theme,
+        "grid": {"columns": config.columns, "rows": config.rows},
+        "widgets": [
+            {
+                "id": manifest.id,
+                "name": manifest.name,
+                "multiple": manifest.multiple,
+                "settings": [
+                    {
+                        "key": key,
+                        "type": spec.type,
+                        "default": spec.default,
+                        "required": spec.required,
+                        "label": spec.label,
+                        "help": spec.help,
+                        "choices": list(spec.choices),
+                        "secret": spec.secret,
+                        "format": spec.format,
+                    }
+                    for key, spec in manifest.settings.items()
+                ],
+            }
+            for manifest in sorted(registry.manifests.values(), key=lambda m: m.name.lower())
+        ],
+        "entries": list(config.entries),
+        "problems": list(config.problems),
+    }
+
+
+def _raw_entry(item: object) -> dict | None:
+    """One widgets: entry for the file from what the settings page sent, or None if it is malformed."""
+    if not isinstance(item, dict) or not isinstance(item.get("widget_id"), str) or item.get("mode") not in MODES:
+        return None
+    settings = item.get("settings", {})
+    if not isinstance(settings, dict):
+        return None
+    entry: dict = {"id": item["widget_id"]}
+    if item["mode"] == "off":
+        entry["enabled"] = False
+    if item["mode"] == "grid":
+        entry.update({key: item.get(key) for key in ("col", "row", "width", "height")})
+    elif item["mode"] == "off" and item.get("col") is not None and item.get("row") is not None:
+        # Remember where a switched-off widget was, so switching it back on puts it there.
+        entry.update({key: item.get(key) for key in ("col", "row", "width", "height") if item.get(key) is not None})
+    if item.get("priority") is not None:
+        entry["priority"] = item["priority"]
+    if settings:
+        entry["settings"] = settings
+    return entry
+
+
+@bp.get("/settings")
+def get_settings():
+    return jsonify(_settings_view())
+
+
+@bp.put("/settings")
+def put_settings():
+    """Check the layout and settings; if they are sound, write foreground.yaml and apply them at once."""
+    fg = _fg()
+    registry = fg.registry
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or not isinstance(body.get("widgets"), list):
+        return _error(400, 'body must be a JSON object with a "widgets" list')
+    entries = [_raw_entry(item) for item in body["widgets"]]
+    if any(entry is None for entry in entries):
+        return _error(400, 'each widget needs a "widget_id", a "mode" (grid, fullscreen or off) and a "settings" object')
+
+    with _save_lock:
+        raw = read_raw(registry.config_path)  # keeps the theme and anything else the page does not edit
+        if raw.get("theme") not in THEMES:
+            raw.pop("theme", None)
+        if isinstance(body.get("grid"), dict):
+            raw["grid"] = {"columns": body["grid"].get("columns"), "rows": body["grid"].get("rows")}
+        raw["widgets"] = entries
+
+        problems = parse_config(raw, registry.manifests, env={}).problems
+        if problems:
+            return jsonify({"error": "not saved", "problems": list(problems)}), 400
+        try:
+            write_raw(registry.config_path, raw)
+        except OSError as exc:
+            return _error(500, f"could not write {registry.config_path.name}: {exc}")
+        registry.reload_config()
+        fg.boot_id = uuid.uuid4().hex   # pages that were offline during the save reload when they return
+        fg.bus.publish("core", "reload", {})
+    return jsonify(_settings_view())

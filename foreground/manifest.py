@@ -28,6 +28,11 @@ class SettingSpec:
     type: str  # "str" | "int" | "float" | "bool" | "list"
     default: object
     required: bool
+    label: str = ""               # shown on the settings page instead of the key
+    help: str = ""                # one line of guidance under the field
+    choices: tuple = ()           # when set, the value must be one of these
+    secret: bool = False          # never sent to the widget's page; typed as a password
+    format: str = ""              # a hint for the settings page: "timezone" or ""
 
 
 @dataclass(frozen=True)
@@ -42,6 +47,7 @@ class Manifest:
     settings: dict[str, SettingSpec]
     path: Path
     has_backend: bool
+    multiple: bool = False  # the settings page offers "Add another" for this widget
 
 
 def _is_int(value: object) -> bool:
@@ -121,7 +127,19 @@ def load_manifest(folder: Path) -> Manifest:
         kind = spec.get("type", "str")
         if kind not in SETTING_TYPES:
             raise fail(field, f"type must be one of {sorted(SETTING_TYPES)}")
-        settings[str(key)] = SettingSpec(kind, spec.get("default"), bool(spec.get("required", False)))
+        choices = spec.get("choices") or []
+        if not isinstance(choices, list):
+            raise fail(field, "choices must be a list")
+        settings[str(key)] = SettingSpec(
+            kind,
+            spec.get("default"),
+            bool(spec.get("required", False)),
+            label=str(spec.get("label") or ""),
+            help=str(spec.get("help") or ""),
+            choices=tuple(choices),
+            secret=bool(spec.get("secret", False)),
+            format=str(spec.get("format") or ""),
+        )
 
     return Manifest(
         id=widget_id,
@@ -134,4 +152,5 @@ def load_manifest(folder: Path) -> Manifest:
         settings=settings,
         path=folder,
         has_backend=(folder / "backend.py").is_file(),
+        multiple=bool(raw.get("multiple", False)),
     )

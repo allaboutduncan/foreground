@@ -1,8 +1,10 @@
 id: status
 name: Status
-version: 0.1.0
+version: 0.2.0
 author: Foreground
 priority: 80              # above now-playing, so a meeting covers a playing record
 settings:
-  focus_keywords: {type: list, default: [focus]}
-  lost_contact_seconds: {type: int, default: 180}
+  address: {type: str, default: "", label: status-pi address, help: "The IP address or name of your status-pi, such as 192.168.1.50. Port 8080 is assumed. Leave empty to rely on posted events."}
+  token: {type: str, default: "", secret: true, label: status-pi token, help: Only if you set an auth_token on your status-pi.}
+  focus_keywords: {type: list, default: [focus], label: Focus words, help: A custom status containing one of these takes the screen.}
+  lost_contact_seconds: {type: int, default: 180, label: Lost contact after (seconds)}

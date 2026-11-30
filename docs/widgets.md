@@ -12,7 +12,7 @@ widgets/
     static/            images, CSS, JavaScript (optional)
 ```
 
-Put the folder in the `widgets` folder mounted into the container, then restart Foreground. The folder name is the widget's id.
+Put the folder in the `widgets` folder mounted into the container, then restart Foreground. It then has a card on the settings page, with a form built from its `settings`. The folder name is the widget's id.
 
 A widget that fails to load never stops the display. After a restart, open display and control pages reload themselves to pick up the change. It is listed as failed on the control page, with the reason.
 
@@ -27,6 +27,7 @@ version: 0.1.0           # optional, default "0.0.0"
 author: You              # optional
 priority: 10             # optional, default 0. Higher wins the screen.
 release_after: 300       # seconds. Required if any event trigger is listed.
+multiple: true           # optional. The settings page offers "Add another My Widget".
 triggers:
   - event: something     # claim the screen when this event arrives
   - schedule: "55 8 * * 1-5"   # claim the screen on this cron schedule (5 fields)
@@ -34,7 +35,9 @@ triggers:
 settings:
   greeting: {type: str, default: "Hello"}
   url: {type: str, required: true}
-  count: {type: int, default: 3}
+  count: {type: int, default: 3, label: How many, help: Shown under the field.}
+  units: {type: str, default: metric, choices: [metric, imperial]}
+  api_key: {type: str, secret: true}
 ```
 
 | Field | Meaning |
@@ -44,6 +47,19 @@ settings:
 | `triggers` | What makes the widget claim the screen without any code. See below. |
 | `release_after` | How long an event-triggered claim lasts after the most recent event |
 | `settings` | Options a user may set. Types: `str`, `int`, `float`, `bool`, `list`. A setting with `required: true` and no value makes the placement invalid. |
+| `multiple` | Set to `true` if several copies of the widget make sense. Any widget can be placed more than once in `foreground.yaml`; this only adds the button on the settings page. |
+
+Each setting may also carry these optional fields. They shape its field on the settings page:
+
+| Field | Meaning |
+| --- | --- |
+| `label` | The name shown instead of the key |
+| `help` | One line of guidance under the field |
+| `choices` | A list of allowed values. The field becomes a drop-down, and any other value makes the placement invalid. |
+| `secret` | `true` for tokens and passwords. The value is typed as a password and reaches your backend through `ctx.settings()`, but is never sent to your page in `info.settings`. |
+| `format` | `timezone` offers the browser's list of time zone names. |
+
+Settings are saved without a restart. The display reloads, so your page starts again with the new `info.settings`. Your backend keeps running: call `ctx.settings()` each time you need a value instead of keeping a copy from `setup`.
 
 ### Triggers
 
@@ -220,13 +236,14 @@ A folder in your `widgets` folder with the same id as a built-in widget replaces
 
 The built-in `clock` is the smallest real widget. It has no backend.
 
-`widget.yaml` declares four settings with defaults:
+`widget.yaml` declares five settings with defaults (the labels and help text for the settings page are left out here):
 
 ```yaml
 id: clock
 name: Clock
 settings:
   hour12: {type: bool, default: true}
+  timezone: {type: str, default: "", format: timezone}
   show_seconds: {type: bool, default: false}
   show_date: {type: bool, default: true}
   locale: {type: str, default: en-US}

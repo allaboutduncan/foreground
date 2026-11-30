@@ -157,6 +157,8 @@
     if (message.topic === "core") {
       if (message.event === "focus") {
         applyFocus(message.data.holder);
+      } else if (message.event === "reload") {
+        window.location.reload();  // the layout or a widget's settings were saved on the settings page
       }
       return;
     }

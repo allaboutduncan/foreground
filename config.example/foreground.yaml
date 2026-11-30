@@ -1,4 +1,5 @@
-# Foreground configuration. Changes apply when the container restarts.
+# Foreground configuration. The settings page (http://<server>:8080/settings) edits this file for you
+# and applies changes at once. Changes you make here by hand apply when the container restarts.
 # Problems with this file are listed on the control page (http://<server>:8080/control).
 
 # Theme: dark, light, or auto (follows the browser's preference).
@@ -13,6 +14,8 @@ grid:
 # Each entry places one widget. Optional keys: width, height (in cells, default 1),
 # priority (overrides the widget's own), settings (see each widget's widget.yaml).
 # A widget may be placed more than once; the second copy is called "<id>-2".
+# Leave out col and row for a widget that only ever shows full screen.
+# Add "enabled: false" to switch an entry off but keep its settings.
 widgets:
   - id: clock
     col: 1
@@ -25,10 +28,9 @@ widgets:
     col: 2
     row: 1
     settings:
-      # Replace with your own coordinates.
-      latitude: 40.7128
-      longitude: -74.0060
-      label: New York
+      # Your ZIP or postal code, in quotes. Or leave it out and set latitude: and longitude: instead.
+      zip: "10001"
+      country: US
       units: imperial        # or metric
 
   - id: status
@@ -36,6 +38,7 @@ widgets:
     row: 1
     width: 2
     settings:
+      # address: 192.168.1.50   # your status-pi; the widget then asks it for its state
       focus_keywords: [focus]
 
   - id: now-playing

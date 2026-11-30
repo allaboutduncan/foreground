@@ -1,9 +1,10 @@
 id: clock
 name: Clock
-version: 0.1.0
+version: 0.2.0
 author: Foreground
 settings:
-  hour12: {type: bool, default: true}
-  show_seconds: {type: bool, default: false}
-  show_date: {type: bool, default: true}
-  locale: {type: str, default: en-US}
+  hour12: {type: bool, default: true, label: 12-hour time, help: Switch off for a 24-hour clock.}
+  timezone: {type: str, default: "", format: timezone, label: Time zone, help: "For example America/Chicago. Leave empty to use the display's own time zone."}
+  show_seconds: {type: bool, default: false, label: Show seconds}
+  show_date: {type: bool, default: true, label: Show the date}
+  locale: {type: str, default: en-US, label: Language for the date, help: "A locale code such as en-US or de-DE."}

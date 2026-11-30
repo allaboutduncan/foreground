@@ -39,11 +39,6 @@
     var el = function (name) { return document.querySelector(name); };
     var REFETCH_MS = 5 * 60 * 1000;
 
-    if (info.settings.label) {
-      el(".weather-label").textContent = info.settings.label;
-      el(".weather-label").hidden = false;
-    }
-
     function degrees(value) { return Math.round(value) + "°"; }
 
     function dayName(isoDate) {
@@ -54,6 +49,9 @@
 
     function draw(result) {
       var data = result.data;
+      var label = info.settings.label || (data && data.place) || "";
+      el(".weather-label").textContent = label;
+      el(".weather-label").hidden = !label;
       el(".weather-stale").hidden = !result.stale;
       el(".weather-error").hidden = !!data;
       el(".weather-now").hidden = !data;

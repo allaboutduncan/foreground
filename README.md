@@ -23,8 +23,9 @@ Then open:
 
 - `http://<server-ip>:8080/` on the screen
 - `http://<server-ip>:8080/control` on your phone
+- `http://<server-ip>:8080/settings` to choose and set up your widgets
 
-On the first start, Foreground copies an example `foreground.yaml` and `custom.css` into `./config`. Edit them and restart the container to apply changes:
+On the first start, Foreground copies an example `foreground.yaml` and `custom.css` into `./config`. The settings page edits `foreground.yaml` for you and applies changes at once. If you edit the files by hand, restart the container to apply changes:
 
 ```bash
 docker compose restart
@@ -52,9 +53,24 @@ Set `TZ` in `docker-compose.yml` to your time zone, for example `America/Chicago
 
 `EVENT_TOKEN` in `docker-compose.yml` is the password outside devices use to post events. Change it from `change-me`. If it is unset, the event API is switched off and everything else still works.
 
+## The settings page
+
+Open `http://<server-ip>:8080/settings`. Every installed widget has a card.
+
+- **Where it shows.** *On the grid* gives it a card on the display, *Full screen only* keeps it off the grid but lets it take the screen, and *Off* switches it off and keeps its settings for later.
+- **Position.** Column, row, width and height, in grid cells. The small picture at the top shows the layout, and marks widgets that overlap or fall outside the grid.
+- **Its settings.** For example the clock's time zone and 12 or 24-hour time, the weather's ZIP code, the address of your status-pi, and the address a web page widget shows.
+- **Add another** appears under widgets that make sense more than once, such as Web page and Weather.
+
+**Save** checks everything first. If something is wrong nothing is saved and the problems are listed. Otherwise `foreground.yaml` is rewritten and open display and control pages update by themselves. No restart is needed.
+
+The first time you save, your hand-written file is kept as `config/foreground.yaml.bak`, because the rewritten file does not keep comments. Entries that had a problem when Foreground started are not shown on the page and are removed by a save.
+
+Like the control page, the settings page has no login.
+
 ## Configuration
 
-`config/foreground.yaml`:
+You can also edit `config/foreground.yaml` by hand:
 
 ```yaml
 theme: dark            # dark, light or auto. Optional.
@@ -83,17 +99,18 @@ widgets:
 ```
 
 - A widget can be placed more than once. The second copy is named `<id>-2`, the third `<id>-3`.
-- A widget that is installed but not placed still loads, and can still go fullscreen.
+- A widget that is installed but not placed still loads, and can still go fullscreen. To give such a widget settings, list it without `col` and `row`.
+- Add `enabled: false` to an entry to switch it off and keep its settings. A widget whose every entry is switched off does not load at all.
 - Mistakes do not stop the display. A placement that overlaps another, falls outside the grid, or is missing a required setting is skipped and listed on the control page.
 
 ### Built-in widgets
 
 | Widget | What it shows | Settings |
 | --- | --- | --- |
-| `clock` | Time and date | `hour12`, `show_seconds`, `show_date`, `locale` |
-| `weather` | Current conditions, today's range, 5-day forecast when fullscreen. Data from Open-Meteo, no API key. | `latitude`, `longitude` (both required), `label`, `units` (`imperial` or `metric`), `refresh_minutes` |
+| `clock` | Time and date | `hour12` (false for 24-hour time), `timezone` (such as `America/Chicago`; empty uses the display's own), `show_seconds`, `show_date`, `locale` |
+| `weather` | Current conditions, today's range, 5-day forecast when fullscreen. Data from Open-Meteo, no API key. | `zip` (in quotes) and `country`, or `latitude` and `longitude`; `label`, `units` (`imperial` or `metric`), `refresh_minutes` |
 | `now-playing` | The last recognized track. Goes fullscreen when audio is detected and returns after 5 minutes of silence. | `history_size`, `unconfirmed_after` |
-| `status` | Busy, in a meeting, focus, or free. Goes fullscreen for a live microphone, a meeting, or focus time. | `focus_keywords`, `lost_contact_seconds` |
+| `status` | Busy, in a meeting, focus, or free. Goes fullscreen for a live microphone, a meeting, or focus time. | `address` and `token` of your [status-pi](https://github.com/allaboutduncan/status-pi), `focus_keywords`, `lost_contact_seconds` |
 | `iframe` | Any http or https page | `url` (required), `refresh`, `title` |
 | `slideshow` | Images from `data/slideshow/images` | `folder`, `interval`, `shuffle` |
 
@@ -182,12 +199,15 @@ curl -X POST $HOST/api/events/status \
 
 The status widget takes the screen when `mic_live` is true, when `meeting` is present, or when `custom.text` contains one of the `focus_keywords` (default: `focus`, ignoring case). Any other custom status shows on the card without taking the screen.
 
+### status-pi
+
+If you run [status-pi](https://github.com/allaboutduncan/status-pi), you do not need to post the `status` event. Enter the Pi's IP address as the status widget's **status-pi address** on the settings page (port 8080 is assumed; write `192.168.1.50:9000` for another port). Foreground then asks the Pi for its state every 10 seconds: a live microphone, the current and next meeting, the custom status and the timer. If your status-pi has an `auth_token`, enter it as the token.
+
 ### Planned companions
 
-Two senders are planned and are not part of this repository yet:
+One sender is planned and is not part of this repository yet:
 
 - A Raspberry Pi service that listens to a turntable, identifies the record, and posts `audio` and `track` events.
-- A reporter for [status-pi](https://github.com/allaboutduncan/status-pi) that posts the `status` event.
 
 Until then, anything that can make an HTTP request can drive these widgets, including Home Assistant automations.
 

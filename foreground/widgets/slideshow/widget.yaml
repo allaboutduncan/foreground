@@ -3,6 +3,6 @@ name: Slideshow
 version: 0.1.0
 author: Foreground
 settings:
-  folder: {type: str, default: ""}      # a subfolder of data/slideshow/images; empty means that folder itself
-  interval: {type: int, default: 30}    # seconds per image
-  shuffle: {type: bool, default: false}
+  folder: {type: str, default: "", label: Folder, help: A subfolder of data/slideshow/images. Leave empty to use that folder itself.}
+  interval: {type: int, default: 30, label: Seconds per image}
+  shuffle: {type: bool, default: false, label: Shuffle}

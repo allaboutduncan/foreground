@@ -122,6 +122,10 @@
     source.onmessage = function (event) {
       var message;
       try { message = JSON.parse(event.data); } catch (e) { return; }
+      if (message.topic === "core" && message.event === "reload") {
+        window.location.reload();  // widgets were changed on the settings page
+        return;
+      }
       if (message.topic === "core" && message.event === "focus") {
         // Claims can change without the holder changing, so read the full state.
         fetchState().then(function (state) { applyFocus(state.focus); }).catch(function () { applyFocus(message.data); });

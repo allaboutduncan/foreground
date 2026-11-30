@@ -7,5 +7,5 @@ release_after: 300        # back to the grid after 5 minutes without an audio ev
 triggers:
   - event: audio          # any detected sound brings the widget to the foreground
 settings:
-  history_size: {type: int, default: 20}
-  unconfirmed_after: {type: int, default: 3}
+  history_size: {type: int, default: 20, label: Tracks to remember}
+  unconfirmed_after: {type: int, default: 3, label: Unconfirmed after}

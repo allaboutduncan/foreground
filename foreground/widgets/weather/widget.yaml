@@ -1,10 +1,13 @@
 id: weather
 name: Weather
-version: 0.1.0
+version: 0.2.0
 author: Foreground
+multiple: true
 settings:
-  latitude: {type: float, required: true}
-  longitude: {type: float, required: true}
-  label: {type: str, default: ""}
-  units: {type: str, default: imperial}   # imperial or metric
-  refresh_minutes: {type: int, default: 15}
+  zip: {type: str, default: "", label: ZIP or postal code, help: "Looked up once to find the place. In foreground.yaml, write it in quotes."}
+  country: {type: str, default: US, label: Country, help: "Two-letter code for the ZIP code's country, such as US, CA or GB."}
+  latitude: {type: float, label: Latitude, help: Only used when no ZIP code is set.}
+  longitude: {type: float, label: Longitude, help: Only used when no ZIP code is set.}
+  label: {type: str, default: "", label: Name to show, help: Leave empty to show the place the ZIP code belongs to.}
+  units: {type: str, default: imperial, choices: [imperial, metric], label: Units}
+  refresh_minutes: {type: int, default: 15, label: Refresh every (minutes)}

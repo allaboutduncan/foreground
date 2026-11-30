@@ -12,6 +12,7 @@ opener = urllib.request.urlopen
 clock = time.time
 
 API_URL = "https://api.open-meteo.com/v1/forecast"
+GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search"
 FORECAST_DAYS = 5
 TIMEOUT_SECONDS = 10
 
@@ -45,6 +46,25 @@ def build_url(latitude: float, longitude: float, units: str) -> str:
     return API_URL + "?" + urllib.parse.urlencode(query)
 
 
+def build_geocode_url(postal_code: str, country: str) -> str:
+    query = {"name": postal_code, "count": 10, "language": "en", "format": "json"}
+    if country:
+        query["countryCode"] = country.upper()
+    return GEOCODE_URL + "?" + urllib.parse.urlencode(query)
+
+
+def pick_place(payload: dict, postal_code: str) -> dict:
+    """Choose the result that lists this postal code, else the first. Raises when there is none."""
+    results = [r for r in (payload.get("results") or []) if isinstance(r, dict)]
+    if not results:
+        raise ValueError(f"no place found for ZIP code {postal_code}")
+    wanted = postal_code.replace(" ", "").upper()
+    for result in results:
+        if wanted in [str(code).replace(" ", "").upper() for code in (result.get("postcodes") or [])]:
+            return result
+    return results[0]
+
+
 def normalize(payload: dict, units: str) -> dict:
     """Reduce an Open-Meteo response to what the frontend draws. Raises on a malformed payload."""
     current = payload["current"]
@@ -70,16 +90,37 @@ def normalize(payload: dict, units: str) -> dict:
 
 
 def setup(ctx):
-    cache = {}  # instance_id -> {"data", "fetched_at"}
+    cache = {}  # instance_id -> {"data", "fetched_at", "where"}
+    places = {}  # (postal code, country) -> (latitude, longitude, name); a ZIP code does not move
     lock = threading.Lock()
 
-    def fetch(settings: dict) -> dict:
+    def read_json(url: str) -> dict:
+        with opener(url, timeout=TIMEOUT_SECONDS) as response:
+            return json.loads(response.read().decode("utf-8"))
+
+    def where(settings: dict) -> tuple:
+        """What decides the forecast. A cached forecast is dropped when this changes."""
+        return tuple(settings.get(key) for key in ("zip", "country", "latitude", "longitude", "units"))
+
+    def locate(settings: dict) -> tuple:
+        """(latitude, longitude, place name or None) from the ZIP code, else from the coordinates."""
+        postal_code = str(settings.get("zip") or "").strip()
+        if postal_code:
+            key = (postal_code, str(settings.get("country") or "").strip().upper())
+            if key not in places:
+                place = pick_place(read_json(build_geocode_url(*key)), postal_code)
+                places[key] = (float(place["latitude"]), float(place["longitude"]), place.get("name"))
+            return places[key]
         if settings.get("latitude") is None or settings.get("longitude") is None:
-            raise ValueError("latitude and longitude are not set")
+            raise ValueError("set a ZIP code, or a latitude and longitude")
+        return settings["latitude"], settings["longitude"], None
+
+    def fetch(settings: dict) -> dict:
+        latitude, longitude, place = locate(settings)
         units = settings.get("units") or "imperial"
-        with opener(build_url(settings["latitude"], settings["longitude"], units), timeout=TIMEOUT_SECONDS) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-        return normalize(payload, units)
+        data = normalize(read_json(build_url(latitude, longitude, units)), units)
+        data["place"] = place
+        return data
 
     @ctx.blueprint.get("/forecast")
     def forecast():
@@ -90,6 +131,8 @@ def setup(ctx):
         max_age = max(1, int(settings.get("refresh_minutes") or 15)) * 60
         with lock:
             entry = cache.get(instance_id)
+            if entry and entry["where"] != where(settings):
+                entry = None  # the location or units were changed on the settings page
             now = clock()
             if entry and now - entry["fetched_at"] < max_age:
                 return jsonify({"data": entry["data"], "stale": False, "fetched_at": entry["fetched_at"], "error": None})
@@ -101,5 +144,5 @@ def setup(ctx):
                 if entry:
                     return jsonify({"data": entry["data"], "stale": True, "fetched_at": entry["fetched_at"], "error": error})
                 return jsonify({"data": None, "stale": False, "fetched_at": None, "error": error})
-            cache[instance_id] = {"data": data, "fetched_at": now}
+            cache[instance_id] = {"data": data, "fetched_at": now, "where": where(settings)}
             return jsonify({"data": data, "stale": False, "fetched_at": now, "error": None})
