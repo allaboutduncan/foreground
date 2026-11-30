@@ -1,0 +1,8 @@
+id: iframe
+name: Web page
+version: 0.1.0
+author: Foreground
+settings:
+  url: {type: str, required: true}
+  refresh: {type: int, default: 0}
+  title: {type: str, default: ""}

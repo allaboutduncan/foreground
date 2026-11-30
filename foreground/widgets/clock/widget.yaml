@@ -1,0 +1,9 @@
+id: clock
+name: Clock
+version: 0.1.0
+author: Foreground
+settings:
+  hour12: {type: bool, default: true}
+  show_seconds: {type: bool, default: false}
+  show_date: {type: bool, default: true}
+  locale: {type: str, default: en-US}

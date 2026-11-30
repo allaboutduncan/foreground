@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web page</title>
+<style>
+  body { display: flex; }
+  iframe.embed { flex: 1; width: 100%; height: 100%; border: 0; }
+  .embed-error { margin: auto; padding: 4vmin; text-align: center; font-size: 6vmin; color: var(--fg-text-muted); }
+</style>
+</head>
+<body>
+<script src="/static/sdk.js"></script>
+<script>
+  // Embeds any http(s) page. Place it several times with different urls.
+  // Some sites refuse to be embedded (they send X-Frame-Options or a frame-ancestors policy).
+  Foreground.ready(function (info) {
+    var url = String(info.settings.url || "");
+    if (!/^https?:\/\//i.test(url)) {
+      var error = document.createElement("div");
+      error.className = "embed-error";
+      error.textContent = "Only http and https addresses can be embedded.";
+      document.body.appendChild(error);
+      return;
+    }
+    var frame = document.createElement("iframe");
+    frame.className = "embed";
+    frame.title = info.settings.title || url;
+    frame.src = url;
+    document.body.appendChild(frame);
+    var refresh = Number(info.settings.refresh) || 0;
+    if (refresh > 0) {
+      setInterval(function () { frame.src = url; }, refresh * 1000);
+    }
+  });
+</script>
+</body>
+</html>

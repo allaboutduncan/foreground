@@ -1,5 +1,6 @@
 """Browser tests. Run with: pytest tests/e2e --browser-channel chrome (or after `playwright install chromium`)."""
 import os
+import socket
 import threading
 from pathlib import Path
 from types import SimpleNamespace
@@ -36,7 +37,11 @@ def make_live(tmp_path):
         root = tmp_path / f"{name}-{len(servers)}"
         config_dir, data_dir = root / "config", root / "data"
         config_dir.mkdir(parents=True)
-        (config_dir / "foreground.yaml").write_text(config_text)
+        with socket.socket() as probe:  # pick the port first so config can refer to the server's own address
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        url = f"http://127.0.0.1:{port}"
+        (config_dir / "foreground.yaml").write_text(config_text.replace("__URL__", url))
         if custom_css is not None:
             (config_dir / "custom.css").write_text(custom_css)
         app = create_app(
@@ -46,10 +51,9 @@ def make_live(tmp_path):
             env={"EVENT_TOKEN": "secret"},
             start_scheduler=True,
         )
-        server = make_server("127.0.0.1", 0, app, threaded=True)
+        server = make_server("127.0.0.1", port, app, threaded=True)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
-        url = f"http://127.0.0.1:{server.server_port}"
         servers.append((server, app))
 
         def post_event(widget_id, event, data=None):
@@ -88,3 +92,18 @@ def live_unplaced(make_live):
 @pytest.fixture
 def live_with_overlap(make_live):
     return make_live(config_text="widgets:\n  - {id: good-backend, col: 1, row: 1}\n  - {id: scheduled, col: 1, row: 1}\n")
+
+
+BUILTIN_CONFIG = """
+widgets:
+  - {id: clock, col: 1, row: 1}
+  - {id: clock, col: 2, row: 1, settings: {hour12: false, show_seconds: true}}
+  - {id: iframe, col: 3, row: 1, settings: {url: "__URL__/api/state"}}
+  - {id: iframe, col: 4, row: 1, settings: {url: "__URL__/custom.css"}}
+  - {id: iframe, col: 1, row: 2, settings: {url: "javascript:alert(1)"}}
+"""
+
+
+@pytest.fixture
+def live_builtin(make_live):
+    return make_live(config_text=BUILTIN_CONFIG, widget_dirs=[BUILTIN_WIDGETS])

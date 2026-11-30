@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Clock</title>
+<style>
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vmin; text-align: center; }
+  .clock-time { font-size: 26vmin; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .clock-date { font-size: 8vmin; color: var(--fg-text-muted); }
+  html[data-view="fullscreen"] .clock-time { font-size: 30vmin; }
+  html[data-view="fullscreen"] .clock-date { font-size: 6vmin; }
+</style>
+</head>
+<body>
+<div class="clock-time"></div>
+<div class="clock-date"></div>
+<script src="/static/sdk.js"></script>
+<script>
+  // The simplest possible widget: no backend, just the SDK and its settings.
+  Foreground.ready(function (info) {
+    var settings = info.settings;
+    var timeEl = document.querySelector(".clock-time");
+    var dateEl = document.querySelector(".clock-date");
+
+    function pad(n) { return (n < 10 ? "0" : "") + n; }
+
+    function draw() {
+      var now = new Date();
+      var hours = now.getHours();
+      var text;
+      if (settings.hour12) {
+        text = (hours % 12 || 12) + ":" + pad(now.getMinutes());
+        if (settings.show_seconds) { text += ":" + pad(now.getSeconds()); }
+        text += hours < 12 ? " AM" : " PM";
+      } else {
+        text = pad(hours) + ":" + pad(now.getMinutes());
+        if (settings.show_seconds) { text += ":" + pad(now.getSeconds()); }
+      }
+      timeEl.textContent = text;
+      if (settings.show_date) {
+        dateEl.textContent = now.toLocaleDateString(settings.locale || "en-US", { weekday: "long", month: "long", day: "numeric" });
+      } else {
+        dateEl.textContent = "";
+      }
+    }
+
+    draw();
+    setInterval(draw, 1000);
+  });
+</script>
+</body>
+</html>
