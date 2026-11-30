@@ -1,0 +1,15 @@
+/* Your own styles. This file loads last on the display page, the control page
+   and inside every widget, so anything here wins. See docs/theming.md.
+
+   Recolour everything by changing a theme token:
+
+   :root { --fg-accent: #e0a030; }
+
+   Restyle one widget by naming it:
+
+   html[data-widget="clock"] { --fg-font: Georgia, serif; }
+
+   Restyle the frame around one card on the display page:
+
+   .fg-card[data-widget="now-playing"] { border-color: var(--fg-accent); }
+*/

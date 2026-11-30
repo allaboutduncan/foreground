@@ -54,3 +54,9 @@ def test_problems_box_is_hidden_when_there_are_none(page, live):
 def test_control_page_uses_configured_theme(page, live_light_custom):
     page.goto(live_light_custom.url + "/control")
     expect(page.locator("html")).to_have_attribute("data-theme", "light")
+
+
+def test_unplaced_widget_row_says_it_is_not_on_the_grid(page, live_unplaced):
+    page.goto(live_unplaced.url + "/control")
+    expect(page.locator(ROW % "good-backend" + " .fg-control-detail")).to_have_text("Not on the grid")
+    expect(page.locator(ROW % "scheduled" + " .fg-control-detail")).to_have_text("On the grid")

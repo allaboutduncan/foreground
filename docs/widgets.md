@@ -1,0 +1,244 @@
+# Writing a Foreground widget
+
+A widget is one folder. Two files make a complete widget. A Python backend is optional.
+
+```
+widgets/
+  my-widget/
+    widget.yaml        manifest (required)
+    index.html         frontend (required)
+    backend.py         server-side logic (optional)
+    requirements.txt   extra Python packages (optional)
+    static/            images, CSS, JavaScript (optional)
+```
+
+Put the folder in the `widgets` folder mounted into the container, then restart Foreground. The folder name is the widget's id.
+
+A widget that fails to load never stops the display. It is listed as failed on the control page, with the reason.
+
+> **Trust.** `backend.py` runs inside the Foreground container with Foreground's own permissions. Tell your users what your backend does, and keep it small.
+
+## The manifest: `widget.yaml`
+
+```yaml
+id: my-widget            # required. Must equal the folder name. Only a-z, 0-9 and "-".
+name: My Widget          # required. Shown on the control page.
+version: 0.1.0           # optional, default "0.0.0"
+author: You              # optional
+priority: 10             # optional, default 0. Higher wins the screen.
+release_after: 300       # seconds. Required if any event trigger is listed.
+triggers:
+  - event: something     # claim the screen when this event arrives
+  - schedule: "55 8 * * 1-5"   # claim the screen on this cron schedule (5 fields)
+    hold: 600                  # seconds to hold it. Required with schedule.
+settings:
+  greeting: {type: str, default: "Hello"}
+  url: {type: str, required: true}
+  count: {type: int, default: 3}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `id`, `name`, `version`, `author` | Identity |
+| `priority` | Who wins when several widgets want the screen. A user can override it per placement in `foreground.yaml`. |
+| `triggers` | What makes the widget claim the screen without any code. See below. |
+| `release_after` | How long an event-triggered claim lasts after the most recent event |
+| `settings` | Options a user may set. Types: `str`, `int`, `float`, `bool`, `list`. A setting with `required: true` and no value makes the placement invalid. |
+
+### Triggers
+
+- **Event trigger.** `- event: audio` means: every time an `audio` event arrives for this widget, claim the screen for `release_after` seconds. Each new event restarts the clock, so the widget stays up while events keep coming and lets go when they stop.
+- **Schedule trigger.** `- schedule: "0 9 * * 1-5"` with `hold: 120` means: at 9:00 on weekdays, claim the screen for 2 minutes. The expression is standard 5-field cron: minute, hour, day of month, month, day of week.
+- **No triggers.** The widget only goes fullscreen when a user presses Show, or when your own code claims the screen.
+
+A worked schedule example: to show a slideshow every evening, copy the built-in `slideshow` folder into your `widgets` folder (a user widget with the same id replaces the built-in one) and add to its `widget.yaml`:
+
+```yaml
+priority: 5
+triggers:
+  - schedule: "0 18 * * *"
+    hold: 1800
+```
+
+## The frontend: `index.html`
+
+Your page is loaded once, inside an iframe, and kept for both the card and the fullscreen view. It is never reloaded when the view changes, so animations keep running through the transition.
+
+Load the SDK and use plain HTML, CSS and JavaScript. No build step is needed.
+
+```html
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  body { display: flex; align-items: center; justify-content: center; }
+  .hello { font-size: 14vmin; color: var(--fg-accent); }
+  html[data-view="fullscreen"] .hello { font-size: 20vmin; }
+</style>
+</head>
+<body>
+<div class="hello"></div>
+<script src="/static/sdk.js"></script>
+<script>
+  Foreground.ready(function (info) {
+    document.querySelector(".hello").textContent = info.settings.greeting;
+  });
+</script>
+</body>
+</html>
+```
+
+### What the SDK does for you
+
+- Sets `data-widget`, `data-theme` and `data-view` on your `<html>` element.
+- Loads the theme stylesheet, then the user's `custom.css`, into your page.
+- Makes your page background transparent so the card frame shows through, and sets the text colour and font from the theme.
+- Delivers your widget's events and view changes.
+
+### SDK reference
+
+| Call | What it does |
+| --- | --- |
+| `Foreground.ready(fn)` | Calls `fn(info)` once the widget is set up. `info` is `{instanceId, widgetId, view, theme, settings}`. |
+| `Foreground.on(event, fn)` | Calls `fn(data)` every time the named event arrives for this widget. |
+| `Foreground.onView(fn)` | Calls `fn(view)` when the view changes. `view` is `"card"`, `"fullscreen"` or `"hidden"`. |
+| `Foreground.claim()` | Asks for the screen, using the widget's priority and `release_after`. |
+| `Foreground.release()` | Lets go of the screen. |
+| `Foreground.api(path, options)` | Fetches JSON from your backend at `/api/widgets/<id>/<path>`. Adds `?instance=<instance id>` for you. Returns a promise that rejects on an error status. |
+
+`Foreground.instanceId` and `Foreground.widgetId` are also available as plain properties.
+
+### Views
+
+| `data-view` | When |
+| --- | --- |
+| `card` | The widget is a card in the grid |
+| `fullscreen` | The widget holds the screen |
+| `hidden` | Another widget holds the screen. Pause animations and timers you do not need. |
+
+Style each view with CSS:
+
+```css
+html[data-view="fullscreen"] .details { display: block; }
+html[data-view="hidden"] .spinner { animation-play-state: paused; }
+```
+
+Size things with `vmin`, `vw` and `vh`. Inside your iframe these are relative to the card, so the same rules work at card size and at full screen.
+
+### Use the theme tokens
+
+Use the `--fg-*` variables for every colour, and do not hard-code colours. Then your widget follows the light and dark themes and any user's `custom.css`. See [theming.md](theming.md).
+
+## The backend: `backend.py` (optional)
+
+Add a backend when the widget needs to call outside services, keep data, hold secrets, or decide for itself when to take the screen.
+
+```python
+from flask import jsonify
+
+
+def setup(ctx):
+    counter = {"n": 0}
+
+    def on_bump(data):
+        counter["n"] += 1
+        ctx.emit("count", {"n": counter["n"]})     # tell the frontends
+        if counter["n"] % 10 == 0:
+            ctx.claim(ttl=30)                        # take the screen for 30 seconds
+
+    ctx.on_event("bump", on_bump)
+
+    @ctx.blueprint.get("/count")
+    def count():
+        return jsonify(counter)
+```
+
+Foreground imports the file and calls `setup(ctx)` once at startup. If the import or `setup` raises, the widget is marked failed and everything else carries on.
+
+### `ctx` reference
+
+| Member | What it is |
+| --- | --- |
+| `ctx.widget_id` | This widget's id |
+| `ctx.blueprint` | A Flask blueprint mounted at `/api/widgets/<id>/`. Add routes with `@ctx.blueprint.get("/path")`. |
+| `ctx.data_dir` | A private folder for this widget, created on first use. Survives restarts. |
+| `ctx.log` | A logger named for the widget |
+| `ctx.settings(instance_id=None)` | The merged settings for one placement. Defaults to the first placement. |
+| `ctx.instances()` | The instance ids of this widget's placements |
+| `ctx.has_instance(instance_id)` | Whether an instance id belongs to this widget. Use it to validate `?instance=`. |
+| `ctx.on_event(event, handler)` | Runs `handler(data)` when the event is posted to this widget through the event API |
+| `ctx.emit(event, data)` | Sends an event to this widget's frontends. Does not run handlers or triggers. |
+| `ctx.claim(ttl=None, instance_id=None)` | Asks for the screen. `ttl` is seconds until the claim lapses and defaults to `release_after`. With neither, the claim lasts until released. |
+| `ctx.release(instance_id=None)` | Lets go of the screen |
+| `ctx.every(seconds, fn)` | Runs `fn()` repeatedly on a background thread |
+
+Handlers and scheduled functions run on background threads. Guard shared state with a lock, and open a new database connection per call.
+
+### Extra Python packages
+
+List them in `requirements.txt` in your widget folder. They are installed when the container starts. Widgets without that file need no install step.
+
+## Events
+
+An event is a name and a JSON object. There are two ways one reaches your widget.
+
+**From outside**, through the event API:
+
+```
+POST /api/events/<widget-id>
+Authorization: Bearer <EVENT_TOKEN>
+Content-Type: application/json
+
+{"event": "bump", "data": {"by": 1}}
+```
+
+Foreground then does three things, in this order:
+
+1. Runs your backend's handlers for that event.
+2. Delivers the event to your frontends (`Foreground.on`).
+3. Applies your manifest's event triggers.
+
+**From your backend**, with `ctx.emit(event, data)`. This reaches your frontends only.
+
+Event bodies are limited to 64 KB.
+
+## Instances
+
+A user can place your widget more than once, with different settings each time. Each placement is an instance with its own id: `my-widget`, `my-widget-2`, and so on.
+
+- The frontend always knows its own instance: `info.instanceId`, and `info.settings` are that instance's settings.
+- `Foreground.api` sends the instance id as `?instance=`. In the backend, read it with `request.args.get("instance")` and check it with `ctx.has_instance`.
+- Events are addressed to the widget, and every instance's frontend receives them.
+
+## Replacing a built-in widget
+
+A folder in your `widgets` folder with the same id as a built-in widget replaces it. Copy the built-in folder from `foreground/widgets/` as a starting point.
+
+## Walkthrough: the clock
+
+The built-in `clock` is the smallest real widget. It has no backend.
+
+`widget.yaml` declares four settings with defaults:
+
+```yaml
+id: clock
+name: Clock
+settings:
+  hour12: {type: bool, default: true}
+  show_seconds: {type: bool, default: false}
+  show_date: {type: bool, default: true}
+  locale: {type: str, default: en-US}
+```
+
+`index.html` has two elements, a little CSS sized in `vmin`, and one script. The script waits for `Foreground.ready`, reads `info.settings`, and redraws the time every second. It sets no colours of its own: the text colour comes from the theme, and the date uses `var(--fg-text-muted)`.
+
+A user places it twice with different settings:
+
+```yaml
+widgets:
+  - {id: clock, col: 1, row: 1}
+  - {id: clock, col: 2, row: 1, settings: {hour12: false, show_seconds: true}}
+```
+
+Read `foreground/widgets/clock/index.html` for the whole thing. For a widget with a backend, read `weather` (calls an outside service and caches), `now-playing` (events, storage, an event trigger) or `status` (decides in code when to claim the screen).

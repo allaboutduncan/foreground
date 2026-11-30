@@ -29,6 +29,7 @@ def create_app(
     from .scheduler import Scheduler
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logging.getLogger("apscheduler").setLevel(logging.WARNING)  # it logs every job run at INFO
 
     config_dir = Path(config_dir or env.get("FOREGROUND_CONFIG_DIR", "/app/config"))
     data_dir = Path(data_dir or env.get("FOREGROUND_DATA_DIR", "/app/data"))

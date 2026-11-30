@@ -40,8 +40,10 @@
 
   function detailText(instance, state) {
     if (state === "failed") { return instance.error || STATE_TEXT.failed; }
-    var where = instance.placed ? "" : " (not on the grid)";
-    return STATE_TEXT[state] + where;
+    if (!instance.placed) {
+      return state === "grid" ? "Not on the grid" : STATE_TEXT[state] + " (not on the grid)";
+    }
+    return STATE_TEXT[state];
   }
 
   function buildRows() {

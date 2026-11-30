@@ -1,0 +1,17 @@
+services:
+  foreground:
+    image: foreground:latest
+    build: .
+    container_name: foreground
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./config:/app/config     # layout, settings and custom.css
+      - ./widgets:/app/widgets   # widgets you add
+      - ./data:/app/data         # per-widget storage (play history, slideshow images)
+    environment:
+      # Token that outside devices send when posting events. Change it.
+      EVENT_TOKEN: change-me
+      # Theme on a fresh install: dark, light or auto. "theme:" in foreground.yaml overrides it.
+      FOREGROUND_THEME: dark
+    restart: unless-stopped

@@ -1,0 +1,61 @@
+# Foreground configuration. Changes apply when the container restarts.
+# Problems with this file are listed on the control page (http://<server>:8080/control).
+
+# Theme: dark, light, or auto (follows the browser's preference).
+# Leave this commented out to use FOREGROUND_THEME from docker-compose.yml.
+# theme: dark
+
+# The grid fills the screen. Columns and rows are numbered from 1.
+grid:
+  columns: 4
+  rows: 3
+
+# Each entry places one widget. Optional keys: width, height (in cells, default 1),
+# priority (overrides the widget's own), settings (see each widget's widget.yaml).
+# A widget may be placed more than once; the second copy is called "<id>-2".
+widgets:
+  - id: clock
+    col: 1
+    row: 1
+    settings:
+      hour12: true
+      show_seconds: false
+
+  - id: weather
+    col: 2
+    row: 1
+    settings:
+      # Replace with your own coordinates.
+      latitude: 40.7128
+      longitude: -74.0060
+      label: New York
+      units: imperial        # or metric
+
+  - id: status
+    col: 3
+    row: 1
+    width: 2
+    settings:
+      focus_keywords: [focus]
+
+  - id: now-playing
+    col: 1
+    row: 2
+    width: 2
+
+  - id: iframe
+    col: 3
+    row: 2
+    width: 2
+    height: 2
+    settings:
+      # Any http(s) page: a Grafana dashboard, Uptime Kuma, another self-hosted app.
+      url: "https://example.com"
+      refresh: 0             # seconds between reloads; 0 means never
+
+  # - id: slideshow          # shows images from data/slideshow/images
+  #   col: 1
+  #   row: 3
+  #   width: 2
+  #   settings:
+  #     interval: 30

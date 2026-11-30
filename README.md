@@ -1,1 +1,263 @@
-# foreground
+# Foreground
+
+A self-hosted display for an always-on screen. Foreground shows a grid of widget cards, and any widget can take the whole screen when something relevant happens: a record starts playing, a meeting begins, a schedule fires. When it is done, the grid comes back.
+
+It runs as one Docker container. Widgets are folders, so you can add your own.
+
+- **Display page** at `/`, for the TV or monitor.
+- **Control page** at `/control`, for a phone or computer on the same network.
+- **Six built-in widgets:** clock, weather, now playing, status, web page (iframe) and slideshow.
+- **Light and dark themes**, plus a `custom.css` for your own styling.
+
+## Quick start
+
+You need Docker with Compose.
+
+```bash
+git clone https://github.com/allaboutduncan/foreground.git
+cd foreground
+docker compose up -d --build
+```
+
+Then open:
+
+- `http://<server-ip>:8080/` on the screen
+- `http://<server-ip>:8080/control` on your phone
+
+On the first start, Foreground copies an example `foreground.yaml` and `custom.css` into `./config`. Edit them and restart the container to apply changes:
+
+```bash
+docker compose restart
+```
+
+### Folders
+
+| Folder | What lives there |
+| --- | --- |
+| `./config` | `foreground.yaml` (layout and settings) and `custom.css` (your styles) |
+| `./widgets` | Widgets you add. Each is one folder. |
+| `./data` | Per-widget storage, such as play history and slideshow images |
+
+### Choosing light or dark at install
+
+Set `FOREGROUND_THEME` in `docker-compose.yml` to `dark`, `light` or `auto` before the first start. `auto` follows the browser's preference.
+
+To change it later, set `theme:` in `config/foreground.yaml`. The file wins over the environment variable. The default is `dark`.
+
+### Change the event token
+
+`EVENT_TOKEN` in `docker-compose.yml` is the password outside devices use to post events. Change it from `change-me`. If it is unset, the event API is switched off and everything else still works.
+
+## Configuration
+
+`config/foreground.yaml`:
+
+```yaml
+theme: dark            # dark, light or auto. Optional.
+
+grid:
+  columns: 4           # default 4
+  rows: 3              # default 3
+
+widgets:
+  - id: clock          # the widget's folder name
+    col: 1             # numbered from 1
+    row: 1
+  - id: now-playing
+    col: 1
+    row: 2
+    width: 2           # cells wide, default 1
+    height: 1          # cells tall, default 1
+    priority: 50       # optional, overrides the widget's own priority
+  - id: iframe
+    col: 3
+    row: 1
+    width: 2
+    height: 2
+    settings:          # each widget documents its settings in its widget.yaml
+      url: "http://192.168.1.10:3000"
+```
+
+- A widget can be placed more than once. The second copy is named `<id>-2`, the third `<id>-3`.
+- A widget that is installed but not placed still loads, and can still go fullscreen.
+- Mistakes do not stop the display. A placement that overlaps another, falls outside the grid, or is missing a required setting is skipped and listed on the control page.
+
+### Built-in widgets
+
+| Widget | What it shows | Settings |
+| --- | --- | --- |
+| `clock` | Time and date | `hour12`, `show_seconds`, `show_date`, `locale` |
+| `weather` | Current conditions, today's range, 5-day forecast when fullscreen. Data from Open-Meteo, no API key. | `latitude`, `longitude` (both required), `label`, `units` (`imperial` or `metric`), `refresh_minutes` |
+| `now-playing` | The last recognized track. Goes fullscreen when audio is detected and returns after 5 minutes of silence. | `history_size`, `unconfirmed_after` |
+| `status` | Busy, in a meeting, focus, or free. Goes fullscreen for a live microphone, a meeting, or focus time. | `focus_keywords`, `lost_contact_seconds` |
+| `iframe` | Any http or https page | `url` (required), `refresh`, `title` |
+| `slideshow` | Images from `data/slideshow/images` | `folder`, `interval`, `shuffle` |
+
+Some websites refuse to be embedded in the `iframe` widget. That is the site's choice and cannot be overridden.
+
+## How focus works
+
+Each widget has a priority number. A widget claims the screen when one of its triggers fires.
+
+1. Among the widgets claiming the screen, the highest priority is shown fullscreen. A tie goes to the most recent claim.
+2. When it lets go, the next-highest claim takes over. With no claims, the grid returns.
+3. A lower-priority widget that claims while a higher one is showing waits its turn.
+
+Built-in priorities: `status` 80, `now-playing` 50, the rest 0. So a meeting covers a playing record, and the record view returns when the meeting ends.
+
+## The control page
+
+Open `http://<server-ip>:8080/control`.
+
+- **Show** pins any widget fullscreen until you dismiss it, whatever its priority.
+- **Dismiss** sends the current widget back. It stays away until its trigger ends and fires again, so a record that is still playing does not pop straight back.
+- Each widget shows its state: on the grid, wants the screen, on screen now, or failed to load.
+- Problems with your config file are listed at the top.
+
+There is no login. Foreground is meant for a home or office network you trust. Do not expose it to the internet.
+
+## Sending events
+
+Outside devices bring widgets to life by posting events:
+
+```
+POST /api/events/<widget-id>
+Authorization: Bearer <EVENT_TOKEN>
+Content-Type: application/json
+
+{"event": "<name>", "data": { ... }}
+```
+
+Try it with `curl`:
+
+```bash
+TOKEN=change-me
+HOST=http://localhost:8080
+
+# A track was recognized
+curl -X POST $HOST/api/events/now-playing \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"event":"track","data":{"title":"So What","artist":"Miles Davis","album":"Kind of Blue","art_url":null}}'
+
+# Sound is playing: brings now-playing to the foreground for 5 minutes
+curl -X POST $HOST/api/events/now-playing \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"event":"audio","data":{"matched":true}}'
+
+# In a meeting: brings status to the foreground
+curl -X POST $HOST/api/events/status \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"event":"status","data":{"meeting":{"title":"Design review","ends_at":"2026-12-01T15:00:00-06:00"}}}'
+
+# Free again
+curl -X POST $HOST/api/events/status \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"event":"status","data":{}}'
+```
+
+### Events the built-in widgets accept
+
+**`now-playing`**
+
+| Event | Data | Meaning |
+| --- | --- | --- |
+| `audio` | `{"matched": true or false}` | Sound was heard. Send one for every sample that contains sound. `matched` says whether a track was recognized. Three misses in a row mark the track as unconfirmed. |
+| `track` | `{"title", "artist", "album", "art_url"}` | The recognized track changed. `title` and `artist` are required. |
+
+**`status`**: one event, `status`. Every field is optional. Send it on every change and at least once a minute. After 3 minutes of silence the widget shows "unknown" and lets go of the screen.
+
+```json
+{
+  "mic_live": false,
+  "meeting": {"title": "Design review", "ends_at": "2026-12-01T15:00:00-06:00"},
+  "next_meeting": {"title": "Standup", "starts_at": "2026-12-02T09:00:00-06:00"},
+  "custom": {"text": "Focus until 3", "color": "#e0a030", "expires_at": "2026-12-01T15:00:00-06:00"},
+  "timer": {"ends_at": "2026-12-01T14:25:00-06:00", "paused": false}
+}
+```
+
+The status widget takes the screen when `mic_live` is true, when `meeting` is present, or when `custom.text` contains one of the `focus_keywords` (default: `focus`, ignoring case). Any other custom status shows on the card without taking the screen.
+
+### Planned companions
+
+Two senders are planned and are not part of this repository yet:
+
+- A Raspberry Pi service that listens to a turntable, identifies the record, and posts `audio` and `track` events.
+- A reporter for [status-pi](https://github.com/allaboutduncan/status-pi) that posts the `status` event.
+
+Until then, anything that can make an HTTP request can drive these widgets, including Home Assistant automations.
+
+## Styling
+
+- Pick `dark`, `light` or `auto` as described above.
+- Put your own CSS in `config/custom.css`. It loads last on both pages and inside every widget.
+
+```css
+/* Recolour everything */
+:root { --fg-accent: #e0a030; }
+
+/* Restyle one widget */
+html[data-widget="clock"] { --fg-font: Georgia, serif; }
+```
+
+See [docs/theming.md](docs/theming.md) for every token and hook.
+
+## Writing a widget
+
+A widget is a folder with a `widget.yaml` and an `index.html`. A Python `backend.py` is optional. Drop the folder into `./widgets` and restart.
+
+```
+widgets/
+  hello/
+    widget.yaml
+    index.html
+```
+
+See [docs/widgets.md](docs/widgets.md) for the full guide.
+
+> **Trust warning.** A widget's `backend.py` runs inside the Foreground container with the same permissions as Foreground itself. Only install widgets from people you trust, and read the code first.
+
+## Running the screen in kiosk mode on Windows
+
+One way to make a Windows machine show Foreground with nobody touching it:
+
+1. **Start Docker at sign-in.** In Docker Desktop settings, turn on "Start Docker Desktop when you sign in". The container restarts on its own because of `restart: unless-stopped`.
+2. **Open the browser in kiosk mode at sign-in.** Create a shortcut to Chrome or Edge with these arguments and place it in the Startup folder (press Win+R, type `shell:startup`):
+
+   ```
+   "C:\Program Files\Google\Chrome\Application\chrome.exe" --kiosk http://localhost:8080/ --noerrdialogs --disable-session-crashed-bubble
+   ```
+
+3. **Sign in automatically** if the machine should recover from a restart by itself.
+4. **Stop the screen sleeping** in Windows power settings.
+
+If the browser opens before the container is ready it shows an error page. Reload it, or delay the shortcut with a small script that waits a few seconds first.
+
+The display page hides the mouse pointer and shifts the grid by a few pixels every five minutes to reduce burn-in.
+
+## Development
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+
+# Unit tests
+pytest --ignore=tests/e2e
+
+# Browser tests (need Chromium: `playwright install chromium`, or use an installed Chrome)
+pytest tests/e2e
+pytest tests/e2e --browser-channel chrome
+
+# Run locally without Docker
+FOREGROUND_CONFIG_DIR=./config FOREGROUND_WIDGETS_DIR=./widgets FOREGROUND_DATA_DIR=./data \
+  EVENT_TOKEN=dev flask --app foreground run --port 8080
+
+# Build the image and check it end to end
+bash tests/docker_smoke.sh
+```
+
+The server must run with exactly one worker process, because focus state and the event bus live in memory. The container's entrypoint takes care of this.
+
+## License
+
+MIT. See [LICENSE](LICENSE). Widgets may carry their own licenses.
