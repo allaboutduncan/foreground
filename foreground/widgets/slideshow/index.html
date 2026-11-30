@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Slideshow</title>
+<style>
+  body { position: relative; }
+  .slideshow-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 1.2s ease; }
+  .slideshow-image.is-showing { opacity: 1; }
+  html[data-view="fullscreen"] .slideshow-image { object-fit: contain; }
+  .slideshow-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 6vmin; text-align: center; font-size: 6vmin; color: var(--fg-text-muted); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<img class="slideshow-image" alt="">
+<img class="slideshow-image" alt="">
+<div class="slideshow-empty" hidden>No images found. Add files to data/slideshow/images.</div>
+<script src="/static/sdk.js"></script>
+<script>
+  Foreground.ready(function (info) {
+    var layers = document.querySelectorAll(".slideshow-image");
+    var empty = document.querySelector(".slideshow-empty");
+    var interval = Math.max(3, Number(info.settings.interval) || 30) * 1000;
+    var images = [];
+    var position = -1;
+    var front = 0;
+
+    function shuffle(list) {
+      for (var i = list.length - 1; i > 0; i--) {
+        var j = Math.floor(Math.random() * (i + 1));
+        var swap = list[i]; list[i] = list[j]; list[j] = swap;
+      }
+      return list;
+    }
+
+    function next() {
+      if (!images.length) { return; }
+      position = (position + 1) % images.length;
+      var incoming = layers[1 - front];
+      var outgoing = layers[front];
+      incoming.onload = function () {
+        incoming.classList.add("is-showing");
+        outgoing.classList.remove("is-showing");
+        front = 1 - front;
+      };
+      incoming.src = "/api/widgets/slideshow/image/" + images[position].split("/").map(encodeURIComponent).join("/");
+    }
+
+    function load() {
+      Foreground.api("images").then(function (body) {
+        var list = body.images || [];
+        images = info.settings.shuffle ? shuffle(list.slice()) : list;
+        empty.hidden = images.length > 0;
+        if (images.length && position === -1) { next(); }
+        if (position >= images.length) { position = -1; }
+      }).catch(function () {});
+    }
+
+    load();
+    setInterval(next, interval);
+    setInterval(load, 10 * 60 * 1000);
+  });
+</script>
+</body>
+</html>

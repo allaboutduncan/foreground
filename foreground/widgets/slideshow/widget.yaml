@@ -1,0 +1,8 @@
+id: slideshow
+name: Slideshow
+version: 0.1.0
+author: Foreground
+settings:
+  folder: {type: str, default: ""}      # a subfolder of data/slideshow/images; empty means that folder itself
+  interval: {type: int, default: 30}    # seconds per image
+  shuffle: {type: bool, default: false}
