@@ -8,7 +8,7 @@ import uuid
 
 from flask import Blueprint, Response, current_app, jsonify, request
 
-from ..config import THEMES, parse_config, read_raw, write_raw
+from ..config import APPEARANCE_INFO, APPEARANCES, THEME_INFO, THEME_SWATCHES, THEMES, parse_config, read_raw, write_raw
 
 bp = Blueprint("api", __name__, url_prefix="/api")
 
@@ -44,6 +44,7 @@ def state():
     return jsonify(
         {
             "theme": registry.config.theme,
+            "appearance": registry.config.appearance,
             "grid": {"columns": registry.config.columns, "rows": registry.config.rows},
             "instances": [
                 {
@@ -167,6 +168,11 @@ def _settings_view():
     config = registry.config
     return {
         "theme": config.theme,
+        "appearance": config.appearance,
+        "themes": [
+            {"id": t, "name": THEME_INFO[t][0], "description": THEME_INFO[t][1], "swatch": THEME_SWATCHES[t]} for t in THEMES
+        ],
+        "appearances": [{"id": a, "name": APPEARANCE_INFO[a][0], "description": APPEARANCE_INFO[a][1]} for a in APPEARANCES],
         "grid": {"columns": config.columns, "rows": config.rows},
         "widgets": [
             {
@@ -235,9 +241,18 @@ def put_settings():
         return _error(400, 'each widget needs a "widget_id", a "mode" (grid, fullscreen or off) and a "settings" object')
 
     with _save_lock:
-        raw = read_raw(registry.config_path)  # keeps the theme and anything else the page does not edit
-        if raw.get("theme") not in THEMES:
-            raw.pop("theme", None)
+        raw = read_raw(registry.config_path)  # keeps anything the page does not edit
+        # Theme and appearance: what the page sent, else what is in use now. Writing both also
+        # rewrites the old "theme: dark|light|auto" spelling in its new form.
+        look_problems = []
+        theme, appearance = body.get("theme", registry.config.theme), body.get("appearance", registry.config.appearance)
+        if not isinstance(theme, str) or theme not in THEMES:
+            look_problems.append(f"theme: must be one of {', '.join(THEMES)}")
+        if not isinstance(appearance, str) or appearance not in APPEARANCES:
+            look_problems.append(f"appearance: must be one of {', '.join(APPEARANCES)}")
+        if look_problems:
+            return jsonify({"error": "not saved", "problems": look_problems}), 400
+        raw["theme"], raw["appearance"] = theme, appearance
         if isinstance(body.get("grid"), dict):
             raw["grid"] = {"columns": body["grid"].get("columns"), "rows": body["grid"].get("rows")}
         raw["widgets"] = entries

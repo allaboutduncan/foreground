@@ -9,7 +9,8 @@
   var overlay = document.querySelector(".fg-overlay");
   var failures = document.querySelector(".fg-failures");
 
-  var theme = "dark";
+  var theme = "dark";   // the palette in use: "dark" or "light"
+  var style = document.documentElement.dataset.style || "dusk";   // the theme: dusk, instrument or marquee
   var instances = {};   // instance_id -> instance from /api/state
   var cards = {};       // instance_id -> .fg-card element
   var holder = null;
@@ -44,12 +45,35 @@
     card.dataset.widget = instance.widget_id;
     card.dataset.instance = instance.instance_id;
     card.dataset.state = state;
+    card.appendChild(makeHeader(instance));
     var frame = document.createElement("iframe");
     frame.title = instance.name;
     frame.src = "/widgets/" + encodeURIComponent(instance.widget_id) + "/?instance=" + encodeURIComponent(instance.instance_id);
     card.appendChild(frame);
     cards[instance.instance_id] = card;
     return card;
+  }
+
+  /* A header strip for each card. Hidden unless the theme shows it (Instrument does). */
+  function makeHeader(instance) {
+    var header = document.createElement("div");
+    header.className = "fg-card-header";
+    var name = document.createElement("span");
+    name.className = "fg-card-name";
+    name.textContent = instance.name;
+    var cell = document.createElement("span");
+    cell.className = "fg-card-cell";
+    if (instance.placed) {
+      var span = instance.width > 1 || instance.height > 1 ? " \u00b7 " + instance.width + "\u00d7" + instance.height : "";
+      cell.textContent = instance.col + "," + instance.row + span;
+    }
+    var priority = document.createElement("span");
+    priority.className = "fg-card-priority";
+    priority.textContent = "Priority " + instance.priority;
+    header.appendChild(name);
+    header.appendChild(cell);
+    header.appendChild(priority);
+    return header;
   }
 
   function makeFailedCard(instance) {
@@ -71,7 +95,8 @@
   }
 
   function build(state) {
-    theme = resolveTheme(state.theme);
+    theme = resolveTheme(state.appearance);
+    style = state.theme;
     document.documentElement.dataset.theme = theme;
     grid.style.setProperty("--fg-columns", state.grid.columns);
     grid.style.setProperty("--fg-rows", state.grid.rows);
@@ -202,7 +227,7 @@
       var frame = frameOf(cards[instanceId]);
       if (frame && frame.contentWindow === event.source) {
         event.source.postMessage(
-          { type: "fg:init", view: cards[instanceId].dataset.state, theme: theme },
+          { type: "fg:init", view: cards[instanceId].dataset.state, theme: theme, style: style },
           window.location.origin
         );
       }

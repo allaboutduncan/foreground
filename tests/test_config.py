@@ -29,7 +29,7 @@ widgets:
 
 def test_missing_file_gives_empty_default_grid(tmp_path, manifests):
     c = load_config(tmp_path / "nope.yaml", manifests, env={})
-    assert (c.columns, c.rows, c.theme, c.placements, c.problems) == (4, 3, "dark", (), ())
+    assert (c.columns, c.rows, c.theme, c.appearance, c.placements, c.problems) == (4, 3, "dusk", "dark", (), ())
 
 
 def test_empty_file_gives_empty_default_grid(write_config, manifests):
@@ -89,25 +89,6 @@ def test_priority_defaults_to_none(write_config, manifests):
 def test_custom_grid_size(write_config, manifests):
     c = load_config(write_config("grid: {columns: 6, rows: 2}\nwidgets:\n  - {id: clock, col: 6, row: 2}\n"), manifests, env={})
     assert (c.columns, c.rows, len(c.placements)) == (6, 2, 1)
-
-
-@pytest.mark.parametrize(
-    "file_theme,env,expected",
-    [
-        ("light", {"FOREGROUND_THEME": "dark"}, "light"),  # file wins
-        (None, {"FOREGROUND_THEME": "light"}, "light"),  # then env
-        (None, {}, "dark"),  # then default
-        ("auto", {}, "auto"),
-    ],
-)
-def test_theme_precedence(write_config, manifests, file_theme, env, expected):
-    text = f"theme: {file_theme}\n" if file_theme else "widgets: []\n"
-    assert load_config(write_config(text), manifests, env=env).theme == expected
-
-
-def test_invalid_theme_falls_back_to_dark_and_is_reported(write_config, manifests):
-    c = load_config(write_config("theme: purple\n"), manifests, env={})
-    assert c.theme == "dark" and "theme" in c.problems[0]
 
 
 def test_non_mapping_placement_is_reported_not_raised(write_config, manifests):

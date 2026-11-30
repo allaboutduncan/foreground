@@ -7,7 +7,7 @@ It runs as one Docker container. Widgets are folders, so you can add your own.
 - **Display page** at `/`, for the TV or monitor.
 - **Control page** at `/control`, for a phone or computer on the same network.
 - **Six built-in widgets:** clock, weather, now playing, status, web page (iframe) and slideshow.
-- **Light and dark themes**, plus a `custom.css` for your own styling.
+- **Three themes** (Dusk, Instrument, Marquee), each in dark and light, plus a `custom.css` for your own styling.
 
 ## Quick start
 
@@ -39,11 +39,28 @@ docker compose restart
 | `./widgets` | Widgets you add. Each is one folder. |
 | `./data` | Per-widget storage, such as play history and slideshow images |
 
-### Choosing light or dark at install
+### Choosing a theme
 
-Set `FOREGROUND_THEME` in `docker-compose.yml` to `dark`, `light` or `auto` before the first start. `auto` follows the browser's preference.
+Foreground has three themes. Each one comes in a dark and a light version.
 
-To change it later, set `theme:` in `config/foreground.yaml`. The file wins over the environment variable. The default is `dark`.
+| Theme | Look |
+| --- | --- |
+| **Dusk** (default) | Soft, deeply rounded cards on a blue-grey ground with one warm accent. Calm, for a living room. |
+| **Instrument** | Hairline panels with labelled header strips and monospaced numerals. Reads like equipment. |
+| **Marquee** | Square blocks, tight gaps and big condensed capitals. Loud, readable from across a room. |
+
+Pick the **Theme** and the **Appearance** (Dark, Light or Auto) on the settings page at `/settings`. The page previews your choice, and Save applies it to the display at once. Auto follows the light or dark preference of the browser showing the page.
+
+You can also set them without the page:
+
+- In `config/foreground.yaml`: `theme: instrument` and `appearance: light`.
+- For a fresh install, in `docker-compose.yml`: `FOREGROUND_THEME` and `FOREGROUND_APPEARANCE`.
+
+The file wins over the environment variables. The defaults are `dusk` and `dark`.
+
+Older configs that say `theme: dark`, `theme: light` or `theme: auto` still work: the value is read as the appearance.
+
+The themes bundle their own fonts, so the display needs no internet access.
 
 ### Set your time zone
 
@@ -73,7 +90,8 @@ Like the control page, the settings page has no login.
 You can also edit `config/foreground.yaml` by hand:
 
 ```yaml
-theme: dark            # dark, light or auto. Optional.
+theme: dusk            # dusk, instrument or marquee. Optional.
+appearance: dark       # dark, light or auto. Optional.
 
 grid:
   columns: 4           # default 4
@@ -213,7 +231,7 @@ Until then, anything that can make an HTTP request can drive these widgets, incl
 
 ## Styling
 
-- Pick `dark`, `light` or `auto` as described above.
+- Pick a theme and an appearance as described above.
 - Put your own CSS in `config/custom.css`. It loads last on both pages and inside every widget.
 
 ```css

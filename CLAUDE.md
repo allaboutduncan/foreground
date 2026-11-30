@@ -41,7 +41,9 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 | `foreground/scheduler.py` | APScheduler wrapper |
 | `foreground/routes/api.py` | JSON API: state, events, stream, control, focus |
 | `foreground/routes/pages.py` | Display page, control page, widget files, `custom.css` |
-| `foreground/static/` | `theme.css`, `sdk.js` (widget SDK), display and control page JS and CSS |
+| `foreground/static/` | `theme.css` (base tokens), `sdk.js` (widget SDK), display, control and settings page JS and CSS |
+| `foreground/static/themes/` | One stylesheet per theme: `dusk.css`, `instrument.css`, `marquee.css` |
+| `foreground/static/fonts/` | Bundled theme fonts (OFL) and their `LICENSES.md` |
 | `foreground/widgets/` | Built-in widgets: clock, iframe, weather, now-playing, status, slideshow |
 | `tests/fixtures/widgets/` | Test widgets, including two that fail on purpose |
 
@@ -53,8 +55,20 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
   cannot be registered mark that one widget failed. Keep every widget-loading path inside a
   try that ends in "failed", not in a crash.
 - **A bad config never stops the app.** `load_config` collects problems and returns.
-- **Theme tokens only.** Every colour, gap, radius and font comes from a `--fg-*` variable in
-  `theme.css`. No literal colours in widget HTML or page CSS; a test enforces this.
+- **Theme tokens only.** Every colour, gap, radius and font comes from a `--fg-*` variable.
+  `theme.css` holds the fallbacks; each file in `static/themes/` sets the real values. No
+  literal colours in widget HTML or page CSS; a test enforces this for widgets. Literal
+  colours belong in theme files only.
+- **Themes restyle with CSS alone.** A theme is one stylesheet that sets tokens for dark and
+  light and restyles pages and built-in widgets through their documented classes. It is loaded
+  after the page's own CSS and inside every widget, before `custom.css`. Widgets keep
+  theme-neutral markup and layout; when a theme needs a new element, add it to the widget
+  for all themes and document its class.
+- **Two words, two meanings.** "Theme" is the design (`dusk`, `instrument`, `marquee`):
+  config key `theme`, HTML attribute `data-style`. "Appearance" is `dark`, `light` or `auto`:
+  config key `appearance`, HTML attribute `data-appearance`. `data-theme` is the palette in
+  use, always `dark` or `light`, and is a stable hook that must keep that meaning.
+- **Fonts are bundled.** Themes load fonts from `static/fonts/` only, never from the internet.
 - **Stable hooks are a public contract.** The class names and `data-*` attributes listed in
   `docs/theming.md` cannot be renamed or removed. A design pass replaces stylesheets only.
 - **No frontend build step and no JS framework.** Plain HTML, CSS and JavaScript.
@@ -87,6 +101,9 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - Priorities: status 80, now-playing 50, others 0.
 - `/api/state` carries `boot_id`. Pages reload themselves when it changes after a reconnect.
 - Schedule triggers run in the container's `TZ`.
+- Adding a theme: add `static/themes/<name>.css`, then add the name to `THEMES`, `THEME_INFO`
+  and `THEME_SWATCHES` in `config.py`. `tests/test_themes.py` checks palettes and fonts.
+- Old configs with `theme: dark|light|auto` are read as the appearance; keep that working.
 
 ## Not built yet
 
@@ -94,7 +111,6 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
   posts `audio` and `track` events to `now-playing`. Event formats are fixed in `README.md`.
 - **status-pi reporter**: a change in the `allaboutduncan/status-pi` repository to post the
   `status` event. Format is fixed in `README.md`.
-- **Visual design pass**: current styling is functional only.
 
 ## Known issues (deferred from code review)
 

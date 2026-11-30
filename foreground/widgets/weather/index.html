@@ -4,34 +4,46 @@
 <meta charset="utf-8">
 <title>Weather</title>
 <style>
-  body { display: flex; flex-direction: column; justify-content: center; gap: 2vmin; padding: 5vmin; }
-  .weather-label { font-size: 7vmin; color: var(--fg-text-muted); }
-  .weather-now { display: flex; align-items: baseline; gap: 4vmin; flex-wrap: wrap; }
-  .weather-temp { font-size: 30vmin; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
-  .weather-summary { font-size: 10vmin; }
-  .weather-range { font-size: 8vmin; color: var(--fg-text-muted); font-variant-numeric: tabular-nums; }
-  .weather-stale { font-size: 5vmin; color: var(--fg-warn); }
-  .weather-error { font-size: 7vmin; color: var(--fg-text-muted); }
-  .weather-days { display: none; list-style: none; margin: 4vmin 0 0; padding: 0; gap: 3vmin; }
-  .weather-days li { flex: 1; padding: 3vmin; background: var(--fg-surface-raised); border: 1px solid var(--fg-border); border-radius: var(--fg-radius); font-size: 4vmin; }
-  .weather-days .day-name { font-weight: 600; }
-  .weather-days .day-range { color: var(--fg-text-muted); font-variant-numeric: tabular-nums; }
-  html[data-view="fullscreen"] .weather-days { display: flex; }
-  html[data-view="fullscreen"] .weather-temp { font-size: 22vmin; }
-  html[data-view="fullscreen"] .weather-summary { font-size: 8vmin; }
-  html[data-view="fullscreen"] .weather-label, html[data-view="fullscreen"] .weather-range { font-size: 5vmin; }
+  /* Layout only. Fonts, weights, colours and per-theme details come from the theme stylesheet. */
+  body { display: flex; }
+  .weather-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1.5vmin; padding: 6vmin; }
+  .weather-label { font-size: min(8vh, 6vw); color: var(--fg-text-muted); }
+  .weather-now { display: flex; flex-direction: column; gap: 1vmin; }
+  .weather-temp { font-size: min(36vh, 26vw); font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+  .weather-summary { font-size: min(10vh, 7vw); }
+  .weather-range { margin-top: auto; display: flex; gap: 0.8em; font-size: min(8vh, 5.5vw); color: var(--fg-text-muted); font-variant-numeric: tabular-nums; }
+  .weather-stale { font-size: min(6vh, 4vw); color: var(--fg-warn); }
+  .weather-error { font-size: min(8vh, 6vw); color: var(--fg-text-muted); }
+  .weather-days { display: none; list-style: none; margin: 0; padding: 0; }
+  .weather-days li { flex: 1; display: flex; align-items: center; gap: 1.6vw; padding: 0 3vw; font-size: 4.2vh; }
+  .day-name { width: 5.5em; }
+  .day-summary { flex: 1; min-width: 0; color: var(--fg-text-muted); }
+  .day-high, .day-low { width: 2.6em; text-align: right; font-variant-numeric: tabular-nums; }
+  .day-low { color: var(--fg-text-muted); }
+  /* Fullscreen: current conditions on the left, the forecast as rows on the right. */
+  html[data-view="fullscreen"] .weather-main { flex: none; width: 34%; padding: 5vh 3vw; }
+  html[data-view="fullscreen"] .weather-days { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  html[data-view="fullscreen"] .weather-label { font-size: 3.4vh; }
+  html[data-view="fullscreen"] .weather-temp { font-size: min(30vh, 15vw); }
+  html[data-view="fullscreen"] .weather-summary { font-size: 6vh; }
+  html[data-view="fullscreen"] .weather-range { font-size: 4vh; }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
-<div class="weather-label" hidden></div>
-<div class="weather-now">
-  <span class="weather-temp"></span>
-  <span class="weather-summary"></span>
+<div class="weather-main">
+  <div class="weather-label" hidden></div>
+  <div class="weather-now">
+    <span class="weather-temp"></span>
+    <span class="weather-summary"></span>
+  </div>
+  <div class="weather-range">
+    <span class="weather-high"><span class="weather-range-label">High </span><span class="weather-range-value"></span></span>
+    <span class="weather-low"><span class="weather-range-label">Low </span><span class="weather-range-value"></span></span>
+  </div>
+  <div class="weather-stale" hidden>Not updated recently</div>
+  <div class="weather-error" hidden></div>
 </div>
-<div class="weather-range"></div>
-<div class="weather-stale" hidden>Not updated recently</div>
-<div class="weather-error" hidden></div>
 <ul class="weather-days"></ul>
 <script src="/static/sdk.js"></script>
 <script>
@@ -63,7 +75,8 @@
       }
       el(".weather-temp").textContent = degrees(data.current.temp);
       el(".weather-summary").textContent = data.current.summary;
-      el(".weather-range").textContent = "High " + degrees(data.today.high) + "  Low " + degrees(data.today.low);
+      el(".weather-high .weather-range-value").textContent = degrees(data.today.high);
+      el(".weather-low .weather-range-value").textContent = degrees(data.today.low);
       var list = el(".weather-days");
       list.textContent = "";
       data.days.forEach(function (day) {
@@ -72,13 +85,18 @@
         name.className = "day-name";
         name.textContent = dayName(day.date);
         var summary = document.createElement("div");
+        summary.className = "day-summary";
         summary.textContent = day.summary;
-        var range = document.createElement("div");
-        range.className = "day-range";
-        range.textContent = degrees(day.high) + " / " + degrees(day.low);
+        var high = document.createElement("div");
+        high.className = "day-high";
+        high.textContent = degrees(day.high);
+        var low = document.createElement("div");
+        low.className = "day-low";
+        low.textContent = degrees(day.low);
         item.appendChild(name);
         item.appendChild(summary);
-        item.appendChild(range);
+        item.appendChild(high);
+        item.appendChild(low);
         list.appendChild(item);
       });
     }

@@ -136,7 +136,7 @@
   function start() {
     fetchState().then(function (state) {
       bootId = state.boot_id;
-      document.documentElement.dataset.theme = resolveTheme(state.theme);
+      document.documentElement.dataset.theme = resolveTheme(state.appearance);
       instances = state.instances;
       buildRows();
       showProblems(state.problems);

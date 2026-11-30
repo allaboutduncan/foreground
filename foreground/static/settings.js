@@ -13,6 +13,16 @@
   var rowsInput = document.querySelector(".fg-settings-rows");
   var map = document.querySelector(".fg-settings-map");
 
+  var themeOptions = document.querySelector(".fg-theme-options");
+  var appearanceOptions = document.querySelector(".fg-segment");
+  var lookNote = document.querySelector(".fg-look-note");
+  var themeLink = document.getElementById("fg-theme-link");
+
+  var look = { theme: "dusk", appearance: "dark" };    // what the pickers show now
+  var saved = { theme: "dusk", appearance: "dark" };   // what the display is using
+  var themes = [];
+  var appearances = [];
+
   var widgets = [];   // from /api/settings: what each widget is and which settings it takes
   var entries = [];   // the working copy: one per card, in the order they are saved
 
@@ -39,6 +49,64 @@
     problems.textContent = "";
     items.forEach(function (text) { problems.appendChild(make("li", "", text)); });
     problems.hidden = items.length === 0;
+  }
+
+  /* Show the picked theme on this page straight away. The display changes on Save. */
+  function previewLook() {
+    document.documentElement.dataset.style = look.theme;
+    document.documentElement.dataset.appearance = look.appearance;
+    document.documentElement.dataset.theme = resolveTheme(look.appearance);
+    var href = "/static/themes/" + look.theme + ".css";
+    if (themeLink && themeLink.getAttribute("href") !== href) { themeLink.setAttribute("href", href); }
+  }
+
+  function renderLook() {
+    themeOptions.textContent = "";
+    themes.forEach(function (theme) {
+      var option = make("button", "fg-theme-option");
+      option.type = "button";
+      option.dataset.theme = theme.id;
+      option.setAttribute("aria-pressed", theme.id === look.theme ? "true" : "false");
+
+      var swatch = make("span", "fg-theme-swatch");
+      swatch.setAttribute("aria-hidden", "true");
+      swatch.style.setProperty("--swatch-surface", theme.swatch.surface);
+      swatch.style.setProperty("--swatch-border", theme.swatch.border);
+      swatch.style.setProperty("--swatch-accent", theme.swatch.accent);
+      swatch.style.setProperty("--swatch-radius", theme.swatch.radius);
+      option.appendChild(swatch);
+
+      var text = make("span", "fg-theme-text");
+      text.appendChild(make("span", "fg-theme-name", theme.name));
+      text.appendChild(make("span", "fg-theme-description", theme.description));
+      option.appendChild(text);
+      if (theme.id === saved.theme) { option.appendChild(make("span", "fg-theme-inuse", "In use")); }
+
+      option.addEventListener("click", function () {
+        look.theme = theme.id;
+        previewLook();
+        renderLook();
+      });
+      themeOptions.appendChild(option);
+    });
+
+    appearanceOptions.textContent = "";
+    appearances.forEach(function (appearance) {
+      var button = make("button", "fg-segment-btn", appearance.name);
+      button.type = "button";
+      button.dataset.appearance = appearance.id;
+      button.title = appearance.description;
+      button.setAttribute("aria-pressed", appearance.id === look.appearance ? "true" : "false");
+      button.addEventListener("click", function () {
+        look.appearance = appearance.id;
+        previewLook();
+        renderLook();
+      });
+      appearanceOptions.appendChild(button);
+    });
+
+    var changed = look.theme !== saved.theme || look.appearance !== saved.appearance;
+    lookNote.textContent = changed ? "This page is previewing your choice. Save to apply it to the display." : "";
   }
 
   function gridSize() {
@@ -299,7 +367,12 @@
   }
 
   function load(view) {
-    document.documentElement.dataset.theme = resolveTheme(view.theme);
+    themes = view.themes;
+    appearances = view.appearances;
+    saved = { theme: view.theme, appearance: view.appearance };
+    look = { theme: view.theme, appearance: view.appearance };
+    previewLook();
+    renderLook();
     widgets = view.widgets;
     columnsInput.value = view.grid.columns;
     rowsInput.value = view.grid.rows;
@@ -322,6 +395,8 @@
     saveButton.disabled = true;
     say("Saving…");
     var body = {
+      theme: look.theme,
+      appearance: look.appearance,
       grid: gridSize(),
       widgets: entries.map(function (entry) {
         return {

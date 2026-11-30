@@ -1,0 +1,179 @@
+/* Marquee: square blocks, tight gaps and big condensed capitals on black. Status fills its
+   whole card with colour. Loud, and readable from across a room. */
+
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 400; font-display: swap; src: url("/static/fonts/barlow-latin-400.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 500; font-display: swap; src: url("/static/fonts/barlow-latin-500.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 600; font-display: swap; src: url("/static/fonts/barlow-latin-600.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-style: normal; font-weight: 600; font-display: swap; src: url("/static/fonts/barlow-condensed-latin-600.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-style: normal; font-weight: 700; font-display: swap; src: url("/static/fonts/barlow-condensed-latin-700.woff2") format("woff2"); }
+@font-face { font-family: "Space Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("/static/fonts/space-mono-latin-400.woff2") format("woff2"); }
+@font-face { font-family: "Space Mono"; font-style: normal; font-weight: 700; font-display: swap; src: url("/static/fonts/space-mono-latin-700.woff2") format("woff2"); }
+
+:root:where([data-theme="dark"]) {
+  --fg-bg: #000000;
+  --fg-surface: #0E0E0E;
+  --fg-surface-raised: #1C1C1C;
+  --fg-border: #3D3D3D;
+  --fg-text: #FFFFFF;
+  --fg-text-muted: #B3B3B3;
+  --fg-accent: #FF5A1F;
+  --fg-good: #3DDC84;
+  --fg-warn: #FFD23F;
+  --fg-bad: #FF4D4D;
+  --fg-on-status: #000000;
+}
+
+/* The light palette keeps the black ground between blocks; the blocks themselves turn white. */
+:root:where([data-theme="light"]) {
+  --fg-bg: #000000;
+  --fg-surface: #FFFFFF;
+  --fg-surface-raised: #EDEDED;
+  --fg-border: #000000;
+  --fg-text: #000000;
+  --fg-text-muted: #555555;
+  --fg-accent: #C93A00;
+  --fg-good: #0B7A3B;
+  --fg-warn: #8A6A00;
+  --fg-bad: #C21F1F;
+  --fg-on-status: #FFFFFF;
+}
+
+:root {
+  --fg-radius: 0px;
+  --fg-gap: 4px;
+  --fg-font: "Barlow", system-ui, sans-serif;
+  --fg-font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --fg-font-mono: "Space Mono", ui-monospace, monospace;
+  --fg-shadow: none;
+  --fg-transition: 400ms cubic-bezier(0.7, 0, 0.2, 1);
+}
+
+/* ---- display page ---- */
+
+.fg-card { border: 0; }
+.fg-card[data-state="failed"] { border: 4px solid var(--fg-bad); border-radius: 0; font-family: var(--fg-font-mono); }
+.fg-card[data-state="failed"] .fg-card-title { font-family: var(--fg-font-display); font-size: 18px; font-weight: 700; text-transform: uppercase; }
+
+/* ---- control and settings pages ---- */
+
+.fg-control { --fg-gap: 12px; }
+html[data-theme="light"] body:has(.fg-control) { background: var(--fg-surface-raised); }
+.fg-control-header h1 { font-family: var(--fg-font-display); font-size: 3rem; font-weight: 700; line-height: 0.9; text-transform: uppercase; }
+.fg-control-name, .fg-settings-card h2, .fg-theme-name, .fg-settings-section-title {
+  font-family: var(--fg-font-display);
+  font-size: 1.6rem;
+  font-weight: 700;
+  line-height: 1;
+  text-transform: uppercase;
+}
+.fg-control-row, .fg-settings-card { border: 0; background: var(--fg-surface-raised); margin-bottom: 4px; }
+.fg-control-row[data-state="holding"] { background: var(--fg-warn); color: var(--fg-on-status); }
+.fg-control-row[data-state="holding"] .fg-control-detail { color: var(--fg-on-status); font-weight: 600; }
+.fg-control-row[data-state="claiming"] { box-shadow: inset 6px 0 0 var(--fg-warn); }
+.fg-control-row[data-state="failed"] { box-shadow: inset 0 0 0 4px var(--fg-bad); }
+.fg-btn { border-width: 3px; border-color: var(--fg-text); font-family: var(--fg-font-display); font-size: 1.25rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; background: transparent; }
+.fg-control-row[data-state="holding"] .fg-btn { border-color: var(--fg-on-status); color: var(--fg-on-status); }
+.fg-btn--dismiss:not(:disabled), .fg-btn--save { border-color: var(--fg-accent); background: var(--fg-accent); color: var(--fg-on-status); }
+.fg-theme-option { border: 0; background: var(--fg-surface-raised); }
+.fg-theme-option[aria-pressed="true"] { background: var(--fg-accent); color: var(--fg-on-status); }
+.fg-theme-option[aria-pressed="true"] .fg-theme-description,
+.fg-theme-option[aria-pressed="true"] .fg-theme-inuse { color: var(--fg-on-status); }
+.fg-segment { gap: 4px; }
+.fg-segment-btn { border: 0; background: var(--fg-surface-raised); font-family: var(--fg-font-display); font-size: 1.35rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.fg-segment-btn[aria-pressed="true"] { background: var(--fg-text); color: var(--fg-surface); }
+
+/* ---- shared by every widget: condensed capitals ---- */
+
+html[data-widget] body { font-family: var(--fg-font); }
+
+/* ---- clock: the time fills the card, the date sits in the corner ---- */
+
+html[data-widget="clock"] body { flex-direction: row; align-items: flex-end; justify-content: space-between; gap: 2vw; padding: 8vh 4vw; text-align: left; font-family: var(--fg-font-display); font-weight: 700; }
+html[data-widget="clock"] .clock-time { font-weight: 700; font-size: min(92vh, 31vw); line-height: 0.78; letter-spacing: -0.02em; }
+html[data-widget="clock"] .clock-ampm { font-size: 0.3em; letter-spacing: 0.02em; }
+html[data-widget="clock"] .clock-seconds { font-size: 0.45em; color: var(--fg-text-muted); }
+/* The numerals are sized to fill the card, so longer times need a smaller size. */
+html[data-widget="clock"][data-clock-hour12="true"] .clock-time { font-size: min(92vh, 26vw); }
+html[data-widget="clock"][data-clock-seconds="true"] .clock-time { font-size: min(92vh, 24vw); }
+html[data-widget="clock"][data-clock-seconds="true"][data-clock-hour12="true"] .clock-time { font-size: min(92vh, 21vw); }
+html[data-widget="clock"] .clock-date { display: flex; flex-direction: column; align-items: flex-end; font-size: min(16vh, 5.8vw); line-height: 1; letter-spacing: 0.02em; text-transform: uppercase; color: var(--fg-text); }
+html[data-widget="clock"] .clock-weekday { color: var(--fg-accent); }
+html[data-widget="clock"] .clock-sep { display: none; }
+html[data-widget="clock"][data-view="fullscreen"] body { flex-direction: column; flex-wrap: nowrap; align-items: stretch; padding: 5.5vh 3.75vw; }
+html[data-widget="clock"][data-view="fullscreen"] .clock-time { font-size: min(83vh, 40vw); }
+html[data-widget="clock"][data-view="fullscreen"][data-clock-hour12="true"] .clock-time { font-size: min(83vh, 34vw); }
+html[data-widget="clock"][data-view="fullscreen"][data-clock-seconds="true"] .clock-time { font-size: min(83vh, 31vw); }
+html[data-widget="clock"][data-view="fullscreen"][data-clock-seconds="true"][data-clock-hour12="true"] .clock-time { font-size: min(83vh, 27vw); }
+html[data-widget="clock"][data-view="fullscreen"] .clock-date { flex-direction: row; align-items: baseline; justify-content: space-between; font-size: 11.6vh; }
+
+/* ---- weather ---- */
+
+html[data-widget="weather"] body { font-family: var(--fg-font-display); font-weight: 700; text-transform: uppercase; }
+html[data-widget="weather"] .weather-main { gap: 1.4vh; padding: 8vh 6vw; }
+html[data-widget="weather"] .weather-label { font-size: min(7.6vh, 5.6vw); letter-spacing: 0.08em; }
+html[data-widget="weather"] .weather-now { flex: 1; }
+html[data-widget="weather"] .weather-temp { font-weight: 700; font-size: min(47vh, 34vw); line-height: 0.9; }
+html[data-widget="weather"] .weather-summary { margin-top: auto; font-size: min(10.3vh, 7.7vw); line-height: 1.05; letter-spacing: 0.02em; }
+html[data-widget="weather"] .weather-range { margin-top: 0; gap: 0; font-weight: 600; font-size: min(9vh, 6.6vw); letter-spacing: 0.02em; }
+html[data-widget="weather"] .weather-high::after { content: "\00a0\00b7\00a0"; }
+html[data-widget="weather"][data-view="fullscreen"] body { gap: var(--fg-gap); padding: var(--fg-gap); background: var(--fg-bg); }
+html[data-widget="weather"][data-view="fullscreen"] .weather-main { width: 40%; padding: 5vh 3.1vw; background: var(--fg-surface); }
+html[data-widget="weather"][data-view="fullscreen"] .weather-label { font-size: 4.2vh; color: var(--fg-accent); }
+html[data-widget="weather"][data-view="fullscreen"] .weather-temp { font-size: min(58vh, 26vw); line-height: 0.82; letter-spacing: -0.02em; }
+html[data-widget="weather"][data-view="fullscreen"] .weather-summary { font-size: 10vh; line-height: 0.95; }
+html[data-widget="weather"][data-view="fullscreen"] .weather-range { font-size: 6.1vh; }
+html[data-widget="weather"][data-view="fullscreen"] .weather-days { gap: var(--fg-gap); }
+html[data-widget="weather"][data-view="fullscreen"] .weather-days li { background: var(--fg-surface); padding: 0 2.8vw; font-size: 8.3vh; line-height: 1; }
+html[data-widget="weather"] .day-name { width: 2.6em; }
+html[data-widget="weather"] .day-summary { font-size: 0.66em; font-weight: 600; }
+html[data-widget="weather"] .day-high, html[data-widget="weather"] .day-low { width: 1.7em; }
+
+/* ---- now playing ---- */
+
+html[data-widget="now-playing"] body { gap: 0; padding: 0; align-items: stretch; }
+html[data-widget="now-playing"] .np-cover { max-width: 50%; }
+html[data-widget="now-playing"] .np-record {
+  width: 88%;
+  background:
+    radial-gradient(circle, var(--fg-accent) 0 18%, transparent 18.5%),
+    conic-gradient(from 20deg, transparent 0 18%, rgba(255, 255, 255, 0.12) 24%, transparent 30% 68%, rgba(255, 255, 255, 0.12) 74%, transparent 80%),
+    repeating-radial-gradient(circle, #101010 0 4px, #262626 4px 6px);
+}
+html[data-widget="now-playing"] .np-text { justify-content: flex-start; gap: 2vh; padding: 8vh 4vw; }
+html[data-widget="now-playing"] .np-meta { font-family: var(--fg-font-display); font-weight: 700; font-size: min(7.6vh, 2.8vw); letter-spacing: 0.08em; text-transform: uppercase; }
+html[data-widget="now-playing"] .np-title { font-family: var(--fg-font-display); font-weight: 700; font-size: min(33vh, 9vw); line-height: 0.9; text-transform: uppercase; }
+html[data-widget="now-playing"] .np-artist { margin-top: auto; font-weight: 500; font-size: min(10.3vh, 3.8vw); }
+html[data-widget="now-playing"] .np-empty { font-family: var(--fg-font-display); font-weight: 700; text-transform: uppercase; }
+html[data-widget="now-playing"] .np-unconfirmed { padding: 0.05em 0.5em; background: var(--fg-text); color: var(--fg-surface); }
+html[data-widget="now-playing"] .np-history-title { display: none; }
+html[data-widget="now-playing"] .np-history li { padding: 1.9vh 2.8vw; border-top: var(--fg-gap) solid var(--fg-bg); }
+html[data-widget="now-playing"] .np-h-title { font-family: var(--fg-font-display); font-size: 1.4em; font-weight: 700; line-height: 1; text-transform: uppercase; }
+html[data-widget="now-playing"] .np-h-ago { font-family: var(--fg-font-display); font-size: 1.1em; font-weight: 700; text-transform: uppercase; }
+html[data-widget="now-playing"][data-view="fullscreen"] body { gap: var(--fg-gap); padding: var(--fg-gap); background: var(--fg-bg); }
+html[data-widget="now-playing"][data-view="fullscreen"] .np-cover { max-width: none; }
+html[data-widget="now-playing"][data-view="fullscreen"] .np-text { gap: 0.8vh; padding: 4.4vh 0 0; background: var(--fg-surface); }
+html[data-widget="now-playing"][data-view="fullscreen"] .np-meta { padding: 0 2.8vw; font-size: 4.2vh; }
+html[data-widget="now-playing"][data-view="fullscreen"] .np-title { padding: 0 2.8vw; font-size: min(23.6vh, 11vw); line-height: 0.86; }
+html[data-widget="now-playing"][data-view="fullscreen"] .np-artist { margin-top: 2vh; padding: 0 2.8vw; font-size: 6.1vh; }
+html[data-widget="now-playing"][data-view="fullscreen"] .np-album { padding: 0 2.8vw; }
+html[data-widget="now-playing"][data-view="fullscreen"] .np-empty { padding: 0 2.8vw; }
+
+/* ---- status: the state's colour fills the card ---- */
+
+html[data-widget="status"] body { gap: 2vh; padding: 8vh 6vw; background: var(--status-color); color: var(--fg-on-status); }
+html[data-widget="status"][data-status="unknown"] body,
+html[data-widget="status"]:not([data-status]) body { background: var(--fg-surface-raised); color: var(--fg-text); }
+html[data-widget="status"] .status-tag { font-size: 0; color: inherit; }
+html[data-widget="status"] .status-tag::after { content: "Status"; font-family: var(--fg-font-display); font-size: min(7.6vh, 5.6vw); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: inherit; }
+html[data-widget="status"] .status-word { font-family: var(--fg-font-display); font-weight: 700; font-size: min(26vh, 16vw); line-height: 0.9; text-transform: uppercase; color: inherit; }
+html[data-widget="status"] .status-detail { font-weight: 600; font-size: min(8.3vh, 6vw); line-height: 1.2; }
+html[data-widget="status"] .status-line2 { color: inherit; font-size: 1em; }
+html[data-widget="status"][data-view="fullscreen"] body { padding: 5.5vh 3.75vw; }
+html[data-widget="status"][data-view="fullscreen"] .status-tag::after { font-size: 4.2vh; }
+html[data-widget="status"][data-view="fullscreen"] .status-word { margin-top: 1.7vh; font-size: min(34.7vh, 17vw); line-height: 0.84; letter-spacing: -0.01em; }
+html[data-widget="status"][data-view="fullscreen"] .status-detail { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 2.5vw; font-size: 7.8vh; line-height: 1.1; }
+
+/* ---- iframe and slideshow ---- */
+
+html[data-widget="iframe"] .embed-error,
+html[data-widget="slideshow"] .slideshow-empty { font-family: var(--fg-font-display); font-size: min(8.3vh, 6vw); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }

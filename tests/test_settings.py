@@ -138,7 +138,7 @@ def test_control_page_links_to_settings(client):
 def test_get_settings_describes_widgets_and_entries(make_app):
     c = make_app(config_text=PLACED).test_client()
     view = c.get("/api/settings").get_json()
-    assert set(view) == {"theme", "grid", "widgets", "entries", "problems"}
+    assert set(view) == {"theme", "appearance", "themes", "appearances", "grid", "widgets", "entries", "problems"}
     assert [w["id"] for w in view["widgets"]] == ["good-backend", "scheduled"]  # failed widgets are left out
     spec = view["widgets"][0]["settings"][0]
     assert spec == {
@@ -196,8 +196,11 @@ def test_hand_written_file_is_backed_up_once(make_app, config_dir):
 def test_theme_in_the_file_survives_a_save(make_app, config_dir):
     c = make_app(config_text="theme: light\n" + PLACED).test_client()
     put(c, [entry("good-backend")])
-    assert yaml.safe_load((config_dir / "foreground.yaml").read_text())["theme"] == "light"
-    assert c.get("/api/state").get_json()["theme"] == "light"
+    saved = yaml.safe_load((config_dir / "foreground.yaml").read_text())
+    # "theme: light" is the old spelling of the appearance; a save rewrites it in the new form.
+    assert (saved["theme"], saved["appearance"]) == ("dusk", "light")
+    state = c.get("/api/state").get_json()
+    assert (state["theme"], state["appearance"]) == ("dusk", "light")
 
 
 @pytest.mark.parametrize(

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="{{ palette }}" data-appearance="{{ appearance }}" data-style="{{ theme }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,6 +7,8 @@
   <link rel="stylesheet" href="/static/theme.css">
   <link rel="stylesheet" href="/static/control.css">
   <link rel="stylesheet" href="/static/settings.css">
+  <!-- The theme loads after the page's own styles so it can restyle them; custom.css loads last. -->
+  <link rel="stylesheet" id="fg-theme-link" href="/static/themes/{{ theme }}.css">
   <link rel="stylesheet" href="/custom.css">
 </head>
 <body>
@@ -18,6 +20,14 @@
     </header>
     <p class="fg-settings-message" aria-live="polite"></p>
     <ul class="fg-control-problems" hidden></ul>
+
+    <section class="fg-settings-card fg-settings-look">
+      <h2>Theme</h2>
+      <div class="fg-theme-options" role="group" aria-label="Theme"></div>
+      <h2 class="fg-settings-section-title">Appearance</h2>
+      <div class="fg-segment" role="group" aria-label="Appearance"></div>
+      <p class="fg-look-note"></p>
+    </section>
 
     <section class="fg-settings-card">
       <h2>Grid</h2>

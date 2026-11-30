@@ -4,61 +4,63 @@
 <meta charset="utf-8">
 <title>Now Playing</title>
 <style>
-  body { display: flex; align-items: center; gap: 5vmin; padding: 6vmin; }
-  .np-cover { position: relative; flex: none; width: 60vmin; height: 60vmin; }
-  .np-art { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: cover; border-radius: var(--fg-radius); box-shadow: var(--fg-shadow); background: var(--fg-surface-raised); }
-  .np-art[hidden] { display: block; visibility: hidden; }
-  .np-art-placeholder { position: absolute; inset: 0; border-radius: var(--fg-radius); background: var(--fg-surface-raised); border: 1px solid var(--fg-border); }
-  .np-record { display: none; }
-  .np-text { min-width: 0; flex: 1; }
-  .np-title { font-size: 11vmin; font-weight: 600; line-height: 1.1; overflow-wrap: anywhere; }
-  .np-artist { margin-top: 2vmin; font-size: 8vmin; color: var(--fg-text-muted); overflow-wrap: anywhere; }
-  .np-album { display: none; margin-top: 1vmin; font-size: 3.5vmin; color: var(--fg-text-muted); }
-  .np-ago { margin-top: 3vmin; font-size: 6vmin; color: var(--fg-text-muted); }
-  .np-unconfirmed { margin-top: 2vmin; font-size: 5vmin; color: var(--fg-warn); }
-  .np-empty { font-size: 8vmin; color: var(--fg-text-muted); }
-  .np-history { display: none; }
+  /* Layout only. The record's look, fonts and colours come from the theme stylesheet. */
+  body { display: flex; align-items: center; gap: 5vmin; padding: 5vmin; }
+  .np-cover { position: relative; flex: none; height: 100%; aspect-ratio: 1; max-width: 45%; display: flex; align-items: center; justify-content: center; overflow: hidden; background: var(--fg-surface-raised); }
+  .np-record { width: 86%; aspect-ratio: 1; border-radius: 50%; }
+  .np-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .np-text { flex: 1; min-width: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: center; gap: 1.5vmin; }
+  .np-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 0.8em; font-size: min(7vh, 3.2vw); color: var(--fg-accent); }
+  .np-label { display: none; }
+  .np-unconfirmed { color: var(--fg-text-muted); }
+  .np-title { font-size: min(17vh, 6.5vw); font-weight: 600; line-height: 1.05; overflow-wrap: anywhere; }
+  .np-artist { font-size: min(10vh, 4vw); color: var(--fg-text-muted); overflow-wrap: anywhere; }
+  .np-album { display: none; font-size: 3.4vh; color: var(--fg-text-muted); }
+  .np-empty { font-size: min(10vh, 4vw); color: var(--fg-text-muted); }
+  .np-recent { display: none; }
+  .np-history { list-style: none; margin: 0; padding: 0; }
+  .np-history li { display: flex; align-items: baseline; gap: 1.2vw; padding: 1.6vh 0; font-size: 3.4vh; }
+  .np-h-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
+  .np-h-artist { flex: 1; min-width: 0; color: var(--fg-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .np-h-ago { color: var(--fg-text-muted); white-space: nowrap; font-size: 0.8em; }
+  .np-history-title { font-size: 2.6vh; color: var(--fg-text-muted); padding-bottom: 1.2vh; }
   [hidden] { display: none !important; }
 
-  /* Fullscreen: big cover with a record sliding out from behind it, and recent plays. */
-  html[data-view="fullscreen"] body { gap: 8vmin; padding: 8vmin; }
-  html[data-view="fullscreen"] .np-cover { width: 62vmin; height: 62vmin; margin-right: 18vmin; }
-  html[data-view="fullscreen"] .np-record {
-    display: block; position: absolute; top: 4%; left: 34%; width: 92%; height: 92%; border-radius: 50%;
-    background:
-      radial-gradient(circle, var(--fg-accent) 0 14%, transparent 14.5%),
-      repeating-radial-gradient(circle, var(--fg-text) 0 1px, transparent 1px 5px),
-      var(--fg-bg);
-    border: 1px solid var(--fg-border);
-    opacity: 0.9;
-    animation: np-spin 1.8s linear infinite;
-  }
-  html[data-view="fullscreen"] .np-title { font-size: 7vmin; }
-  html[data-view="fullscreen"] .np-artist { font-size: 4.5vmin; }
-  html[data-view="fullscreen"] .np-album { display: block; }
+  /* Fullscreen: the record spins, with the track and recent plays beside it. */
+  html[data-view="fullscreen"] body { gap: 5vw; padding: 7vh 4vw; }
+  html[data-view="fullscreen"] .np-cover { max-width: none; }
+  html[data-view="fullscreen"] .np-text { justify-content: flex-start; gap: 1.4vh; }
+  html[data-view="fullscreen"] .np-label { display: inline; }
   html[data-view="fullscreen"] .np-ago { display: none; }
-  html[data-view="fullscreen"] .np-unconfirmed { font-size: 3vmin; }
-  html[data-view="fullscreen"] .np-history { display: block; list-style: none; margin: 5vmin 0 0; padding: 0; font-size: 2.6vmin; color: var(--fg-text-muted); }
-  html[data-view="fullscreen"] .np-history li { padding: 0.8vmin 0; border-top: 1px solid var(--fg-border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  html:not([data-view="fullscreen"]) .np-record { animation-play-state: paused; }
+  html[data-view="fullscreen"] .np-meta { font-size: 3.4vh; }
+  html[data-view="fullscreen"] .np-title { font-size: min(12vh, 6.5vw); }
+  html[data-view="fullscreen"] .np-artist { font-size: 5.5vh; }
+  html[data-view="fullscreen"] .np-album { display: block; }
+  html[data-view="fullscreen"] .np-recent { display: block; margin-top: auto; }
+  html[data-view="fullscreen"] .np-record { animation: np-spin 6s linear infinite; }
   @keyframes np-spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .np-record { animation: none !important; } }
 </style>
 </head>
 <body>
 <div class="np-cover">
-  <div class="np-record"></div>
-  <div class="np-art-placeholder"></div>
+  <div class="np-record" role="img" aria-label="Record"></div>
   <img class="np-art" alt="" hidden>
 </div>
 <div class="np-text">
   <div class="np-empty">Nothing played yet</div>
+  <div class="np-meta" hidden>
+    <span class="np-label">Now playing</span>
+    <span class="np-ago"></span>
+    <span class="np-unconfirmed" hidden>Not confirmed</span>
+  </div>
   <div class="np-title" hidden></div>
   <div class="np-artist" hidden></div>
   <div class="np-album" hidden></div>
-  <div class="np-ago" hidden></div>
-  <div class="np-unconfirmed" hidden>Not sure this is still playing</div>
-  <ul class="np-history"></ul>
+  <div class="np-recent" hidden>
+    <div class="np-history-title">Recent plays</div>
+    <ul class="np-history"></ul>
+  </div>
 </div>
 <script src="/static/sdk.js"></script>
 <script>
@@ -68,7 +70,7 @@
 
     function ago(playedAt) {
       var minutes = Math.max(0, Math.round((Date.now() / 1000 - playedAt) / 60));
-      if (minutes < 1) { return "Just now"; }
+      if (minutes < 1) { return "just now"; }
       if (minutes < 60) { return minutes + " min ago"; }
       var hours = Math.round(minutes / 60);
       if (hours < 24) { return hours + (hours === 1 ? " hour ago" : " hours ago"); }
@@ -81,14 +83,22 @@
       node.hidden = !text;
     }
 
+    function span(className, text) {
+      var node = document.createElement("span");
+      node.className = className;
+      node.textContent = text;
+      return node;
+    }
+
     function draw(state) {
       current = state;
       var track = state.track;
       el(".np-empty").hidden = !!track;
+      el(".np-meta").hidden = !track;
       show(el(".np-title"), track && track.title);
       show(el(".np-artist"), track && track.artist);
       show(el(".np-album"), track && track.album);
-      show(el(".np-ago"), track && ago(track.played_at));
+      el(".np-ago").textContent = track ? "Played " + ago(track.played_at) : "";
       el(".np-unconfirmed").hidden = !track || state.confirmed;
 
       var art = el(".np-art");
@@ -101,13 +111,17 @@
         art.hidden = true;
       }
 
+      var earlier = state.history.slice(1, 4);
       var list = el(".np-history");
       list.textContent = "";
-      state.history.slice(1, 8).forEach(function (play) {
+      earlier.forEach(function (play) {
         var item = document.createElement("li");
-        item.textContent = play.title + " — " + play.artist;
+        item.appendChild(span("np-h-title", play.title));
+        item.appendChild(span("np-h-artist", play.artist));
+        item.appendChild(span("np-h-ago", ago(play.played_at)));
         list.appendChild(item);
       });
+      el(".np-recent").hidden = earlier.length === 0;
     }
 
     el(".np-art").addEventListener("error", function () { this.hidden = true; });

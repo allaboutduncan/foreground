@@ -12,8 +12,9 @@ services:
     environment:
       # Token that outside devices send when posting events. Change it.
       EVENT_TOKEN: change-me
-      # Theme on a fresh install: dark, light or auto. "theme:" in foreground.yaml overrides it.
-      FOREGROUND_THEME: dark
+      # Look on a fresh install. The settings page and foreground.yaml override these.
+      FOREGROUND_THEME: dusk          # dusk, instrument or marquee
+      FOREGROUND_APPEARANCE: dark     # dark, light or auto
       # Your time zone, used by widgets that take the screen on a schedule. Example: America/Chicago
       TZ: UTC
     restart: unless-stopped

@@ -17,19 +17,36 @@ def _widget_folder(widget_id: str):
     return manifest.path
 
 
+def _page(template: str):
+    """Render a page with the chosen theme applied before any script runs."""
+    config = _fg().registry.config
+    response = Response(
+        render_template(
+            template,
+            theme=config.theme,
+            appearance=config.appearance,
+            # "auto" is settled by the browser; start dark so a dim room never flashes white.
+            palette="light" if config.appearance == "light" else "dark",
+        ),
+        mimetype="text/html",
+    )
+    response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 @bp.get("/")
 def display():
-    return render_template("display.html")
+    return _page("display.html")
 
 
 @bp.get("/control")
 def control():
-    return render_template("control.html")
+    return _page("control.html")
 
 
 @bp.get("/settings")
 def settings():
-    return render_template("settings.html")
+    return _page("settings.html")
 
 
 @bp.get("/widgets/<widget_id>/")

@@ -55,7 +55,7 @@ class Registry:
         self.env = env
         self.manifests: dict[str, Manifest] = {}
         self.instances: dict[str, Instance] = {}
-        self.config: Config = Config(4, 3, "dark", (), ())
+        self.config: Config = Config(4, 3, "dusk", (), ())
         self.blueprints: list = []
         self._handlers: dict[str, dict[str, list[Callable[[dict], None]]]] = {}
 

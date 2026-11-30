@@ -1,17 +1,35 @@
 # Theming Foreground
 
-Foreground ships with a dark and a light theme. Everything is styled through named CSS variables called tokens, so you can restyle the whole display, or a single widget, from one file.
+Foreground ships with three themes. Each has a dark and a light palette. Everything is styled through named CSS variables called tokens, so you can restyle the whole display, or a single widget, from one file.
 
-## Choosing a theme
+## Themes
 
-- At install: set `FOREGROUND_THEME` in `docker-compose.yml` to `dark`, `light` or `auto`.
-- Later: set `theme:` in `config/foreground.yaml`. The file wins over the environment variable.
-- `auto` follows the browser's light or dark preference.
-- The default is `dark`.
+| Theme | Config value | Look |
+| --- | --- | --- |
+| Dusk (default) | `dusk` | Borderless, deeply rounded cards on a blue-grey ground with one warm accent. Light type weights and tinted status cards. |
+| Instrument | `instrument` | Hairline-framed panels on near-black, each with a header strip showing its name and grid position. Monospaced numerals and one lime accent. |
+| Marquee | `marquee` | Square blocks with tight gaps and big condensed capitals. The status card fills with its state's colour. |
+
+## Choosing a theme and an appearance
+
+There are two choices:
+
+- **Theme**: Dusk, Instrument or Marquee.
+- **Appearance**: Dark, Light or Auto. Auto follows the light or dark preference of the browser showing the page.
+
+Ways to set them, in order of precedence:
+
+1. The settings page at `/settings`. Picking a theme previews it on that page. Save applies it to the display at once.
+2. `config/foreground.yaml`: `theme: instrument` and `appearance: light`.
+3. `docker-compose.yml`, for a fresh install: `FOREGROUND_THEME` and `FOREGROUND_APPEARANCE`.
+
+The defaults are `dusk` and `dark`.
+
+Configs written before themes existed used `theme: dark`, `theme: light` or `theme: auto`. Those still work and are read as the appearance. The same goes for `FOREGROUND_THEME`.
 
 ## Your own styles: `config/custom.css`
 
-This file loads last on the display page, on the control page, and inside every widget. Anything in it wins over the built-in styles. Restart the container, or just reload the page, after editing it.
+This file loads last on the display page, the control page, the settings page, and inside every widget. Anything in it wins over the theme. Reload the page after editing it.
 
 Recolour everything by changing a token:
 
@@ -19,10 +37,16 @@ Recolour everything by changing a token:
 :root { --fg-accent: #e0a030; }
 ```
 
-Change a token for one theme only:
+Change a token for one palette only:
 
 ```css
 :root[data-theme="light"] { --fg-bg: #f7f3ea; }
+```
+
+Change something for one theme only:
+
+```css
+:root[data-style="marquee"] { --fg-gap: 8px; }
 ```
 
 Restyle one widget. Inside a widget, the `<html>` element carries the widget's name:
@@ -35,7 +59,7 @@ html[data-widget="now-playing"] .np-title { text-transform: uppercase; }
 Restyle the frame around one card on the display page:
 
 ```css
-.fg-card[data-widget="now-playing"] { border-color: var(--fg-accent); }
+.fg-card[data-widget="now-playing"] { border: 2px solid var(--fg-accent); }
 ```
 
 Change the fullscreen transition speed:
@@ -58,14 +82,16 @@ Change the fullscreen transition speed:
 | `--fg-good` | Positive status, such as "free" |
 | `--fg-warn` | Caution status, such as "focus" or "in a meeting" |
 | `--fg-bad` | Negative status, such as "busy" or a failed widget |
+| `--fg-on-status` | Text drawn on top of a status colour or the accent |
 | `--fg-shadow` | Card shadow |
 | `--fg-radius` | Card corner radius |
 | `--fg-gap` | Space between cards and around the grid |
 | `--fg-font` | Main type family |
+| `--fg-font-display` | Headline type family. Same as the main one except in Marquee. |
 | `--fg-font-mono` | Monospace type family |
-| `--fg-transition` | Timing of the fullscreen transition, default `400ms ease` |
+| `--fg-transition` | Timing of the fullscreen transition |
 
-Colour tokens have a value for each theme. The rest are shared.
+Colour tokens have a value for each palette of each theme. The rest have one value per theme.
 
 The display page also uses a few internal variables that it sets itself. They are not meant to be overridden: `--fg-columns`, `--fg-rows`, `--fg-shift-x` and `--fg-shift-y`.
 
@@ -73,9 +99,13 @@ The display page also uses a few internal variables that it sets itself. They ar
 
 These class names and attributes do not change between releases, so your CSS keeps working.
 
-**On every page and inside every widget**
+**On every page and inside every widget** (on the `<html>` element)
 
-- `<html data-theme="dark">` or `"light"`. `auto` is already resolved to one of the two.
+| Attribute | Values | Meaning |
+| --- | --- | --- |
+| `data-theme` | `dark`, `light` | The palette in use. Auto is already resolved to one of the two. |
+| `data-style` | `dusk`, `instrument`, `marquee` | The theme |
+| `data-appearance` | `dark`, `light`, `auto` | The appearance as chosen. Pages only, not widgets. |
 
 **Inside a widget** (on the widget's own `<html>` element)
 
@@ -91,10 +121,20 @@ These class names and attributes do not change between releases, so your CSS kee
 | `.fg-card[data-widget="..."]` | The frame for a named widget |
 | `.fg-card[data-instance="..."]` | The frame for one placement, such as `clock-2` |
 | `.fg-card[data-state="..."]` | `card`, `fullscreen`, `hidden` or `failed` |
+| `.fg-card-header` | A strip at the top of each card. Hidden unless the theme shows it; Instrument does. |
+| `.fg-card-name` | The widget's name, inside the header |
+| `.fg-card-cell` | The card's grid position and size, such as `1,2 · 2×1` |
+| `.fg-card-priority` | The widget's priority, such as `Priority 50` |
 | `.fg-overlay` | Holds fullscreen cards for widgets that are not on the grid |
 | `.fg-failures` | The strip listing widgets that failed to load |
 
-**On the control page**
+To show the header strip in another theme, add to `custom.css`:
+
+```css
+.fg-card-header { display: flex; justify-content: space-between; padding: 8px 16px; }
+```
+
+**On the control and settings pages**
 
 | Hook | What it is |
 | --- | --- |
@@ -105,6 +145,10 @@ These class names and attributes do not change between releases, so your CSS kee
 | `.fg-btn` | Any button |
 | `.fg-btn--show` | A widget's Show button |
 | `.fg-btn--dismiss` | The Dismiss button |
+| `.fg-settings-card` | One section of the settings page |
+| `.fg-theme-option` | One theme in the picker, with `data-theme` and `aria-pressed` |
+| `.fg-theme-swatch`, `.fg-theme-name`, `.fg-theme-description`, `.fg-theme-inuse` | Parts of a theme option |
+| `.fg-segment`, `.fg-segment-btn` | The appearance picker and its buttons, with `data-appearance` and `aria-pressed` |
 
 ## Built-in widget class names
 
@@ -112,20 +156,34 @@ Each built-in widget uses its own prefix. These are safe to target from `custom.
 
 | Widget | Classes |
 | --- | --- |
-| `clock` | `.clock-time`, `.clock-date` |
-| `weather` | `.weather-label`, `.weather-temp`, `.weather-summary`, `.weather-range`, `.weather-days`, `.weather-stale`, `.weather-error` |
-| `now-playing` | `.np-cover`, `.np-art`, `.np-record`, `.np-title`, `.np-artist`, `.np-album`, `.np-ago`, `.np-unconfirmed`, `.np-history`, `.np-empty` |
-| `status` | `.status-word`, `.status-detail`, plus `data-status` on `<html>`: `busy`, `meeting`, `focus`, `free` or `unknown` |
+| `clock` | `.clock-time` (holding `.clock-hm`, `.clock-seconds`, `.clock-ampm`), `.clock-date` (holding `.clock-weekday`, `.clock-sep`, `.clock-day`). Also `data-clock-seconds` and `data-clock-hour12` on `<html>`, `true` or `false`. |
+| `weather` | `.weather-main`, `.weather-label`, `.weather-now`, `.weather-temp`, `.weather-summary`, `.weather-range` (holding `.weather-high` and `.weather-low`, each with `.weather-range-label` and `.weather-range-value`), `.weather-stale`, `.weather-error`, `.weather-days` (rows holding `.day-name`, `.day-summary`, `.day-high`, `.day-low`) |
+| `now-playing` | `.np-cover`, `.np-record`, `.np-art`, `.np-text`, `.np-meta` (holding `.np-label`, `.np-ago`, `.np-unconfirmed`), `.np-title`, `.np-artist`, `.np-album`, `.np-empty`, `.np-recent`, `.np-history-title`, `.np-history` (rows holding `.np-h-title`, `.np-h-artist`, `.np-h-ago`) |
+| `status` | `.status-tag`, `.status-word`, `.status-detail` (holding `.status-line1`, `.status-line2`), plus `data-status` on `<html>`: `busy`, `meeting`, `focus`, `free` or `unknown`. The state's colour is the variable `--status-color`. |
 | `iframe` | `.embed`, `.embed-error` |
 | `slideshow` | `.slideshow-image`, `.slideshow-empty` |
+
+## How themes are built
+
+- `static/theme.css` holds the base: fallback values for every token, and the reset for widget pages.
+- Each theme is one stylesheet in `static/themes/`, such as `static/themes/dusk.css`. It sets the tokens for both palettes and restyles the pages and the built-in widgets through the hooks and classes above. Themes change CSS only. The pages and widgets have the same markup in every theme.
+- Load order on every page and inside every widget: base tokens, the page's or widget's own styles, the theme, then `custom.css`.
+- Theme palettes are written as `:root:where([data-theme="dark"])`. The `:where()` keeps their specificity as low as a plain `:root`, which is why a plain `:root { ... }` rule in `custom.css` overrides every theme.
+
+## Fonts
+
+Each theme bundles its typefaces, so the display needs no internet access. The files are in `static/fonts/`, and their licences are in `static/fonts/LICENSES.md`. All are under the SIL Open Font License.
+
+| Theme | Fonts |
+| --- | --- |
+| Dusk | Figtree, DM Mono |
+| Instrument | IBM Plex Sans, IBM Plex Mono |
+| Marquee | Barlow, Barlow Condensed, Space Mono |
 
 ## Rules for widget authors
 
 - Use tokens for every colour. Do not hard-code colours.
 - Size with `vmin`, `vw` and `vh`, which are relative to the card inside a widget.
-- Bundle fonts with your widget or use system fonts. The screen may have no internet access.
+- Bundle fonts with your widget or use the theme's fonts through `--fg-font`, `--fg-font-display` and `--fg-font-mono`. The screen may have no internet access.
 - Leave the page background transparent so the card frame shows through.
-
-## How the theme selectors are written
-
-The built-in theme rules use `:root:where([data-theme="dark"])`. The `:where()` keeps their specificity as low as a plain `:root`, which is why a plain `:root { ... }` rule in `custom.css` overrides both themes.
+- A third-party widget that uses the tokens follows every theme's colours, fonts and radius. The per-widget layouts in the built-in themes apply to built-in widgets only.

@@ -13,7 +13,7 @@
 .fg-btn--save {
   background: var(--fg-accent);
   border-color: var(--fg-accent);
-  color: var(--fg-bg);
+  color: var(--fg-on-status);
 }
 
 .fg-settings-card {
@@ -145,4 +145,92 @@
 .fg-settings-map div[data-clash] {
   border-color: var(--fg-bad);
   color: var(--fg-bad);
+}
+
+/* ---- theme and appearance pickers ---- */
+
+.fg-settings-look { border-left-width: 1px; }
+
+.fg-settings-section-title { margin-top: var(--fg-gap) !important; }
+
+.fg-theme-options {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--fg-gap) / 2);
+  margin-top: calc(var(--fg-gap) / 1.5);
+}
+
+.fg-theme-option {
+  display: flex;
+  align-items: center;
+  gap: var(--fg-gap);
+  width: 100%;
+  min-height: 60px;
+  padding: 10px 14px;
+  text-align: left;
+  font: inherit;
+  color: var(--fg-text);
+  background: var(--fg-surface);
+  border: 1px solid var(--fg-border);
+  border-radius: var(--fg-radius);
+  cursor: pointer;
+}
+
+.fg-theme-option[aria-pressed="true"] { border-color: var(--fg-accent); }
+
+/* A small picture of the theme, drawn in that theme's own colours. */
+.fg-theme-swatch {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 32px;
+  background: var(--swatch-surface);
+  border: 1px solid var(--swatch-border);
+  border-radius: var(--swatch-radius);
+}
+
+.fg-theme-swatch::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  background: var(--swatch-accent);
+  border-radius: var(--swatch-radius);
+}
+
+.fg-theme-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.fg-theme-name { font-weight: 600; }
+.fg-theme-description { font-size: 0.8rem; color: var(--fg-text-muted); }
+.fg-theme-inuse { flex: none; font-size: 0.8rem; font-weight: 600; color: var(--fg-accent); }
+
+.fg-segment {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: calc(var(--fg-gap) / 2);
+  margin-top: calc(var(--fg-gap) / 1.5);
+}
+
+.fg-segment-btn {
+  min-height: 44px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--fg-text);
+  background: var(--fg-surface-raised);
+  border: 1px solid var(--fg-border);
+  border-radius: calc(var(--fg-radius) / 1.5);
+  cursor: pointer;
+}
+
+.fg-segment-btn[aria-pressed="true"] {
+  background: var(--fg-accent);
+  border-color: var(--fg-accent);
+  color: var(--fg-on-status);
+}
+
+.fg-look-note {
+  min-height: 1.2em;
+  margin: calc(var(--fg-gap) / 1.5) 0 0;
+  font-size: 0.85rem;
+  color: var(--fg-text-muted);
 }

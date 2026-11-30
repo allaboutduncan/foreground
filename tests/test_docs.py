@@ -47,8 +47,10 @@ def test_example_config_has_no_problems():
 def test_example_config_leaves_theme_to_the_environment():
     manifests = builtin_manifests()
     path = ROOT / "config.example" / "foreground.yaml"
-    assert load_config(path, manifests, env={"FOREGROUND_THEME": "light"}).theme == "light"
-    assert load_config(path, manifests, env={}).theme == "dark"
+    chosen = load_config(path, manifests, env={"FOREGROUND_THEME": "marquee", "FOREGROUND_APPEARANCE": "light"})
+    assert (chosen.theme, chosen.appearance) == ("marquee", "light")
+    default = load_config(path, manifests, env={})
+    assert (default.theme, default.appearance) == ("dusk", "dark")
 
 
 def test_readme_covers_what_a_new_user_needs():
@@ -72,3 +74,19 @@ def test_shell_scripts_keep_unix_line_endings_on_windows_checkouts():
     dockerfile = (ROOT / "Dockerfile").read_text()
     assert r"sed -i 's/\r$//' /app/entrypoint.sh" in dockerfile
     assert b"\r" not in (ROOT / "entrypoint.sh").read_bytes()
+
+
+def test_themes_and_appearance_are_documented():
+    theming = (ROOT / "docs" / "theming.md").read_text()
+    for needle in ("Dusk", "Instrument", "Marquee", "appearance", "data-style", "data-appearance", "FOREGROUND_APPEARANCE",
+                   ".fg-card-header", ".fg-card-name", ".fg-card-cell", ".fg-card-priority", ".fg-theme-option", ".fg-segment",
+                   "static/themes", "LICENSES.md"):
+        assert needle in theming, needle
+    readme = (ROOT / "README.md").read_text()
+    for needle in ("Dusk", "Instrument", "Marquee", "FOREGROUND_APPEARANCE", "appearance:"):
+        assert needle in readme, needle
+    compose = (ROOT / "docker-compose.yml").read_text()
+    assert "FOREGROUND_THEME: dusk" in compose and "FOREGROUND_APPEARANCE: dark" in compose
+    assert "info.style" in (ROOT / "docs" / "widgets.md").read_text() or "style" in (ROOT / "docs" / "widgets.md").read_text()
+    claude = (ROOT / "CLAUDE.md").read_text()
+    assert "static/themes" in claude and "appearance" in claude

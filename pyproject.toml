@@ -24,7 +24,7 @@ dev = ["pytest>=8", "pytest-playwright>=0.5", "requests>=2"]
 include = ["foreground*"]
 
 [tool.setuptools.package-data]
-foreground = ["templates/*", "static/*", "widgets/**/*"]
+foreground = ["templates/*", "static/**/*", "widgets/**/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

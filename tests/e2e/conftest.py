@@ -156,3 +156,13 @@ def live_process(tmp_path):
 
     yield SimpleNamespace(url=url, start=start, stop=stop)
     stop()
+
+
+@pytest.fixture
+def live_instrument(make_live):
+    return make_live(config_text="theme: instrument\n" + TWO_PLACED.replace("col: 2, row: 1", "col: 2, row: 1, width: 2"))
+
+
+@pytest.fixture
+def live_marquee_custom(make_live):
+    return make_live(config_text="theme: marquee\n" + TWO_PLACED, custom_css=":root { --fg-accent: rgb(1, 2, 3); }")

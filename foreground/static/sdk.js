@@ -40,18 +40,21 @@
     return configured === "light" ? "light" : "dark";
   }
 
-  function init(view, theme) {
+  function init(view, theme, style) {
     if (initialised) { return; }
     initialised = true;
-    root.dataset.theme = theme;
+    style = /^[a-z0-9-]+$/.test(style || "") ? style : "dusk";
+    root.dataset.theme = theme;     // the palette: "dark" or "light"
+    root.dataset.style = style;     // the theme: dusk, instrument or marquee
     root.dataset.view = view;
     addStylesheet("/static/theme.css");
+    addStylesheet("/static/themes/" + style + ".css");
     addStylesheet("/custom.css");   // last, so the user's rules win
     fetch("/api/instances/" + encodeURIComponent(instanceId) + "/settings", { cache: "no-store" })
       .then(function (r) { return r.ok ? r.json() : { settings: {} }; })
       .catch(function () { return { settings: {} }; })
       .then(function (body) {
-        info = { instanceId: instanceId, widgetId: widgetId, view: root.dataset.view, theme: theme, settings: body.settings || {} };
+        info = { instanceId: instanceId, widgetId: widgetId, view: root.dataset.view, theme: theme, style: style, settings: body.settings || {} };
         readyCallbacks.splice(0).forEach(function (fn) { safely(fn, info); });
       });
   }
@@ -62,7 +65,7 @@
     }
     var message = event.data;
     if (message.type === "fg:init") {
-      init(message.view, message.theme);
+      init(message.view, message.theme, message.style);
     } else if (message.type === "fg:view") {
       root.dataset.view = message.view;
       if (info) { info.view = message.view; }
@@ -76,8 +79,8 @@
     // Opened directly in a browser tab, not inside the display page.
     fetch("/api/state", { cache: "no-store" })
       .then(function (r) { return r.json(); })
-      .then(function (state) { init("fullscreen", resolveTheme(state.theme)); })
-      .catch(function () { init("fullscreen", "dark"); });
+      .then(function (state) { init("fullscreen", resolveTheme(state.appearance), state.theme); })
+      .catch(function () { init("fullscreen", "dark", "dusk"); });
   }
 
   if (embedded) {

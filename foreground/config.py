@@ -11,8 +11,28 @@ import yaml
 
 from .manifest import Manifest
 
-THEMES = ("dark", "light", "auto")
-DEFAULT_THEME = "dark"
+# A theme is a complete look: palette for dark and light, fonts, card frames and widget styling.
+THEMES = ("dusk", "instrument", "marquee")
+DEFAULT_THEME = "dusk"
+THEME_INFO = {
+    "dusk": ("Dusk", "Soft, deeply rounded cards on a blue-grey ground with one warm accent. Calm, for a living room."),
+    "instrument": ("Instrument", "Hairline panels with labelled header strips and monospaced numerals. Reads like equipment."),
+    "marquee": ("Marquee", "Square blocks, tight gaps and big condensed capitals. Loud, readable from across a room."),
+}
+# A few of each theme's own (dark) colours, for the small preview on the settings page.
+THEME_SWATCHES = {
+    "dusk": {"surface": "#1B1E29", "border": "#323749", "accent": "#F2B36B", "radius": "10px"},
+    "instrument": {"surface": "#111314", "border": "#5A6468", "accent": "#C6F24E", "radius": "2px"},
+    "marquee": {"surface": "#000000", "border": "#5A5A5A", "accent": "#FF5A1F", "radius": "0px"},
+}
+# The appearance picks the palette within the theme.
+APPEARANCES = ("dark", "light", "auto")
+DEFAULT_APPEARANCE = "dark"
+APPEARANCE_INFO = {
+    "dark": ("Dark", "Always the dark palette."),
+    "light": ("Light", "Always the light palette."),
+    "auto": ("Auto", "Follows the light or dark preference of the browser showing the page."),
+}
 DEFAULT_COLUMNS = 4
 DEFAULT_ROWS = 3
 
@@ -42,6 +62,8 @@ class Config:
     entries: tuple[dict, ...] = ()
     # Widgets whose every entry is switched off: they get no instance at all.
     disabled: frozenset = frozenset()
+    # "dark", "light" or "auto": which palette of the theme to use.
+    appearance: str = DEFAULT_APPEARANCE
 
 
 def _is_int(value: object) -> bool:
@@ -87,18 +109,53 @@ def resolve_settings(manifest: Manifest, overrides: dict) -> tuple[dict, list[st
     return merged, problems
 
 
-def _resolve_theme(raw_theme: object, env: Mapping[str, str], problems: list[str]) -> str:
+def _resolve_theme(raw: dict, env: Mapping[str, str], problems: list[str]) -> tuple[str, str]:
+    """(theme, appearance). The file wins, then the environment, then the defaults.
+
+    Before themes existed, "theme" held dark, light or auto. Those values are still read,
+    from the file and from FOREGROUND_THEME, as the appearance.
+    """
+    theme: str | None = None
+    appearance: str | None = None
+    names, modes = ", ".join(THEMES), ", ".join(APPEARANCES)
+
+    raw_theme = raw.get("theme")
     if raw_theme is not None:
-        if raw_theme in THEMES:
-            return str(raw_theme)
-        problems.append(f"theme: '{raw_theme}' is not one of {', '.join(THEMES)}; using {DEFAULT_THEME}")
-        return DEFAULT_THEME
+        if isinstance(raw_theme, str) and raw_theme in THEMES:
+            theme = raw_theme
+        elif isinstance(raw_theme, str) and raw_theme in APPEARANCES:
+            appearance = raw_theme  # the old spelling
+        else:
+            problems.append(f"theme: '{raw_theme}' is not one of {names}; using {DEFAULT_THEME}")
+            theme = DEFAULT_THEME
+
+    raw_appearance = raw.get("appearance")
+    if raw_appearance is not None:
+        if isinstance(raw_appearance, str) and raw_appearance in APPEARANCES:
+            appearance = raw_appearance
+        else:
+            problems.append(f"appearance: '{raw_appearance}' is not one of {modes}; using {DEFAULT_APPEARANCE}")
+            appearance = DEFAULT_APPEARANCE
+
     env_theme = env.get("FOREGROUND_THEME")
     if env_theme:
         if env_theme in THEMES:
-            return env_theme
-        problems.append(f"theme: FOREGROUND_THEME '{env_theme}' is not one of {', '.join(THEMES)}; using {DEFAULT_THEME}")
-    return DEFAULT_THEME
+            theme = theme or env_theme
+        elif env_theme in APPEARANCES:
+            appearance = appearance or env_theme  # the old spelling
+        elif theme is None:
+            problems.append(f"theme: FOREGROUND_THEME '{env_theme}' is not one of {names}; using {DEFAULT_THEME}")
+
+    env_appearance = env.get("FOREGROUND_APPEARANCE")
+    if env_appearance and appearance is None:
+        if env_appearance in APPEARANCES:
+            appearance = env_appearance
+        else:
+            problems.append(
+                f"appearance: FOREGROUND_APPEARANCE '{env_appearance}' is not one of {modes}; using {DEFAULT_APPEARANCE}"
+            )
+
+    return theme or DEFAULT_THEME, appearance or DEFAULT_APPEARANCE
 
 
 def load_config(path: Path, manifests: dict[str, Manifest], env: Mapping[str, str] = os.environ) -> Config:
@@ -156,7 +213,7 @@ def parse_config(
         problems.append(f"{name}: must be a mapping of settings")
         raw = {}
 
-    theme = _resolve_theme(raw.get("theme"), env, problems)
+    theme, appearance = _resolve_theme(raw, env, problems)
 
     grid = raw.get("grid") if isinstance(raw.get("grid"), dict) else {}
     columns, rows = grid.get("columns", DEFAULT_COLUMNS), grid.get("rows", DEFAULT_ROWS)
@@ -244,4 +301,4 @@ def parse_config(
         })
 
     disabled = frozenset(off_widgets - {p.widget_id for p in placements})
-    return Config(columns, rows, theme, tuple(placements), tuple(problems), tuple(views), disabled)
+    return Config(columns, rows, theme, tuple(placements), tuple(problems), tuple(views), disabled, appearance)

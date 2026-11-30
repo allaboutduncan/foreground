@@ -2,9 +2,11 @@
 # and applies changes at once. Changes you make here by hand apply when the container restarts.
 # Problems with this file are listed on the control page (http://<server>:8080/control).
 
-# Theme: dark, light, or auto (follows the browser's preference).
-# Leave this commented out to use FOREGROUND_THEME from docker-compose.yml.
-# theme: dark
+# Theme: dusk, instrument or marquee. Appearance: dark, light or auto (follows the browser).
+# Both can be chosen on the settings page (http://<server>:8080/settings).
+# Leave them commented out to use FOREGROUND_THEME and FOREGROUND_APPEARANCE from docker-compose.yml.
+# theme: dusk
+# appearance: dark
 
 # The grid fills the screen. Columns and rows are numbered from 1.
 grid:

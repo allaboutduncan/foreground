@@ -1,0 +1,132 @@
+/* Dusk: borderless, deeply rounded cards on a blue-grey ground with one lamp-warm accent.
+   Light type weights and tinted status cards keep the screen calm. */
+
+@font-face { font-family: "Figtree"; font-style: normal; font-weight: 300; font-display: swap; src: url("/static/fonts/figtree-latin-300.woff2") format("woff2"); }
+@font-face { font-family: "Figtree"; font-style: normal; font-weight: 400; font-display: swap; src: url("/static/fonts/figtree-latin-400.woff2") format("woff2"); }
+@font-face { font-family: "Figtree"; font-style: normal; font-weight: 500; font-display: swap; src: url("/static/fonts/figtree-latin-500.woff2") format("woff2"); }
+@font-face { font-family: "Figtree"; font-style: normal; font-weight: 600; font-display: swap; src: url("/static/fonts/figtree-latin-600.woff2") format("woff2"); }
+@font-face { font-family: "DM Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("/static/fonts/dm-mono-latin-400.woff2") format("woff2"); }
+@font-face { font-family: "DM Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url("/static/fonts/dm-mono-latin-500.woff2") format("woff2"); }
+
+:root:where([data-theme="dark"]) {
+  --fg-bg: #12141C;
+  --fg-surface: #1B1E29;
+  --fg-surface-raised: #252937;
+  --fg-border: #323749;
+  --fg-text: #ECEEF5;
+  --fg-text-muted: #9BA1B5;
+  --fg-accent: #F2B36B;
+  --fg-good: #7FD1AE;
+  --fg-warn: #F2C46B;
+  --fg-bad: #F28B82;
+  --fg-on-status: #12141C;
+  --fg-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 12px 32px rgba(0, 0, 0, 0.3);
+}
+
+:root:where([data-theme="light"]) {
+  --fg-bg: #E9EBF2;
+  --fg-surface: #F8F9FC;
+  --fg-surface-raised: #ECEEF5;
+  --fg-border: #D5D9E5;
+  --fg-text: #1C1F2B;
+  --fg-text-muted: #5C6377;
+  --fg-accent: #9A5A12;
+  --fg-good: #1F7A57;
+  --fg-warn: #8A6208;
+  --fg-bad: #B3392F;
+  --fg-on-status: #FFFFFF;
+  --fg-shadow: 0 1px 2px rgba(28, 31, 43, 0.06), 0 12px 32px rgba(28, 31, 43, 0.08);
+}
+
+:root {
+  --fg-radius: 28px;
+  --fg-gap: 20px;
+  --fg-font: "Figtree", system-ui, sans-serif;
+  --fg-font-display: var(--fg-font);
+  --fg-font-mono: "DM Mono", ui-monospace, monospace;
+  --fg-transition: 400ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* ---- display page ---- */
+
+.fg-card { border: 0; }
+.fg-card[data-state="failed"] { border: 0; border-radius: 16px; background: color-mix(in srgb, var(--fg-bad) 14%, var(--fg-surface)); }
+
+/* ---- control and settings pages ---- */
+
+.fg-control { --fg-gap: 14px; --fg-radius: 20px; }
+.fg-control-header h1 { font-size: 1.75rem; font-weight: 600; letter-spacing: -0.01em; }
+.fg-control-row, .fg-settings-card { border: 0; background: var(--fg-surface); }
+.fg-control-row[data-state="holding"] { background: var(--fg-surface-raised); outline: 2px solid var(--fg-accent); }
+.fg-control-row[data-state="failed"] { background: color-mix(in srgb, var(--fg-bad) 14%, var(--fg-surface)); }
+.fg-control-row[data-state="claiming"] .fg-control-detail,
+.fg-control-row[data-state="holding"] .fg-control-detail { color: var(--fg-accent); font-weight: 600; }
+.fg-btn { border: 0; border-radius: 999px; }
+.fg-btn--show { background: var(--fg-surface-raised); }
+.fg-control-row[data-state="holding"] .fg-btn--show { background: var(--fg-surface); }
+.fg-control-problems { border: 0; background: color-mix(in srgb, var(--fg-warn) 14%, var(--fg-surface)); }
+.fg-theme-option { border: 2px solid transparent; }
+.fg-theme-option[aria-pressed="true"] { border-color: var(--fg-accent); }
+.fg-segment { border-radius: 999px; padding: 4px; gap: 4px; background: var(--fg-surface-raised); }
+.fg-segment-btn { border-radius: 999px; }
+
+/* ---- clock ---- */
+
+html[data-widget="clock"] .clock-time { font-weight: 300; letter-spacing: -0.04em; }
+html[data-widget="clock"] .clock-date { display: flex; align-items: center; gap: 0.4em; }
+html[data-widget="clock"] .clock-weekday::before { content: ""; display: inline-block; width: 0.3em; height: 0.3em; margin-right: 0.4em; border-radius: 50%; background: var(--fg-accent); vertical-align: middle; }
+html[data-widget="clock"] .clock-sep { display: none; }
+html[data-widget="clock"][data-view="fullscreen"] .clock-time { font-size: min(47vh, 24vw); line-height: 0.9; }
+html[data-widget="clock"][data-view="fullscreen"] .clock-date { font-size: 5.5vh; }
+
+/* ---- weather ---- */
+
+html[data-widget="weather"] .weather-label { font-weight: 600; }
+html[data-widget="weather"] .weather-temp { font-weight: 300; letter-spacing: -0.04em; }
+html[data-widget="weather"] .weather-summary { font-weight: 500; }
+html[data-widget="weather"][data-view="fullscreen"] body { gap: 4.4vw; padding: 7.8vh 4.4vw; }
+html[data-widget="weather"][data-view="fullscreen"] .weather-main { padding: 0; }
+html[data-widget="weather"][data-view="fullscreen"] .weather-days { gap: 2vh; }
+html[data-widget="weather"][data-view="fullscreen"] .weather-days li { background: var(--fg-surface); border-radius: 24px; box-shadow: var(--fg-shadow); padding: 0 2.5vw; }
+html[data-widget="weather"] .day-name, html[data-widget="weather"] .day-high { font-weight: 500; }
+html[data-widget="weather"] .day-summary { font-size: 0.82em; }
+
+/* ---- now playing ---- */
+
+html[data-widget="now-playing"] .np-cover { border-radius: var(--fg-radius); }
+html[data-widget="now-playing"] .np-record {
+  background:
+    radial-gradient(circle, var(--fg-accent) 0 16%, transparent 16.5%),
+    conic-gradient(from 20deg, transparent 0 18%, rgba(255, 255, 255, 0.1) 24%, transparent 30% 68%, rgba(255, 255, 255, 0.1) 74%, transparent 80%),
+    repeating-radial-gradient(circle, #16161a 0 4px, #26262c 4px 6px);
+}
+html[data-widget="now-playing"] .np-meta { font-weight: 600; }
+html[data-widget="now-playing"] .np-title { font-weight: 500; letter-spacing: -0.02em; }
+html[data-widget="now-playing"] .np-unconfirmed { font-size: 0.85em; font-weight: 500; padding: 0.3em 0.8em; border-radius: 999px; background: var(--fg-surface-raised); }
+html[data-widget="now-playing"] .np-history-title { font-weight: 600; }
+html[data-widget="now-playing"] .np-history li { border-top: 1px solid var(--fg-border); }
+html[data-widget="now-playing"] .np-h-title { font-weight: 500; }
+html[data-widget="now-playing"] .np-h-ago { font-family: var(--fg-font-mono); }
+html[data-widget="now-playing"][data-view="fullscreen"] body { gap: 5vw; padding: 7.8vh 4.4vw; }
+html[data-widget="now-playing"][data-view="fullscreen"] .np-cover { border-radius: 40px; background: var(--fg-surface); box-shadow: var(--fg-shadow); }
+
+/* ---- status: the whole card is tinted with the state's colour ---- */
+
+html[data-widget="status"] body { justify-content: center; background: color-mix(in srgb, var(--status-color) 16%, var(--fg-surface)); }
+html[data-widget="status"] .status-tag { display: flex; align-items: center; gap: 0.5em; font-size: 0; }
+html[data-widget="status"] .status-tag::before { content: ""; width: min(5vh, 3vw); height: min(5vh, 3vw); border-radius: 50%; background: var(--status-color); }
+html[data-widget="status"] .status-tag::after { content: "Status"; font-size: min(7vh, 4.5vw); font-weight: 600; color: var(--fg-text-muted); }
+html[data-widget="status"] .status-word { font-weight: 500; letter-spacing: -0.03em; line-height: 0.98; }
+html[data-widget="status"] .status-detail { margin-top: 0.3em; }
+html[data-widget="status"] .status-line1 { font-weight: 500; }
+html[data-widget="status"][data-view="fullscreen"] body { padding: 10vh 5.6vw; gap: 2vh; background: color-mix(in srgb, var(--status-color) 16%, var(--fg-bg)); }
+html[data-widget="status"][data-view="fullscreen"] .status-tag::before { width: 3vh; height: 3vh; }
+html[data-widget="status"][data-view="fullscreen"] .status-tag::after { font-size: 3.9vh; }
+html[data-widget="status"][data-view="fullscreen"] .status-word { font-size: min(23vh, 12vw); }
+html[data-widget="status"][data-view="fullscreen"] .status-detail { margin-top: 3.3vh; font-size: 8.3vh; }
+html[data-widget="status"][data-view="fullscreen"] .status-line2 { font-size: 0.7em; }
+
+/* ---- iframe and slideshow ---- */
+
+html[data-widget="slideshow"] .slideshow-empty,
+html[data-widget="iframe"] .embed-error { font-weight: 500; }

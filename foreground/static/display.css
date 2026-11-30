@@ -38,12 +38,23 @@ body.fg-display {
   transition: opacity var(--fg-transition);
 }
 
+.fg-card {
+  display: flex;
+  flex-direction: column;
+}
+
 .fg-card iframe {
   display: block;
+  flex: 1;
+  min-height: 0;
   width: 100%;
-  height: 100%;
   border: 0;
   background: transparent;
+}
+
+/* Name, grid cell and priority of each card. Hidden unless the theme shows it. */
+.fg-card-header {
+  display: none;
 }
 
 .fg-card[data-state="hidden"] {

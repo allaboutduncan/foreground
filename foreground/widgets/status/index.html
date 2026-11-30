@@ -4,26 +4,34 @@
 <meta charset="utf-8">
 <title>Status</title>
 <style>
+  /* Layout only. How each state is coloured and framed comes from the theme stylesheet,
+     which reads --status-color. */
   html { --status-color: var(--fg-text-muted); }
   html[data-status="busy"] { --status-color: var(--fg-bad); }
   html[data-status="meeting"], html[data-status="focus"] { --status-color: var(--fg-warn); }
   html[data-status="free"] { --status-color: var(--fg-good); }
-  body { display: flex; flex-direction: column; justify-content: center; gap: 3vmin; padding: 6vmin; border-left: 3vmin solid var(--status-color); }
-  .status-word { font-family: var(--fg-font-mono); font-size: 20vmin; font-weight: 700; line-height: 1; color: var(--status-color); overflow-wrap: anywhere; }
-  .status-detail { font-size: 7vmin; color: var(--fg-text-muted); overflow-wrap: anywhere; }
-  html[data-view="fullscreen"] body { align-items: center; text-align: center; border-left: 0; border-top: 4vmin solid var(--status-color); }
-  html[data-view="fullscreen"] .status-word { font-size: 18vmin; }
-  html[data-view="fullscreen"] .status-detail { font-size: 5vmin; }
+  body { display: flex; flex-direction: column; gap: 2vmin; padding: 6vmin; }
+  .status-tag { align-self: flex-start; font-size: min(7vh, 4.5vw); color: var(--fg-text-muted); }
+  .status-word { font-size: min(22vh, 10vw); font-weight: 600; line-height: 1; color: var(--status-color); overflow-wrap: anywhere; }
+  .status-detail { margin-top: auto; display: flex; flex-direction: column; gap: 0.2em; font-size: min(9vh, 5vw); overflow-wrap: anywhere; }
+  .status-line2 { color: var(--fg-text-muted); font-size: 0.8em; }
+  html[data-view="fullscreen"] body { gap: 2.5vh; padding: 8vh 5vw; }
+  html[data-view="fullscreen"] .status-tag { font-size: 4vh; }
+  html[data-view="fullscreen"] .status-word { font-size: min(24vh, 12vw); }
+  html[data-view="fullscreen"] .status-detail { font-size: 7.5vh; }
 </style>
 </head>
 <body>
+<div class="status-tag"></div>
 <div class="status-word"></div>
-<div class="status-detail"></div>
+<div class="status-detail"><span class="status-line1"></span><span class="status-line2"></span></div>
 <script src="/static/sdk.js"></script>
 <script>
   Foreground.ready(function () {
-    var word = document.querySelector(".status-word");
-    var detail = document.querySelector(".status-detail");
+    var el = function (name) { return document.querySelector(name); };
+    var TAGS = { busy: "Busy", meeting: "Meeting", focus: "Focus", free: "Free", unknown: "Unknown" };
+    // Written in sentence case; a theme may set them in capitals. Focus shows the person's own text.
+    var WORDS = { busy: "Busy", meeting: "In a meeting", free: "Free", unknown: "Unknown" };
     var current = null;
 
     function clockTime(iso) {
@@ -41,33 +49,37 @@
       return minutes + ":" + (rest < 10 ? "0" : "") + rest + " left";
     }
 
-    function detailText(state) {
+    /* Two lines of detail: what, then when. Either may be empty. */
+    function detailLines(state) {
       if (state.state === "meeting" && state.meeting) {
         var end = clockTime(state.meeting.ends_at);
-        return (state.meeting.title || "Meeting") + (end ? " until " + end : "");
+        return [state.meeting.title || "Meeting", end ? "Until " + end : ""];
       }
       if (state.state === "focus" && state.custom && state.custom.expires_at) {
         var until = clockTime(state.custom.expires_at);
-        if (until) { return "Until " + until; }
+        if (until) { return ["", "Until " + until]; }
       }
       var timer = countdown(state.timer);
-      if (timer) { return timer; }
+      if (timer) { return [timer, ""]; }
       if (state.state === "free" && state.custom && typeof state.custom.text === "string") {
-        return state.custom.text;
+        return [state.custom.text, ""];
       }
-      if (state.state === "unknown") { return "No recent status report"; }
+      if (state.state === "unknown") { return ["No recent status report", ""]; }
       if (state.next_meeting && state.next_meeting.title) {
         var start = clockTime(state.next_meeting.starts_at);
-        return "Next: " + state.next_meeting.title + (start ? " at " + start : "");
+        return ["Next: " + state.next_meeting.title, start ? "At " + start : ""];
       }
-      return "";
+      return ["", ""];
     }
 
     function draw(state) {
       current = state;
       document.documentElement.dataset.status = state.state;
-      word.textContent = state.label;
-      detail.textContent = detailText(state);
+      el(".status-tag").textContent = TAGS[state.state] || "";
+      el(".status-word").textContent = WORDS[state.state] || state.label;
+      var lines = detailLines(state);
+      el(".status-line1").textContent = lines[0];
+      el(".status-line2").textContent = lines[1];
       var color = state.state === "focus" && state.custom && state.custom.color;
       if (typeof color === "string" && /^#[0-9a-fA-F]{6}$/.test(color)) {
         document.documentElement.style.setProperty("--status-color", color);

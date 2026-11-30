@@ -113,7 +113,7 @@ body {
 .fg-btn--dismiss:not(:disabled) {
   background: var(--fg-accent);
   border-color: var(--fg-accent);
-  color: var(--fg-bg);
+  color: var(--fg-on-status);
 }
 
 .fg-btn:disabled {

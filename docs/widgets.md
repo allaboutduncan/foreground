@@ -108,8 +108,8 @@ Load the SDK and use plain HTML, CSS and JavaScript. No build step is needed.
 
 ### What the SDK does for you
 
-- Sets `data-widget`, `data-theme` and `data-view` on your `<html>` element.
-- Loads the theme stylesheet, then the user's `custom.css`, into your page.
+- Sets `data-widget`, `data-theme` (`dark` or `light`), `data-style` (the theme: `dusk`, `instrument` or `marquee`) and `data-view` on your `<html>` element.
+- Loads the base tokens, then the chosen theme's stylesheet, then the user's `custom.css`, into your page.
 - Makes your page background transparent so the card frame shows through, and sets the text colour and font from the theme.
 - Delivers your widget's events and view changes.
 
@@ -117,7 +117,7 @@ Load the SDK and use plain HTML, CSS and JavaScript. No build step is needed.
 
 | Call | What it does |
 | --- | --- |
-| `Foreground.ready(fn)` | Calls `fn(info)` once the widget is set up. `info` is `{instanceId, widgetId, view, theme, settings}`. |
+| `Foreground.ready(fn)` | Calls `fn(info)` once the widget is set up. `info` is `{instanceId, widgetId, view, theme, style, settings}`. `theme` is `dark` or `light`; `style` is the theme's name. |
 | `Foreground.on(event, fn)` | Calls `fn(data)` every time the named event arrives for this widget. |
 | `Foreground.onView(fn)` | Calls `fn(view)` when the view changes. `view` is `"card"`, `"fullscreen"` or `"hidden"`. |
 | `Foreground.claim()` | Asks for the screen, using the widget's priority and `release_after`. |
@@ -145,7 +145,7 @@ Size things with `vmin`, `vw` and `vh`. Inside your iframe these are relative to
 
 ### Use the theme tokens
 
-Use the `--fg-*` variables for every colour, and do not hard-code colours. Then your widget follows the light and dark themes and any user's `custom.css`. See [theming.md](theming.md).
+Use the `--fg-*` variables for every colour, and do not hard-code colours. Then your widget follows every theme, in dark and light, and any user's `custom.css`. See [theming.md](theming.md).
 
 ## The backend: `backend.py` (optional)
 

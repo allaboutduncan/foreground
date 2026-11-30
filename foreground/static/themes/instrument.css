@@ -1,0 +1,180 @@
+/* Instrument: hairline-framed panels on near-black, each with a mono header strip showing its
+   grid position. Monospaced numerals and one lime accent make it read like equipment. */
+
+@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 400; font-display: swap; src: url("/static/fonts/ibm-plex-sans-latin-400.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 500; font-display: swap; src: url("/static/fonts/ibm-plex-sans-latin-500.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 600; font-display: swap; src: url("/static/fonts/ibm-plex-sans-latin-600.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("/static/fonts/ibm-plex-mono-latin-400.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url("/static/fonts/ibm-plex-mono-latin-500.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 600; font-display: swap; src: url("/static/fonts/ibm-plex-mono-latin-600.woff2") format("woff2"); }
+
+:root:where([data-theme="dark"]) {
+  --fg-bg: #0A0B0C;
+  --fg-surface: #111314;
+  --fg-surface-raised: #1A1D1F;
+  --fg-border: #2B3033;
+  --fg-text: #E6EAEB;
+  --fg-text-muted: #8C9699;
+  --fg-accent: #C6F24E;
+  --fg-good: #5FD38D;
+  --fg-warn: #F2C230;
+  --fg-bad: #FF6B5E;
+  --fg-on-status: #0A0B0C;
+}
+
+:root:where([data-theme="light"]) {
+  --fg-bg: #E4E7E8;
+  --fg-surface: #F6F7F7;
+  --fg-surface-raised: #EBEDEE;
+  --fg-border: #B9C0C3;
+  --fg-text: #121516;
+  --fg-text-muted: #566063;
+  --fg-accent: #4B6B00;
+  --fg-good: #1E7A45;
+  --fg-warn: #8A6500;
+  --fg-bad: #C0352A;
+  --fg-on-status: #FFFFFF;
+}
+
+:root {
+  --fg-radius: 4px;
+  --fg-gap: 12px;
+  --fg-font: "IBM Plex Sans", system-ui, sans-serif;
+  --fg-font-display: var(--fg-font);
+  --fg-font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --fg-shadow: none;
+  --fg-transition: 400ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ---- display page: every card gets a labelled header strip ---- */
+
+.fg-grid { padding: 16px; }
+
+.fg-card-header {
+  display: flex;
+  flex: none;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 16px;
+  border-bottom: 1px solid var(--fg-border);
+  font-family: var(--fg-font-mono);
+  font-size: 13px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--fg-text-muted);
+}
+.fg-card-name { overflow: hidden; text-overflow: ellipsis; }
+.fg-card-priority { display: none; }
+
+.fg-card[data-state="fullscreen"],
+.fg-overlay .fg-card {
+  inset: 16px;
+  border: 1px solid var(--fg-border);
+  border-radius: var(--fg-radius);
+  background: var(--fg-surface);
+}
+.fg-card[data-state="fullscreen"] .fg-card-header { padding: 12px 20px; font-size: 16px; }
+.fg-card[data-state="fullscreen"] .fg-card-name::after { content: " \00b7  fullscreen"; }
+.fg-card[data-state="fullscreen"] .fg-card-cell { display: none; }
+.fg-card[data-state="fullscreen"] .fg-card-priority { display: inline; }
+
+.fg-card[data-state="failed"] { border-radius: 2px; font-family: var(--fg-font-mono); }
+
+/* ---- control and settings pages ---- */
+
+.fg-control { --fg-gap: 12px; }
+.fg-control-header h1 { font-size: 1.6rem; font-weight: 600; letter-spacing: -0.01em; }
+.fg-control-holder, .fg-control-detail, .fg-settings-message, .fg-theme-inuse,
+.fg-settings-card h2, .fg-settings-section-title {
+  font-family: var(--fg-font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.fg-control-row, .fg-settings-card { border-left-width: 1px; }
+.fg-control-row[data-state="holding"] { border-color: var(--fg-accent); background: var(--fg-surface-raised); }
+.fg-control-row[data-state="claiming"] { border-color: var(--fg-warn); }
+.fg-control-row[data-state="failed"] { border-color: var(--fg-bad); }
+.fg-control-row[data-state="holding"] .fg-control-detail { color: var(--fg-accent); }
+.fg-btn { border-radius: 2px; font-family: var(--fg-font-mono); font-size: 0.85rem; letter-spacing: 0.08em; text-transform: uppercase; }
+.fg-theme-option[aria-pressed="true"] { border-color: var(--fg-accent); background: var(--fg-surface-raised); }
+.fg-segment { border: 1px solid var(--fg-border); border-radius: var(--fg-radius); overflow: hidden; gap: 0; }
+.fg-segment-btn { border-radius: 0; font-family: var(--fg-font-mono); letter-spacing: 0.08em; text-transform: uppercase; }
+.fg-segment-btn + .fg-segment-btn { border-left: 1px solid var(--fg-border); }
+
+/* ---- clock ---- */
+
+html[data-widget="clock"] body { align-items: flex-start; text-align: left; gap: 2.8vh; padding: 5.5vh 3vw; }
+html[data-widget="clock"] .clock-time { font-family: var(--fg-font-mono); font-weight: 500; letter-spacing: -0.04em; font-size: min(43vh, 16vw); }
+html[data-widget="clock"] .clock-seconds { font-size: 0.45em; letter-spacing: 0; color: var(--fg-accent); }
+html[data-widget="clock"] .clock-ampm { font-size: 0.3em; letter-spacing: 0.04em; color: var(--fg-text-muted); }
+html[data-widget="clock"] .clock-date { font-family: var(--fg-font-mono); letter-spacing: 0.06em; text-transform: uppercase; font-size: min(7.6vh, 4vw); }
+html[data-widget="clock"][data-view="fullscreen"] body { gap: 1.7vh; padding: 3.3vh 3.1vw; }
+html[data-widget="clock"][data-view="fullscreen"] .clock-time { font-size: min(39vh, 19vw); line-height: 0.95; letter-spacing: -0.05em; }
+html[data-widget="clock"][data-view="fullscreen"] .clock-date { font-size: 5.3vh; }
+
+/* ---- weather ---- */
+
+html[data-widget="weather"] .weather-main { gap: 2vh; padding: 5.5vh 5vw; }
+html[data-widget="weather"] .weather-label { font-family: var(--fg-font-mono); font-size: min(5.5vh, 4vw); letter-spacing: 0.1em; text-transform: uppercase; color: var(--fg-accent); }
+html[data-widget="weather"] .weather-temp { font-family: var(--fg-font-mono); font-weight: 500; letter-spacing: -0.03em; font-size: min(26vh, 20vw); }
+html[data-widget="weather"] .weather-summary { font-weight: 500; font-size: min(8vh, 6vw); }
+html[data-widget="weather"] .weather-range { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; padding-top: 3.5vh; border-top: 1px solid var(--fg-border); font-family: var(--fg-font-mono); font-size: min(6.4vh, 4.6vw); color: var(--fg-text); }
+html[data-widget="weather"] .weather-range-label { text-transform: uppercase; color: var(--fg-text-muted); }
+html[data-widget="weather"][data-view="fullscreen"] .weather-main { padding: 4.4vh 3.1vw; border-right: 1px solid var(--fg-border); }
+html[data-widget="weather"][data-view="fullscreen"] .weather-label { font-size: 2.5vh; }
+html[data-widget="weather"][data-view="fullscreen"] .weather-temp { font-size: min(28vh, 14vw); letter-spacing: -0.04em; }
+html[data-widget="weather"][data-view="fullscreen"] .weather-summary { font-size: 6.1vh; font-weight: 600; }
+html[data-widget="weather"][data-view="fullscreen"] .weather-range { font-size: 4.2vh; padding-top: 2.2vh; }
+html[data-widget="weather"][data-view="fullscreen"] .weather-days li { border-bottom: 1px solid var(--fg-border); }
+html[data-widget="weather"][data-view="fullscreen"] .weather-days li:last-child { border-bottom: 0; }
+html[data-widget="weather"] .day-name { font-family: var(--fg-font-mono); font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; }
+html[data-widget="weather"] .day-summary { color: var(--fg-text); }
+html[data-widget="weather"] .day-high, html[data-widget="weather"] .day-low { font-family: var(--fg-font-mono); font-size: 1.1em; }
+html[data-widget="weather"] .day-high { font-weight: 500; }
+
+/* ---- now playing ---- */
+
+html[data-widget="now-playing"] body { gap: 3.5vw; padding: 5.5vh 2.5vw; }
+html[data-widget="now-playing"] .np-cover { border: 1px solid var(--fg-border); border-radius: 2px; }
+html[data-widget="now-playing"] .np-record {
+  background:
+    radial-gradient(circle, var(--fg-accent) 0 15%, transparent 15.5%),
+    conic-gradient(from 20deg, transparent 0 18%, rgba(255, 255, 255, 0.1) 24%, transparent 30% 68%, rgba(255, 255, 255, 0.1) 74%, transparent 80%),
+    repeating-radial-gradient(circle, #121314 0 4px, #25282a 4px 6px);
+}
+html[data-widget="now-playing"] .np-meta { font-family: var(--fg-font-mono); font-size: min(5.2vh, 2.4vw); letter-spacing: 0.1em; text-transform: uppercase; }
+html[data-widget="now-playing"] .np-title { letter-spacing: -0.01em; font-size: min(14vh, 6vw); }
+html[data-widget="now-playing"] .np-artist { font-size: min(8.3vh, 3.6vw); }
+html[data-widget="now-playing"] .np-unconfirmed { padding: 0.15em 0.6em; border: 1px dashed var(--fg-text-muted); border-radius: 2px; }
+html[data-widget="now-playing"] .np-history-title { margin: 0; padding: 1.7vh 2.8vw; border-top: 1px solid var(--fg-border); font-family: var(--fg-font-mono); font-size: 2.2vh; letter-spacing: 0.1em; text-transform: uppercase; }
+html[data-widget="now-playing"] .np-history li { padding: 1.9vh 2.8vw; border-top: 1px solid var(--fg-border); }
+html[data-widget="now-playing"] .np-h-ago { font-family: var(--fg-font-mono); text-transform: uppercase; }
+html[data-widget="now-playing"][data-view="fullscreen"] body { gap: 0; padding: 0; align-items: stretch; }
+html[data-widget="now-playing"][data-view="fullscreen"] .np-cover { border: 0; border-right: 1px solid var(--fg-border); border-radius: 0; }
+html[data-widget="now-playing"][data-view="fullscreen"] .np-text { gap: 0; }
+html[data-widget="now-playing"][data-view="fullscreen"] .np-meta { padding: 4.4vh 2.8vw 1.4vh; font-size: 2.5vh; }
+html[data-widget="now-playing"][data-view="fullscreen"] .np-title { padding: 0 2.8vw; font-size: min(10.5vh, 6vw); line-height: 1; letter-spacing: -0.02em; }
+html[data-widget="now-playing"][data-view="fullscreen"] .np-artist { padding: 1.4vh 2.8vw 0; font-size: 5vh; }
+html[data-widget="now-playing"][data-view="fullscreen"] .np-album { padding: 0.8vh 2.8vw 0; }
+html[data-widget="now-playing"][data-view="fullscreen"] .np-empty { padding: 4.4vh 2.8vw; }
+
+/* ---- status: a coloured frame and a solid tag ---- */
+
+html[data-widget="status"] body { gap: 2.8vh; padding: 5.5vh 5vw; box-shadow: inset 0 0 0 1px var(--status-color); }
+html[data-widget="status"] .status-tag { padding: 0.25em 0.7em; border-radius: 2px; font-family: var(--fg-font-mono); font-size: min(5.2vh, 3.8vw); font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; background: var(--status-color); color: var(--fg-on-status); }
+html[data-widget="status"][data-status="unknown"] .status-tag { color: var(--fg-bg); }
+html[data-widget="status"] .status-word { color: var(--fg-text); font-size: min(12.4vh, 9vw); line-height: 1.1; letter-spacing: -0.01em; }
+html[data-widget="status"] .status-detail { font-size: min(6.9vh, 5vw); }
+html[data-widget="status"] .status-line2 { font-family: var(--fg-font-mono); letter-spacing: 0.06em; text-transform: uppercase; }
+html[data-widget="status"][data-view="fullscreen"] body { gap: 2.8vh; padding: 5.5vh 3.75vw; box-shadow: inset 0 0 0 2px var(--status-color); }
+html[data-widget="status"][data-view="fullscreen"] .status-tag { font-size: 3.9vh; padding: 0.3em 0.65em; }
+html[data-widget="status"][data-view="fullscreen"] .status-word { font-size: min(21vh, 11vw); line-height: 1; letter-spacing: -0.03em; }
+html[data-widget="status"][data-view="fullscreen"] .status-detail { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 2.5vw; padding-top: 3.3vh; border-top: 1px solid var(--fg-border); font-size: 7.2vh; }
+html[data-widget="status"][data-view="fullscreen"] .status-line1 { font-weight: 500; }
+html[data-widget="status"][data-view="fullscreen"] .status-line2 { font-size: 0.7em; }
+
+/* ---- iframe and slideshow ---- */
+
+html[data-widget="iframe"] .embed-error,
+html[data-widget="slideshow"] .slideshow-empty { font-family: var(--fg-font-mono); font-size: min(5.2vh, 3.6vw); letter-spacing: 0.1em; text-transform: uppercase; }
