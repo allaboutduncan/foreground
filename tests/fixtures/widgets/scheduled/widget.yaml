@@ -1,0 +1,6 @@
+id: scheduled
+name: Scheduled
+priority: 3
+triggers:
+  - schedule: "0 9 * * *"
+    hold: 120

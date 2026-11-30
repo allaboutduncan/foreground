@@ -1,0 +1,13 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Good Backend</title></head>
+<body>
+<span id="view"></span> <span id="out"></span>
+<script src="/static/sdk.js"></script>
+<script>
+  Foreground.ready(function (info) { document.getElementById("view").textContent = info.view; });
+  Foreground.onView(function (view) { document.getElementById("view").textContent = view; });
+  Foreground.on("ping", function (data) { document.getElementById("out").textContent = String(data.n); });
+</script>
+</body>
+</html>

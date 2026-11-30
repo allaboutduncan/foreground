@@ -41,3 +41,70 @@ def write_config(tmp_path):
         return path
 
     return write
+
+
+class FakeScheduler:
+    """Records registrations instead of running them."""
+
+    def __init__(self):
+        self.everys = []
+        self.crons = []
+
+    def every(self, seconds, fn):
+        self.everys.append((seconds, fn))
+
+    def cron(self, expr, fn):
+        self.crons.append((expr, fn))
+
+    def start(self):
+        pass
+
+    def shutdown(self):
+        pass
+
+
+@pytest.fixture
+def bus():
+    from foreground.bus import EventBus
+
+    return EventBus()
+
+
+@pytest.fixture
+def arbiter():
+    from foreground.arbiter import FocusArbiter
+
+    return FocusArbiter()
+
+
+@pytest.fixture
+def fake_scheduler():
+    return FakeScheduler()
+
+
+@pytest.fixture
+def make_registry(tmp_path, bus, arbiter, fake_scheduler):
+    from foreground.registry import Registry
+
+    def make(extra_dir_with: Path | None = None, config: Path | None = None):
+        dirs = [FIXTURE_WIDGETS]
+        if extra_dir_with is not None:
+            dirs.append(extra_dir_with.parent)
+        registry = Registry(
+            widget_dirs=dirs,
+            config_path=config or (tmp_path / "missing.yaml"),
+            data_dir=tmp_path / "data",
+            bus=bus,
+            arbiter=arbiter,
+            scheduler=fake_scheduler,
+            env={},
+        )
+        registry.load()
+        return registry
+
+    return make
+
+
+@pytest.fixture
+def reg(make_registry):
+    return make_registry()
