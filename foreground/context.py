@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING, Callable
 
 from flask import Blueprint
 
+from . import connections
+
 if TYPE_CHECKING:
     from .registry import Registry
 
@@ -40,6 +42,10 @@ class WidgetContext:
         if instance is None or instance.widget_id != self.widget_id:
             return {}
         return dict(instance.settings)
+
+    def connection(self, name: str):
+        """A client for a connection set up on the settings page ("home_assistant"), or None when it is not set up."""
+        return connections.build(name, self._registry.config.connections.get(name))
 
     def has_instance(self, instance_id: str) -> bool:
         instance = self._registry.instances.get(instance_id)

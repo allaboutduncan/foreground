@@ -34,6 +34,7 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 | `foreground/__init__.py` | `create_app()`: wires everything together |
 | `foreground/manifest.py` | Parse and validate one `widget.yaml` |
 | `foreground/config.py` | Parse `foreground.yaml`, resolve theme. Never raises. |
+| `foreground/connections.py` | Connections widgets share (`ctx.connection`): the Home Assistant client, parsing of `connections:` |
 | `foreground/arbiter.py` | Focus rules: claims, priority, ttl, pin, dismiss. Pure logic. |
 | `foreground/bus.py` | In-process pub/sub with bounded per-subscriber queues |
 | `foreground/registry.py` | Discover widgets, load backends, build instances, dispatch events |

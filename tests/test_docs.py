@@ -29,7 +29,7 @@ def test_every_sdk_function_is_documented():
 
 def test_every_ctx_member_is_documented():
     doc = (ROOT / "docs" / "widgets.md").read_text()
-    for name in ("blueprint", "data_dir", "log", "settings", "instances", "has_instance", "on_event", "emit", "claim", "release", "every"):
+    for name in ("blueprint", "data_dir", "log", "settings", "instances", "connection", "has_instance", "on_event", "emit", "claim", "release", "every"):
         assert f"ctx.{name}" in doc
 
 

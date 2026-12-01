@@ -27,8 +27,8 @@
   cursor: pointer;
 }
 
-/* Look and Grid, then the widgets, then Add widget. */
-.fg-settings-item[data-item="grid"] { margin-bottom: var(--fg-gap); }
+/* Look, Grid and the connections, then the widgets, then Add widget. */
+.fg-settings-item[data-group-end] { margin-bottom: var(--fg-gap); }
 .fg-settings-item[data-item="add"] { margin-top: calc(var(--fg-gap) / 2); }
 
 .fg-settings-item[data-mode="grid"] { border-left-color: var(--fg-accent); }
@@ -154,6 +154,18 @@
   margin-top: 4px;
   font-size: 0.8rem;
 }
+
+.fg-btn--test { margin-top: var(--fg-gap); }
+
+.fg-settings-test {
+  min-height: 1.2em;
+  margin: calc(var(--fg-gap) / 2) 0 0;
+  color: var(--fg-text-muted);
+  font-size: 0.9rem;
+}
+
+.fg-settings-test[data-kind="ok"] { color: var(--fg-good); }
+.fg-settings-test[data-kind="bad"] { color: var(--fg-bad); }
 
 .fg-settings-setup {
   display: inline-block;

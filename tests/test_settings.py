@@ -138,7 +138,7 @@ def test_control_page_links_to_settings(client):
 def test_get_settings_describes_widgets_and_entries(make_app):
     c = make_app(config_text=PLACED).test_client()
     view = c.get("/api/settings").get_json()
-    assert set(view) == {"theme", "appearance", "themes", "appearances", "grid", "widgets", "entries", "problems"}
+    assert set(view) == {"theme", "appearance", "themes", "appearances", "grid", "widgets", "entries", "connections", "problems"}
     assert [w["id"] for w in view["widgets"]] == ["good-backend", "scheduled"]  # failed widgets are left out
     spec = view["widgets"][0]["settings"][0]
     assert spec == {

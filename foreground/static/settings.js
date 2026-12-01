@@ -32,7 +32,9 @@
 
   var widgets = [];   // from /api/settings: what each widget is and which settings it takes
   var entries = [];   // the working copy: one per placement, in the order they are saved
-  var selected = "look";   // the open panel: "look", "grid", "add" or one of the entries
+  var selected = "look";   // the open panel: "look", "grid", "add", one of the connections or one of the entries
+  var connections = [];    // from /api/settings: Home Assistant and the like, with their fields
+  var typed = {};          // the working copy: connection id -> { field key: text }
 
   function resolveTheme(configured) {
     if (configured === "auto") {
@@ -248,12 +250,21 @@
     var size = gridSize();
     var clashes = clashing();
     list.textContent = "";
-    [["look", "Look", themeName()], ["grid", "Grid", size.columns + " × " + size.rows], ["add", "+ Add widget", ""]].forEach(function (part) {
+    [["look", "Look", themeName()], ["grid", "Grid", size.columns + " × " + size.rows]].forEach(function (part) {
       var item = buildItem(part[1], part[2], part[0]);
       item.dataset.item = part[0];
       list.appendChild(item);
     });
-    var addItem = list.lastChild;
+    connections.forEach(function (connection) {
+      var item = buildItem(connection.name, isSetUp(connection) ? "Set up" : "Not set up", connection);
+      item.dataset.item = "connection";
+      item.dataset.connection = connection.id;
+      list.appendChild(item);
+    });
+    list.lastChild.dataset.groupEnd = "true";   // the widgets follow, after a gap
+    var addItem = buildItem("+ Add widget", "", "add");
+    addItem.dataset.item = "add";
+    list.appendChild(addItem);
     widgets.forEach(function (widget) {
       entriesOf(widget).filter(inUse).forEach(function (entry) {
         var item = buildItem(titleOf(widget, entry), whereText(entry), entry);
@@ -356,6 +367,92 @@
     } else {
       entry.settings[spec.key] = text;
     }
+  }
+
+  // -- a connection --------------------------------------------------------
+
+  function isConnection(target) { return connections.indexOf(target) !== -1; }
+
+  function isEntry(target) { return typeof target === "object" && !isConnection(target); }
+
+  function storedValue(connection, key) {
+    return connection.fields.filter(function (field) { return field.key === key; })[0].value;
+  }
+
+  /* A stored secret still counts while the address it belongs to is unchanged. */
+  function addressChanged(connection) {
+    return (typed[connection.id].url || "").trim() !== storedValue(connection, "url");
+  }
+
+  function isSetUp(connection) {
+    return connection.fields.every(function (field) {
+      if (typed[connection.id][field.key]) { return true; }
+      return field.secret && field.set && !addressChanged(connection);
+    });
+  }
+
+  function buildConnectionCard(connection) {
+    var values = typed[connection.id];
+    var card = make("section", "fg-settings-card fg-settings-connection");
+    card.dataset.connection = connection.id;
+    card.appendChild(make("h2", "", connection.name));
+    var secrets = [];
+
+    function hint() {
+      secrets.forEach(function (pair) {
+        var kept = pair.field.set && !addressChanged(connection);
+        pair.input.placeholder = kept ? "Saved. Leave empty to keep it." : (pair.field.set ? "Enter it again for the new address." : "");
+      });
+    }
+
+    connection.fields.forEach(function (field) {
+      var box = make("div", "fg-settings-field");
+      box.dataset.setting = field.key;
+      var label = make("label", "", field.label);
+      var input = make("input");
+      input.type = field.secret ? "password" : "text";
+      if (field.secret) {
+        input.autocomplete = "off";
+        secrets.push({ field: field, input: input });
+      }
+      input.value = values[field.key] || "";
+      input.addEventListener("input", function () {
+        values[field.key] = input.value.trim();
+        hint();
+        renderList();
+      });
+      label.appendChild(input);
+      box.appendChild(label);
+      if (field.help) { box.appendChild(make("div", "fg-settings-help", field.help)); }
+      card.appendChild(box);
+    });
+    hint();
+
+    var test = make("button", "fg-btn fg-btn--test", "Test connection");
+    test.type = "button";
+    var result = make("p", "fg-settings-test");
+    result.setAttribute("aria-live", "polite");
+    test.addEventListener("click", function () {
+      test.disabled = true;
+      result.textContent = "Trying…";
+      result.dataset.kind = "";
+      fetch("/api/connections/" + encodeURIComponent(connection.id) + "/test", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values)
+      })
+        .then(function (response) { return response.json(); })
+        .then(function (answer) {
+          result.textContent = answer.ok ? connection.name + " answered." : (answer.error || "It did not work.");
+          result.dataset.kind = answer.ok ? "ok" : "bad";
+        })
+        .catch(function () {
+          result.textContent = "Could not reach Foreground.";
+          result.dataset.kind = "bad";
+        })
+        .then(function () { test.disabled = false; });
+    });
+    card.appendChild(test);
+    card.appendChild(result);
+    return card;
   }
 
   // -- the open panel ------------------------------------------------------
@@ -465,14 +562,15 @@
   }
 
   function render() {
-    if (typeof selected === "object" && (entries.indexOf(selected) === -1 || !inUse(selected))) { selected = "add"; }
+    if (isEntry(selected) && (entries.indexOf(selected) === -1 || !inUse(selected))) { selected = "add"; }
     renderList();
     lookCard.hidden = selected !== "look";
     gridCard.hidden = selected !== "grid";
     container.textContent = "";   // this lets go of the map too, if a widget's panel held it
     if (selected === "grid") { gridCard.appendChild(map); }
     if (selected === "add") { container.appendChild(buildAddCard()); }
-    if (typeof selected === "object") { container.appendChild(buildCard(widgetOf(selected), selected)); }
+    if (isConnection(selected)) { container.appendChild(buildConnectionCard(selected)); }
+    if (isEntry(selected)) { container.appendChild(buildCard(widgetOf(selected), selected)); }
     drawMap();
   }
 
@@ -485,7 +583,15 @@
     renderLook();
     // The entries are about to be replaced (a save answers with the file as it now stands):
     // remember which placement is open by its widget and its place among that widget's entries.
-    var open = typeof selected === "object" ? { id: selected.widget_id, index: entriesOf({ id: selected.widget_id }).indexOf(selected) } : null;
+    var open = isEntry(selected) ? { id: selected.widget_id, index: entriesOf({ id: selected.widget_id }).indexOf(selected) } : null;
+    var openConnection = isConnection(selected) ? selected.id : null;
+    connections = view.connections;
+    typed = {};
+    connections.forEach(function (connection) {
+      typed[connection.id] = {};
+      connection.fields.forEach(function (field) { typed[connection.id][field.key] = field.value; });
+      if (connection.id === openConnection) { selected = connection; }
+    });
     widgets = view.widgets;
     columnsInput.value = view.grid.columns;
     rowsInput.value = view.grid.rows;
@@ -512,6 +618,7 @@
       theme: look.theme,
       appearance: look.appearance,
       grid: gridSize(),
+      connections: typed,
       widgets: entries.map(function (entry) {
         return {
           widget_id: entry.widget_id, mode: entry.mode, col: entry.col, row: entry.row,

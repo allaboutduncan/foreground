@@ -8,6 +8,7 @@ import uuid
 
 from flask import Blueprint, Response, current_app, jsonify, request
 
+from .. import connections as connection_kinds
 from ..config import APPEARANCE_INFO, APPEARANCES, THEME_INFO, THEME_SWATCHES, THEMES, parse_config, read_raw, write_raw
 
 bp = Blueprint("api", __name__, url_prefix="/api")
@@ -198,8 +199,52 @@ def _settings_view():
             for manifest in sorted(registry.manifests.values(), key=lambda m: m.name.lower())
         ],
         "entries": list(config.entries),
+        "connections": [
+            {
+                "id": name,
+                "name": kind.name,
+                "fields": [
+                    {
+                        "key": field.key,
+                        "label": field.label,
+                        "help": field.help,
+                        "secret": field.secret,
+                        # A secret is never sent to a page: only whether one is stored.
+                        "value": "" if field.secret else config.connections.get(name, {}).get(field.key, ""),
+                        "set": bool(config.connections.get(name, {}).get(field.key)),
+                    }
+                    for field in kind.fields
+                ],
+            }
+            for name, kind in connection_kinds.CONNECTIONS.items()
+        ],
         "problems": list(config.problems),
     }
+
+
+def _typed_connection(name: str, sent: object, stored: dict) -> dict | None:
+    """One connection's fields from what a page sent, or None if it is malformed.
+
+    A page never holds a secret, so an empty one means "keep what is stored". That holds only while
+    the address is unchanged: a new address must come with its own token, or anyone on the network
+    could point the connection at their own server and be sent the stored one.
+    """
+    if not isinstance(sent, dict):
+        return None
+    kind = connection_kinds.CONNECTIONS[name]
+    fields = {}
+    for field in kind.fields:
+        value = sent.get(field.key, "")
+        if value is None:
+            value = ""
+        if not isinstance(value, str):
+            return None
+        fields[field.key] = value.strip()
+    same_address = fields.get("url", "") == str(stored.get("url") or "").strip()
+    for field in kind.fields:
+        if field.secret and not fields[field.key] and same_address:
+            fields[field.key] = str(stored.get(field.key) or "")
+    return fields
 
 
 def _raw_entry(item: object) -> dict | None:
@@ -240,6 +285,9 @@ def put_settings():
     entries = [_raw_entry(item) for item in body["widgets"]]
     if any(entry is None for entry in entries):
         return _error(400, 'each widget needs a "widget_id", a "mode" (grid, fullscreen or off) and a "settings" object')
+    sent_connections = body.get("connections", {})
+    if not isinstance(sent_connections, dict):
+        return _error(400, '"connections" must be a JSON object')
 
     with _save_lock:
         raw = read_raw(registry.config_path)  # keeps anything the page does not edit
@@ -258,6 +306,25 @@ def put_settings():
             raw["grid"] = {"columns": body["grid"].get("columns"), "rows": body["grid"].get("rows")}
         raw["widgets"] = entries
 
+        # Connections: the ones the page sent replace what is stored; the rest stay. Entries the
+        # file holds that Foreground cannot use are dropped, as they are for widgets.
+        stored = raw.get("connections") if isinstance(raw.get("connections"), dict) else {}
+        kept = {name: value for name, value in stored.items() if name in connection_kinds.CONNECTIONS and isinstance(value, dict)}
+        for name, sent in sent_connections.items():
+            if name not in connection_kinds.CONNECTIONS:
+                continue
+            fields = _typed_connection(name, sent, kept.get(name, {}))
+            if fields is None:
+                return _error(400, f'connection "{name}" must be a JSON object of text fields')
+            if any(fields.values()):
+                kept[name] = fields
+            else:
+                kept.pop(name, None)
+        if kept:
+            raw["connections"] = kept
+        else:
+            raw.pop("connections", None)
+
         problems = parse_config(raw, registry.manifests, env={}).problems
         if problems:
             return jsonify({"error": "not saved", "problems": list(problems)}), 400
@@ -269,3 +336,24 @@ def put_settings():
         fg.boot_id = uuid.uuid4().hex   # pages that were offline during the save reload when they return
         fg.bus.publish("core", "reload", {})
     return jsonify(_settings_view())
+
+
+@bp.post("/connections/<name>/test")
+def test_connection(name: str):
+    """Try a connection: the stored one, or what has been typed on the settings page but not saved yet."""
+    if name not in connection_kinds.CONNECTIONS:
+        return _error(404, f"unknown connection '{name}'")
+    body = request.get_json(silent=True)
+    stored = _fg().registry.config.connections.get(name, {})
+    fields = _typed_connection(name, body if isinstance(body, dict) and body else stored, stored)
+    if fields is None:
+        return _error(400, "the body must be a JSON object of text fields")
+    kind = connection_kinds.CONNECTIONS[name]
+    missing = [field.label.lower() for field in kind.fields if not fields.get(field.key)]
+    if missing:
+        return jsonify({"ok": False, "error": f"Enter the {' and the '.join(missing)} first."})
+    try:
+        connection_kinds.build(name, fields).ping()
+    except Exception as exc:  # unreachable, refused, not Home Assistant
+        return jsonify({"ok": False, "error": connection_kinds.explain(exc)})
+    return jsonify({"ok": True, "error": None})

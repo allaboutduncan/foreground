@@ -9,6 +9,7 @@ from typing import Mapping
 
 import yaml
 
+from . import connections as connection_kinds
 from .manifest import Manifest
 
 # A theme is a complete look: palette for dark and light, fonts, card frames and widget styling.
@@ -64,6 +65,8 @@ class Config:
     disabled: frozenset = frozenset()
     # "dark", "light" or "auto": which palette of the theme to use.
     appearance: str = DEFAULT_APPEARANCE
+    # Each usable entry under "connections:", by name: {"home_assistant": {"url", "token"}}.
+    connections: dict = dataclasses.field(default_factory=dict)
 
 
 def _is_int(value: object) -> bool:
@@ -214,6 +217,7 @@ def parse_config(
         raw = {}
 
     theme, appearance = _resolve_theme(raw, env, problems)
+    connections = connection_kinds.parse(raw.get("connections"), problems)
 
     grid = raw.get("grid") if isinstance(raw.get("grid"), dict) else {}
     columns, rows = grid.get("columns", DEFAULT_COLUMNS), grid.get("rows", DEFAULT_ROWS)
@@ -301,4 +305,4 @@ def parse_config(
         })
 
     disabled = frozenset(off_widgets - {p.widget_id for p in placements})
-    return Config(columns, rows, theme, tuple(placements), tuple(problems), tuple(views), disabled, appearance)
+    return Config(columns, rows, theme, tuple(placements), tuple(problems), tuple(views), disabled, appearance, connections)

@@ -72,7 +72,7 @@ Set `TZ` in `docker-compose.yml` to your time zone, for example `America/Chicago
 
 ## The settings page
 
-Open `http://<server-ip>:8080/settings`. The page lists **Look** (theme and appearance), **Grid** (columns and rows) and each widget in use, with where it shows. Pick a row to open it. On a wide screen it opens beside the list; on a phone it takes the list's place, and **Back** returns.
+Open `http://<server-ip>:8080/settings`. The page lists **Look** (theme and appearance), **Grid** (columns and rows), **Home Assistant** (the connection widgets share) and each widget in use, with where it shows. Pick a row to open it. On a wide screen it opens beside the list; on a phone it takes the list's place, and **Back** returns.
 
 A widget's panel has:
 
@@ -80,6 +80,8 @@ A widget's panel has:
 - **Position.** Column, row, width and height, in grid cells. The small picture shows the layout, and marks widgets that overlap or fall outside the grid; so does the list. Click a widget in the picture to open it.
 - **Its settings.** For example the clock's time zone and 12 or 24-hour time, the weather's ZIP code, the address of your status-pi, and the address a web page widget shows.
 - **Remove** takes the widget out of use and keeps its settings for later.
+
+**Home Assistant** takes the address of your Home Assistant and a long-lived access token (in Home Assistant: your profile, Security, Long-lived access tokens). **Test connection** tries them before you save. The token is stored in `foreground.yaml` and is never shown again or sent to a page; leave the box empty to keep it. If you change the address, enter the token again.
 
 **Add widget**, at the end of the list, offers every installed widget that is not in use, and another of those that make sense more than once, such as Web page and Weather. A widget you removed comes back with its settings, where it was.
 

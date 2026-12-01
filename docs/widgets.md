@@ -185,6 +185,7 @@ Foreground imports the file and calls `setup(ctx)` once at startup. If the impor
 | `ctx.log` | A logger named for the widget |
 | `ctx.settings(instance_id=None)` | The merged settings for one placement. Defaults to the first placement. |
 | `ctx.instances()` | The instance ids of this widget's placements |
+| `ctx.connection(name)` | A client for a connection set up on the settings page, or `None` when it is not set up. See [Connections](#connections). |
 | `ctx.has_instance(instance_id)` | Whether an instance id belongs to this widget. Use it to validate `?instance=`. |
 | `ctx.on_event(event, handler)` | Runs `handler(data)` when the event is posted to this widget through the event API |
 | `ctx.emit(event, data)` | Sends an event to this widget's frontends. Does not run handlers or triggers. |
@@ -193,6 +194,32 @@ Foreground imports the file and calls `setup(ctx)` once at startup. If the impor
 | `ctx.every(seconds, fn)` | Runs `fn()` repeatedly on a background thread |
 
 Handlers and scheduled functions run on background threads. Guard shared state with a lock, and open a new database connection per call.
+
+### Connections
+
+A connection is an address and a token that the user enters once on the settings page, for any widget to use. It is stored under `connections:` in `foreground.yaml`, and its token is never sent to a page. There is one today: `home_assistant`.
+
+```python
+def setup(ctx):
+    @ctx.blueprint.get("/door")
+    def door():
+        ha = ctx.connection("home_assistant")
+        if ha is None:
+            return {"configured": False}
+        entity = ha.state("binary_sensor.front_door")   # None when the entity does not exist
+        return {"configured": True, "open": bool(entity) and entity["state"] == "on"}
+```
+
+Ask for the connection each time you use it instead of keeping the client: the user can change it without a restart. The Home Assistant client has:
+
+| Method | What it does |
+| --- | --- |
+| `state(entity_id)` | One entity as Home Assistant describes it (`{"state": ..., "attributes": ...}`), or `None` when it does not exist |
+| `calendar_events(entity_id, start, end)` | A calendar's events between two `datetime`s, each `{"title", "start", "end", "all_day"}` with ISO times that carry a time zone. An all-day event starts and ends at midnight in the server's time zone. |
+| `get(path, params=None)` | The JSON answer of any `GET` in Home Assistant's REST API, for example `get("/api/states")` |
+| `ping()` | `True` when Home Assistant answers and accepts the token |
+
+Every method raises when Home Assistant cannot be reached or refuses the token, so call them inside a `try` and show the user something useful. Calls time out after 5 seconds; make them from a route or a `ctx.every` function, never from `setup`.
 
 ### Extra Python packages
 

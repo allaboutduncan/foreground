@@ -216,3 +216,68 @@ def test_a_widget_with_a_setup_page_links_to_it_from_each_saved_placement(page, 
     expect(link).to_have_attribute("target", "_blank")
     expect(link).to_have_attribute("rel", "noopener")
     expect(pick(page, "scheduled").locator("a.fg-settings-setup")).to_have_count(0)
+
+
+# -- connections ---------------------------------------------------------------
+
+CONNECTION_ITEM = '.fg-settings-item[data-connection="home_assistant"]'
+CONNECTION_CARD = '.fg-settings-card[data-connection="home_assistant"]'
+
+
+def open_connection(page):
+    page.locator(CONNECTION_ITEM).click()
+    card = page.locator(CONNECTION_CARD)
+    expect(card).to_be_visible()
+    return card
+
+
+def test_home_assistant_is_set_up_once_and_its_token_never_comes_back(page, make_live):
+    live = builtin(make_live)
+    open_settings(page, live)
+    expect(page.locator(CONNECTION_ITEM + " .fg-settings-item-detail")).to_have_text("Not set up")
+    card = open_connection(page)
+    card.locator(FIELD % "url").fill("ha.local")
+    card.locator(FIELD % "token").fill("long-lived")
+    save(page)
+    assert saved(live)["connections"] == {"home_assistant": {"url": "ha.local", "token": "long-lived"}}
+    expect(page.locator(CONNECTION_ITEM + " .fg-settings-item-detail")).to_have_text("Set up")
+
+    page.reload()
+    card = open_connection(page)
+    expect(card.locator(FIELD % "url")).to_have_value("ha.local")
+    expect(card.locator(FIELD % "token")).to_have_value("")
+    expect(card.locator(FIELD % "token")).to_have_attribute("placeholder", re.compile("Saved"))
+    assert "long-lived" not in page.content()
+    save(page)   # the empty box keeps the stored token
+    assert saved(live)["connections"]["home_assistant"]["token"] == "long-lived"
+
+    # A new address needs its token typed again.
+    card = open_connection(page)
+    card.locator(FIELD % "url").fill("other.local")
+    expect(card.locator(FIELD % "token")).to_have_attribute("placeholder", re.compile("again"))
+    expect(page.locator(CONNECTION_ITEM + " .fg-settings-item-detail")).to_have_text("Not set up")
+
+
+def test_the_test_button_says_whether_home_assistant_answers(page, make_live, monkeypatch):
+    import io
+
+    from foreground import connections
+
+    asked = []
+
+    def opener(request, timeout=None):
+        asked.append((request.full_url, request.get_header("Authorization")))
+        return io.BytesIO(b'{"message": "API running."}')
+
+    monkeypatch.setattr(connections, "opener", opener)
+    live = builtin(make_live)
+    open_settings(page, live)
+    card = open_connection(page)
+    card.locator(".fg-btn--test").click()
+    expect(card.locator(".fg-settings-test")).to_have_attribute("data-kind", "bad")   # nothing typed yet
+    card.locator(FIELD % "url").fill("ha.local")
+    card.locator(FIELD % "token").fill("typed")
+    card.locator(".fg-btn--test").click()
+    expect(card.locator(".fg-settings-test")).to_have_attribute("data-kind", "ok")
+    assert asked == [("http://ha.local:8123/api/", "Bearer typed")]
+    assert "connections" not in saved(live)   # testing saves nothing

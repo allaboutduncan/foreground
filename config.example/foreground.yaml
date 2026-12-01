@@ -13,6 +13,12 @@ grid:
   columns: 4
   rows: 3
 
+# Home Assistant, for the widgets that read it. Easier to enter on the settings page.
+# connections:
+#   home_assistant:
+#     url: 192.168.1.10        # port 8123 is assumed; or a full https:// address
+#     token: ""                # a long-lived access token from your Home Assistant profile
+
 # Each entry places one widget. Optional keys: width, height (in cells, default 1),
 # priority (overrides the widget's own), settings (see each widget's widget.yaml).
 # A widget may be placed more than once; the second copy is called "<id>-2".
