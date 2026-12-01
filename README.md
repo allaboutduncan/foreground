@@ -236,10 +236,10 @@ Foreground reads [Home Assistant](https://www.home-assistant.io) directly. Set t
 
 Two widgets use it today:
 
-- **Calendar** lists the events of the calendars you name in its **Calendars** setting, such as `calendar.work, calendar.family`. With more than one, each row carries a small marker in its calendar's colour. **Days ahead** sets how far it looks (2 by default). Add the widget again for a second, separate agenda.
+- **Calendar** lists the events of the calendars you tick in its **Calendars** setting. With more than one, each row carries a small marker in its calendar's colour. **Days ahead** sets how far it looks (2 by default). Add the widget again for a second, separate agenda.
 - **Focus** reads one entity to tell when you are busy, and the calendars you choose for meetings. See below.
 
-Entity ids are typed in; find them in Home Assistant under Settings, Devices & services, Entities. Foreground only reads from Home Assistant and never changes anything there.
+Calendars are picked from a drop-down of what your Home Assistant has, once the connection is saved. The busy entity's id is typed in; find it in Home Assistant under Settings, Devices & services, Entities. Foreground only reads from Home Assistant and never changes anything there.
 
 ### Focus
 
@@ -256,7 +256,7 @@ Busy, a meeting, and a status set with *Take the screen* go fullscreen. A timer 
 
 **Busy from Home Assistant.** Enter a **Busy entity**: one whose state tells that you are on a call, such as a camera or microphone `binary_sensor`. *Busy when the state is* `any_of` with the state `on` suits those. For a sensor that names the microphone in use and reads `Inactive` otherwise (the macOS companion app's "Active audio input"), choose `none_of` and list `Inactive`. Foreground asks Home Assistant for the entity every 3 seconds. While it can be read, the calendar has no say: a call with nothing scheduled is busy, and a meeting that ends early is free as soon as the microphone is released.
 
-**Meetings.** List the calendars whose events count under **Meeting calendars**. They are separate from the calendars the Calendar widget shows, so a family calendar can be on the screen without marking you as in a meeting. Whole-day events never count. The calendars are read once a minute.
+**Meetings.** Tick the calendars whose events count under **Meeting calendars**. They are separate from the calendars the Calendar widget shows, so a family calendar can be on the screen without marking you as in a meeting. Whole-day events never count. The calendars are read once a minute.
 
 **By hand.** On the control page, the Focus row has a panel:
 

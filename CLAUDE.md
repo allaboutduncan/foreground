@@ -146,7 +146,8 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
   posts `audio` and `track` events to `now-playing`. Event formats are fixed in `README.md`.
 - **Home Assistant camera widget**: a feed or snapshot on a card. Needs a backend route that fetches
   images with the connection's token, since nothing proxies remote images yet.
-- **Entity pickers** on the settings page: entity ids (busy entity, calendars) are typed by hand.
+- **A picker for the busy entity**: calendars are ticked from a list (`format: "entity:calendar"`), but the
+  Focus widget's `busy_entity` can be of any domain and is still typed by hand.
 
 ## Known issues (deferred from code review)
 

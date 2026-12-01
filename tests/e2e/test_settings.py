@@ -281,3 +281,82 @@ def test_the_test_button_says_whether_home_assistant_answers(page, make_live, mo
     expect(card.locator(".fg-settings-test")).to_have_attribute("data-kind", "ok")
     assert asked == [("http://ha.local:8123/api/", "Bearer typed")]
     assert "connections" not in saved(live)   # testing saves nothing
+
+
+# -- picking calendars from Home Assistant ---------------------------------------------
+
+PICK = ' [data-setting="%s"] .fg-settings-pick'
+CALENDAR_CONFIG = """
+connections:
+  home_assistant: {url: ha.local, token: abc}
+widgets:
+  - {id: clock, col: 1, row: 1}
+  - {id: calendar, col: 2, row: 1, settings: {calendars: [calendar.family, calendar.gone]}}
+  - {id: status, col: 3, row: 1}
+"""
+
+
+def home_assistant_with_calendars(monkeypatch):
+    import io
+    import json
+
+    from foreground import connections
+
+    states = [
+        {"entity_id": "calendar.work", "state": "off", "attributes": {"friendly_name": "Work"}},
+        {"entity_id": "calendar.family", "state": "off", "attributes": {"friendly_name": "Family"}},
+        {"entity_id": "calendar.holidays", "state": "off", "attributes": {"friendly_name": "Holidays"}},
+        {"entity_id": "light.desk", "state": "on", "attributes": {"friendly_name": "Desk"}},
+    ]
+    monkeypatch.setattr(connections, "opener", lambda request, timeout=None: io.BytesIO(json.dumps(states).encode()))
+
+
+def test_calendars_are_picked_from_a_list_of_what_home_assistant_has(page, make_live, monkeypatch):
+    home_assistant_with_calendars(monkeypatch)
+    live = make_live(config_text=CALENDAR_CONFIG, widget_dirs=[BUILTIN_WIDGETS])
+    open_settings(page, live)
+    card = pick(page, "calendar")
+    picker = card.locator(PICK % "calendars")
+    summary = picker.locator("summary")
+    # What is saved shows at once, also a calendar Home Assistant no longer has.
+    expect(summary).to_have_text("Family, calendar.gone")
+    expect(picker.locator(".fg-settings-pick-option")).to_have_count(4)   # three calendars and the missing one; no light
+    expect(picker.locator(".fg-settings-pick-option").first).to_be_hidden()   # closed until asked
+    summary.click()
+    options = picker.locator(".fg-settings-pick-option")
+    expect(options.nth(0)).to_be_visible()
+    expect(picker.locator('input[value="calendar.family"]')).to_be_checked()
+    expect(picker.locator('input[value="calendar.gone"]')).to_be_checked()
+    expect(picker.locator('.fg-settings-pick-option[data-missing="true"]')).to_contain_text("not in Home Assistant")
+    picker.locator('input[value="calendar.gone"]').uncheck()
+    picker.locator('input[value="calendar.work"]').check()
+    expect(summary).to_have_text("Family, Work")
+    save(page)
+    entry = [w for w in saved(live)["widgets"] if w["id"] == "calendar"][0]
+    assert entry["settings"]["calendars"] == ["calendar.family", "calendar.work"]   # in the order they were chosen
+
+
+def test_focus_picks_its_meeting_calendars_the_same_way(page, make_live, monkeypatch):
+    home_assistant_with_calendars(monkeypatch)
+    live = make_live(config_text=CALENDAR_CONFIG, widget_dirs=[BUILTIN_WIDGETS])
+    open_settings(page, live)
+    card = pick(page, "status")
+    picker = card.locator(PICK % "meeting_calendars")
+    expect(picker.locator("summary")).to_have_text("None chosen")
+    picker.locator("summary").click()
+    picker.locator('input[value="calendar.work"]').check()
+    save(page)
+    entry = [w for w in saved(live)["widgets"] if w["id"] == "status"][0]
+    assert entry["settings"]["meeting_calendars"] == ["calendar.work"]
+
+
+def test_without_home_assistant_calendars_are_typed_and_the_page_says_why(page, make_live):
+    live = builtin(make_live)
+    open_settings(page, live)
+    card = pick(page, "calendar")   # not in the file yet, so it is listed as full screen only
+    expect(card.locator(' [data-setting="calendars"] .fg-settings-pick-note')).to_contain_text("Set up Home Assistant")
+    expect(card.locator(PICK % "calendars")).to_have_count(0)
+    card.locator(FIELD % "calendars").fill("calendar.work, calendar.family")
+    save(page)
+    entry = [w for w in saved(live)["widgets"] if w["id"] == "calendar"][0]
+    assert entry["settings"]["calendars"] == ["calendar.work", "calendar.family"]

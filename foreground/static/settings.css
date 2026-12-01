@@ -155,6 +155,59 @@
   font-size: 0.8rem;
 }
 
+/* A list picked from Home Assistant: a drop-down of tick boxes. */
+.fg-settings-pick { margin-top: 4px; }
+
+.fg-settings-pick-summary {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 6px 10px;
+  color: var(--fg-text);
+  background: var(--fg-surface-raised);
+  border: 1px solid var(--fg-border);
+  border-radius: calc(var(--fg-radius) / 2);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+/* The arrow of a drop-down, turned over while it is open. */
+.fg-settings-pick-summary::after {
+  content: "BE";
+  margin-left: auto;
+  padding-left: 10px;
+  color: var(--fg-text-muted);
+}
+
+.fg-settings-pick[open] .fg-settings-pick-summary::after { content: "B4"; }
+
+.fg-settings-pick-options {
+  margin-top: 4px;
+  padding: 4px 10px;
+  border: 1px solid var(--fg-border);
+  border-radius: calc(var(--fg-radius) / 2);
+}
+
+.fg-settings label.fg-settings-pick-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  color: var(--fg-text);
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.fg-settings-pick-id {
+  margin-left: auto;
+  color: var(--fg-text-muted);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.fg-settings-pick-option[data-missing] .fg-settings-pick-id { color: var(--fg-warn); }
+
 .fg-btn--test { margin-top: var(--fg-gap); }
 
 .fg-settings-test {

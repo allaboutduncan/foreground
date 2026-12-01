@@ -303,7 +303,102 @@
     return zonesListed ? "fg-time-zones" : null;
   }
 
+  // -- a list picked from what Home Assistant has -----------------------------
+
+  var entityLists = {};   // domain -> promise of { ok, entities, error }; asked once per load of the page's data
+
+  function entityList(domain) {
+    if (!entityLists[domain]) {
+      entityLists[domain] = fetch("/api/connections/home_assistant/entities?domain=" + encodeURIComponent(domain), { cache: "no-store" })
+        .then(function (response) { return response.json(); })
+        .catch(function () { return { ok: false, entities: [], error: "Could not reach Foreground." }; });
+    }
+    return entityLists[domain];
+  }
+
+  /* A setting whose manifest says format: "entity:<domain>". A drop-down of tick boxes when Home
+     Assistant can be asked; otherwise the ids are typed, with a line saying why. */
+  function buildEntityField(entry, spec) {
+    var field = make("div", "fg-settings-field");
+    field.dataset.setting = spec.key;
+    var caption = spec.label || spec.key;
+    var body = make("div");
+    field.appendChild(body);
+    if (spec.help) { field.appendChild(make("div", "fg-settings-help", spec.help)); }
+
+    function chosen() {
+      return Array.isArray(entry.settings[spec.key]) ? entry.settings[spec.key] : [];
+    }
+
+    function typed(why) {
+      var label = make("label", "", caption);
+      var input = make("input");
+      input.type = "text";
+      input.value = chosen().join(", ");
+      input.addEventListener("input", function () { readField(entry, spec, input); });
+      label.appendChild(input);
+      body.textContent = "";
+      body.appendChild(label);
+      body.appendChild(make("div", "fg-settings-help fg-settings-pick-note", why));
+    }
+
+    function picker(entities) {
+      var names = {};
+      entities.forEach(function (entity) { names[entity.id] = entity.name; });
+      var offered = entities.slice();
+      chosen().forEach(function (id) {   // chosen earlier and gone from Home Assistant: still shown, so it can be unticked
+        if (!names.hasOwnProperty(id)) { offered.push({ id: id, name: id, missing: true }); }
+      });
+
+      var details = make("details", "fg-settings-pick");
+      var summary = make("summary", "fg-settings-pick-summary");
+      summary.setAttribute("aria-label", caption);
+      details.appendChild(summary);
+      var options = make("div", "fg-settings-pick-options");
+      details.appendChild(options);
+
+      function describe() {
+        var picked = chosen();
+        summary.textContent = picked.length ? picked.map(function (id) { return names[id] || id; }).join(", ") : "None chosen";
+      }
+
+      offered.forEach(function (entity) {
+        var option = make("label", "fg-settings-pick-option");
+        if (entity.missing) { option.dataset.missing = "true"; }
+        var box = make("input");
+        box.type = "checkbox";
+        box.value = entity.id;
+        box.checked = chosen().indexOf(entity.id) !== -1;
+        box.addEventListener("change", function () {
+          // Kept in the order they were chosen: the calendar widget numbers its calendars that way.
+          var picked = chosen().filter(function (id) { return id !== entity.id; });
+          if (box.checked) { picked.push(entity.id); }
+          entry.settings[spec.key] = picked;
+          describe();
+        });
+        option.appendChild(box);
+        option.appendChild(make("span", "fg-settings-pick-name", entity.name));
+        option.appendChild(make("span", "fg-settings-pick-id", entity.missing ? "not in Home Assistant" : entity.id));
+        options.appendChild(option);
+      });
+      if (!offered.length) { options.appendChild(make("div", "fg-settings-help", "Home Assistant has none.")); }
+      describe();
+
+      body.textContent = "";
+      body.appendChild(make("div", "fg-settings-pick-caption", caption));
+      body.appendChild(details);
+    }
+
+    body.appendChild(make("div", "fg-settings-pick-caption", caption));
+    body.appendChild(make("div", "fg-settings-help", "Asking Home Assistant…"));   // nothing to type into yet: it would be replaced
+    entityList(spec.format.slice("entity:".length)).then(function (result) {
+      if (result.ok) { picker(result.entities); } else { typed(result.error || "Home Assistant could not be asked."); }
+    });
+    return field;
+  }
+
   function buildField(entry, spec) {
+    if (spec.type === "list" && /^entity:[a-z0-9_]+$/.test(spec.format || "")) { return buildEntityField(entry, spec); }
     var value = entry.settings[spec.key];
     var field = make("div", "fg-settings-field");
     field.dataset.setting = spec.key;
@@ -586,6 +681,7 @@
     var open = isEntry(selected) ? { id: selected.widget_id, index: entriesOf({ id: selected.widget_id }).indexOf(selected) } : null;
     var openConnection = isConnection(selected) ? selected.id : null;
     connections = view.connections;
+    entityLists = {};   // the connection may have just been saved: ask Home Assistant again
     typed = {};
     connections.forEach(function (connection) {
       typed[connection.id] = {};

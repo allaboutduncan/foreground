@@ -27,3 +27,8 @@ def test_builtin_frontend_loads_the_sdk_and_uses_no_hard_coded_colours(widget_id
     html = (WIDGETS_DIR / widget_id / "index.html").read_text()
     assert '<script src="/static/sdk.js"></script>' in html
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b|rgba?\(", html), "use theme tokens, not literal colours"
+
+
+def test_calendar_settings_are_picked_from_home_assistant():
+    assert load_manifest(WIDGETS_DIR / "calendar").settings["calendars"].format == "entity:calendar"
+    assert load_manifest(WIDGETS_DIR / "status").settings["meeting_calendars"].format == "entity:calendar"

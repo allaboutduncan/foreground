@@ -190,6 +190,7 @@ To show the header strip in another theme, add to `custom.css`:
 | `.fg-settings-card` | One panel of the settings page |
 | `.fg-settings-connection` | A connection's panel, with `data-connection` |
 | `.fg-btn--test`, `.fg-settings-test` | A connection's Test button and the line that says how it went, with `data-kind` `ok` or `bad` |
+| `.fg-settings-pick` | A setting picked from Home Assistant: a `details` element holding `.fg-settings-pick-summary` (what is chosen) and `.fg-settings-pick-options`, with one `.fg-settings-pick-option` per entity (`.fg-settings-pick-name`, `.fg-settings-pick-id`; `data-missing` when Home Assistant no longer has it). `.fg-settings-pick-note` says why the ids are typed instead. |
 | `.fg-settings-setup` | A widget's link to its own setup page, inside its card |
 | `.fg-theme-option` | One theme in the picker, with `data-theme` and `aria-pressed` |
 | `.fg-theme-swatch`, `.fg-theme-name`, `.fg-theme-description`, `.fg-theme-inuse` | Parts of a theme option |

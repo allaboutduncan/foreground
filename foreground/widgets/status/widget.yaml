@@ -8,6 +8,6 @@ settings:
   busy_entity: {type: str, default: "", label: Busy entity, help: "A Home Assistant entity that tells when you are busy, such as binary_sensor.work_camera or a sensor for the microphone in use. Needs Home Assistant set up in Settings. Leave empty to rely on posted events."}
   busy_match: {type: str, default: any_of, choices: [any_of, none_of], label: Busy when the state is, help: "any_of: busy when the entity's state is one of the states below. none_of: busy when it is anything else."}
   busy_states: {type: list, default: ["on"], label: States, help: "For a camera or microphone binary_sensor, on. For a sensor that names the microphone in use, choose none_of and list what it reads when idle, such as Inactive."}
-  meeting_calendars: {type: list, default: [], label: Meeting calendars, help: "Home Assistant calendars, such as calendar.work. An event under way counts as a meeting when the busy entity cannot be read, or when there is none."}
+  meeting_calendars: {type: list, default: [], format: "entity:calendar", label: Meeting calendars, help: "An event under way on one of these Home Assistant calendars counts as a meeting when the busy entity cannot be read, or when there is none."}
   focus_keywords: {type: list, default: [focus], label: Focus words, help: A custom status containing one of these takes the screen.}
   lost_contact_seconds: {type: int, default: 180, label: Lost contact after (seconds)}

@@ -266,3 +266,56 @@ def test_the_test_route_reports_what_is_not_set_up_or_unknown(make_app, ha):
     c = make_app().test_client()
     assert c.post("/api/connections/home_assistant/test", json={}).get_json()["ok"] is False
     assert c.post("/api/connections/carrier_pigeon/test", json={}).status_code == 404
+
+
+# -- listing entities, for the pickers on the settings page -------------------------
+
+STATES = [
+    {"entity_id": "calendar.work", "state": "off", "attributes": {"friendly_name": "Work"}},
+    {"entity_id": "light.desk", "state": "on", "attributes": {"friendly_name": "Desk"}},
+    {"entity_id": "calendar.family", "state": "on", "attributes": {"friendly_name": "family"}},
+    {"entity_id": "calendar.bare", "state": "off"},
+    {"entity_id": "calendar_fake.x", "state": "off", "attributes": {}},
+    {"entity_id": 5}, "nonsense",
+]
+
+
+def test_entities_lists_one_domain_by_name(ha):
+    ha.answers["/api/states"] = STATES
+    assert HomeAssistant("ha.local", "abc").entities("calendar") == [
+        {"id": "calendar.bare", "name": "calendar.bare"},
+        {"id": "calendar.family", "name": "family"},
+        {"id": "calendar.work", "name": "Work"},
+    ]
+
+
+def test_entities_refuses_an_answer_that_is_not_a_list(ha):
+    ha.answers["/api/states"] = {"message": "nope"}
+    with pytest.raises(ValueError):
+        HomeAssistant("ha.local", "abc").entities("calendar")
+
+
+def test_the_entities_route_lists_what_the_saved_connection_has(make_app, ha):
+    ha.answers["/api/states"] = STATES
+    answer = make_app(config_text=HA).test_client().get("/api/connections/home_assistant/entities?domain=calendar").get_json()
+    assert answer["ok"] is True and answer["error"] is None
+    assert [e["id"] for e in answer["entities"]] == ["calendar.bare", "calendar.family", "calendar.work"]
+    assert ha.requests[0].get_header("Authorization") == "Bearer abc"
+
+
+def test_the_entities_route_says_when_the_connection_is_not_set_up(make_app, ha):
+    answer = make_app().test_client().get("/api/connections/home_assistant/entities?domain=calendar").get_json()
+    assert answer["ok"] is False and answer["entities"] == [] and "Home Assistant" in answer["error"] and ha.requests == []
+
+
+def test_the_entities_route_explains_a_failure(make_app, ha):
+    ha.answers["/api/states"] = urllib.error.HTTPError("u", 401, "Unauthorized", {}, io.BytesIO(b""))
+    answer = make_app(config_text=HA).test_client().get("/api/connections/home_assistant/entities?domain=calendar").get_json()
+    assert answer["ok"] is False and "token" in answer["error"].lower()
+
+
+def test_the_entities_route_wants_a_plain_domain_and_a_known_connection(make_app, ha):
+    c = make_app(config_text=HA).test_client()
+    assert c.get("/api/connections/home_assistant/entities").status_code == 400
+    assert c.get("/api/connections/home_assistant/entities?domain=../x").status_code == 400
+    assert c.get("/api/connections/carrier_pigeon/entities?domain=calendar").status_code == 404

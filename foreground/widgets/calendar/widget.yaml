@@ -4,7 +4,7 @@ version: 0.2.0
 author: Foreground
 multiple: true
 settings:
-  calendars: {type: list, default: [], label: Calendars, help: "Home Assistant calendars to show, such as calendar.work, calendar.family. Needs Home Assistant set up in Settings."}
+  calendars: {type: list, default: [], format: "entity:calendar", label: Calendars, help: "The Home Assistant calendars to show. Needs Home Assistant set up in Settings."}
   days_ahead: {type: int, default: 2, label: Days ahead, help: How far ahead to look for events.}
   title: {type: str, default: "", label: Title, help: Leave empty to show "Calendar".}
   max_events: {type: int, default: 4, label: Events on the card, help: The full screen view shows more.}

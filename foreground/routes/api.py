@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hmac
 import json
+import re
 import threading
 import uuid
 
@@ -365,3 +366,21 @@ def test_connection(name: str):
     except Exception as exc:  # unreachable, refused, not Home Assistant
         return jsonify({"ok": False, "error": connection_kinds.explain(exc)})
     return jsonify({"ok": True, "error": None})
+
+
+@bp.get("/connections/<name>/entities")
+def connection_entities(name: str):
+    """What the stored connection has in one domain (?domain=calendar), for the settings page to offer."""
+    if name not in connection_kinds.CONNECTIONS:
+        return _error(404, f"unknown connection '{name}'")
+    domain = request.args.get("domain", "")
+    if not re.fullmatch(r"[a-z0-9_]+", domain):
+        return _error(400, '"domain" must be the first part of an entity id, such as calendar')
+    kind = connection_kinds.CONNECTIONS[name]
+    client = connection_kinds.build(name, _fg().registry.config.connections.get(name))
+    if client is None or not hasattr(client, "entities"):
+        return jsonify({"ok": False, "entities": [], "error": f"Set up {kind.name} and save, then pick from a list here."})
+    try:
+        return jsonify({"ok": True, "entities": client.entities(domain), "error": None})
+    except Exception as exc:  # unreachable, refused, not Home Assistant
+        return jsonify({"ok": False, "entities": [], "error": f"{kind.name}: {connection_kinds.explain(exc)}"})

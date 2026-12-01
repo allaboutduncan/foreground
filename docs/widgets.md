@@ -61,7 +61,7 @@ Each setting may also carry these optional fields. They shape its field on the s
 | `help` | One line of guidance under the field |
 | `choices` | A list of allowed values. The field becomes a drop-down, and any other value makes the placement invalid. |
 | `secret` | `true` for tokens and passwords. The value is typed as a password and reaches your backend through `ctx.settings()`, but is never sent to your page in `info.settings`. |
-| `format` | `timezone` offers the browser's list of time zone names. |
+| `format` | `timezone` offers the browser's list of time zone names. On a `list` setting, `entity:<domain>` (such as `"entity:calendar"`) lets the user tick entities of that domain from their Home Assistant; your backend gets a list of entity ids, in the order they were chosen. Without the Home Assistant connection the ids are typed instead. |
 
 Settings are saved without a restart. The display reloads, so your page starts again with the new `info.settings`. Your backend keeps running: call `ctx.settings()` each time you need a value instead of keeping a copy from `setup`.
 
@@ -260,6 +260,7 @@ Ask for the connection each time you use it instead of keeping the client: the u
 | `state(entity_id)` | One entity as Home Assistant describes it (`{"state": ..., "attributes": ...}`), or `None` when it does not exist |
 | `calendar_events(entity_id, start, end)` | A calendar's events between two `datetime`s, each `{"title", "start", "end", "all_day"}` with ISO times that carry a time zone. An all-day event starts and ends at midnight in the server's time zone. |
 | `get(path, params=None)` | The JSON answer of any `GET` in Home Assistant's REST API, for example `get("/api/states")` |
+| `entities(domain)` | The entities of one domain, each `{"id", "name"}`, sorted by id |
 | `ping()` | `True` when Home Assistant answers and accepts the token |
 
 Every method raises when Home Assistant cannot be reached or refuses the token, so call them inside a `try` and show the user something useful. Calls time out after 5 seconds; make them from a route or a `ctx.every` function, never from `setup`.

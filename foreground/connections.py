@@ -88,6 +88,21 @@ class HomeAssistant:
             raise
         return answer if isinstance(answer, dict) else None
 
+    def entities(self, domain: str) -> list[dict]:
+        """The entities of one domain ("calendar"), each {"id", "name"}, by id. For pickers on the settings page."""
+        answer = self.get("/api/states")
+        if not isinstance(answer, list):
+            raise ValueError("the answer is not a list of entities")
+        found = []
+        for item in answer:
+            entity_id = item.get("entity_id") if isinstance(item, dict) else None
+            if not isinstance(entity_id, str) or not entity_id.startswith(domain + "."):
+                continue
+            attributes = item.get("attributes") if isinstance(item.get("attributes"), dict) else {}
+            name = attributes.get("friendly_name")
+            found.append({"id": entity_id, "name": name if isinstance(name, str) and name.strip() else entity_id})
+        return sorted(found, key=lambda entity: entity["id"])
+
     def calendar_events(self, entity_id: str, start: datetime, end: datetime) -> list[dict]:
         """A calendar's events between two times, each {"title", "start", "end", "all_day"} with zoned ISO times."""
         answer = self.get(
