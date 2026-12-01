@@ -44,7 +44,7 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 | `foreground/static/` | `theme.css` (base tokens), `sdk.js` (widget SDK), display, control and settings page JS and CSS |
 | `foreground/static/themes/` | One stylesheet per theme: `dusk.css`, `instrument.css`, `marquee.css` |
 | `foreground/static/fonts/` | Bundled theme fonts (OFL) and their `LICENSES.md` |
-| `foreground/widgets/` | Built-in widgets: clock, iframe, weather, calendar, lastfm, jellyfin, now-playing, status, slideshow |
+| `foreground/widgets/` | Built-in widgets: clock, iframe, weather, calendar, lastfm, jellyfin, spotify, now-playing, status, slideshow |
 | `tests/fixtures/widgets/` | Test widgets, including two that fail on purpose |
 
 ## Rules that must hold
@@ -98,7 +98,7 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - Focus: highest priority active claim holds the screen, ties go to the most recent claim,
   Show pins above everything, Dismiss suppresses a claim until it ends and a new one starts.
 - Event order: backend handlers, then frontends, then manifest event triggers.
-- Priorities: status 80, now-playing 50, lastfm and jellyfin 40 (they claim only when `take_screen` is on), others 0.
+- Priorities: status 80, now-playing 50, lastfm, jellyfin and spotify 40 (they claim only when `take_screen` is on), others 0.
 - `/api/state` carries `boot_id`. Pages reload themselves when it changes after a reconnect.
 - Schedule triggers run in the container's `TZ`.
 - `status` and `calendar` both read a status-pi's `GET /api/state`. Busy is its `home_assistant.mic_on`
@@ -111,6 +111,14 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - `jellyfin` is the same design as `lastfm` with `jf-` classes; its page was derived from the Last.fm
   page, so a change to one usually belongs in both, and each theme styles both. It reads `/Sessions`
   (real position and pause) and `/Items` for recent plays; covers load in the browser from the server.
+- `spotify` is the third copy of that design, with `sp-` classes; a change to one page usually belongs
+  in all three, and `tests/test_widget_spotify.py` checks each theme styles it as it styles Jellyfin.
+  It signs in with OAuth through its own connect page (`/api/widgets/spotify/connect`, linked from
+  the settings page by the manifest's `setup` key). Spotify redirects only to https or to
+  `http://127.0.0.1`, so on plain http the user pastes the redirected address back. The refresh token
+  lives in the widget's data folder under client ID and the `account` setting, not the instance id,
+  because instance ids shift. The secret and tokens never reach a page, `/state` or a log line.
+  A track paused for 5 minutes counts as nothing playing.
 - Adding a theme: add `static/themes/<name>.css`, then add the name to `THEMES`, `THEME_INFO`
   and `THEME_SWATCHES` in `config.py`. `tests/test_themes.py` checks palettes and fonts.
 - Old configs with `theme: dark|light|auto` are read as the appearance; keep that working.
@@ -141,6 +149,9 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - The Last.fm widget has only run against answers shaped like Last.fm's documentation, never against
   the live API. Its larger-cover address (`/770x0/` in place of `/300x300/`) is undocumented; the page
   falls back to the 300px cover when it does not load.
+- The Spotify widget and its sign-in have only run against a stand-in shaped like Spotify's
+  documentation, never against Spotify. What "nothing playing" really answers is undocumented; the
+  backend takes 204, an empty body and a missing item all to mean it.
 - The Jellyfin widget has only run against answers shaped like Jellyfin's API documentation, never
   against a running server.
 - The calendar widget and the status poll have only run against payloads shaped like the status-pi

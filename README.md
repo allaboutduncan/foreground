@@ -6,7 +6,7 @@ It runs as one Docker container. Widgets are folders, so you can add your own.
 
 - **Display page** at `/`, for the TV or monitor.
 - **Control page** at `/control`, for a phone or computer on the same network.
-- **Nine built-in widgets:** clock, weather, calendar, Last.fm, Jellyfin, now playing, status, web page (iframe) and slideshow.
+- **Ten built-in widgets:** clock, weather, calendar, Spotify, Last.fm, Jellyfin, now playing, status, web page (iframe) and slideshow.
 - **Three themes** (Dusk, Instrument, Marquee), each in dark and light, plus a `custom.css` for your own styling.
 
 ## Quick start
@@ -130,6 +130,7 @@ widgets:
 | `calendar` | What is coming up on the calendar your [status-pi](https://github.com/allaboutduncan/status-pi) reads. The next few events on the card, the full agenda when fullscreen. | `address` and `token` of your status-pi, `title`, `max_events`, `show_all_day`, `hour12`, `refresh_seconds` |
 | `lastfm` | What a [Last.fm](https://www.last.fm) account is playing: title, artist, album, cover and progress over a blurred copy of the cover. With nothing playing it steps through the last few tracks. Can take the screen while a song plays. See [Last.fm](#lastfm). | `username`, `api_key`, `recent_count`, `carousel_seconds`, `take_screen`, `poll_seconds` |
 | `jellyfin` | What a [Jellyfin](https://jellyfin.org) server is playing, music or video: title, details, cover and progress over a blurred copy of the cover. With nothing playing it steps through the last few items played. Can take the screen while something plays. See [Jellyfin](#jellyfin). | `address`, `api_key`, `username`, `recent_count`, `carousel_seconds`, `take_screen`, `poll_seconds` |
+| `spotify` | What a [Spotify](https://www.spotify.com) account is playing: title, artist, album, cover and progress over a blurred copy of the cover. With nothing playing it steps through the last few tracks. Can take the screen while something plays. Needs a one-time sign-in. See [Spotify](#spotify). | `client_id`, `client_secret`, `account`, `recent_count`, `carousel_seconds`, `take_screen`, `poll_seconds` |
 | `now-playing` | The last recognized track. Goes fullscreen when audio is detected and returns after 5 minutes of silence. | `history_size`, `unconfirmed_after` |
 | `status` | Busy, in a meeting, focus, or free. Goes fullscreen for a live microphone, a meeting, or focus time. | `address` and `token` of your [status-pi](https://github.com/allaboutduncan/status-pi), `focus_keywords`, `lost_contact_seconds` |
 | `iframe` | Any http or https page | `url` (required), `refresh`, `title` |
@@ -263,6 +264,31 @@ What it does:
 - **Several players at once:** one that is playing wins over one that is paused, then the most recently active.
 
 The screen's browser loads covers straight from the Jellyfin address, so that address must be reachable from the screen as well as from the Foreground server.
+
+### Spotify
+
+The `spotify` widget looks and behaves like the Last.fm and Jellyfin ones, fed straight from Spotify. Spotify needs an app of your own and a one-time sign-in:
+
+1. **Create an app** at [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard). Any name will do; choose "Web API". The account that owns the app needs Spotify Premium.
+2. **Add yourself as a user.** In the app's settings, under User Management, add the name and email of each Spotify account you want to follow (up to 5).
+3. **Save the client ID and client secret** from the app in the Spotify widget's settings. Both stay on the server and are never sent to the screen.
+4. **Open "Connect to Spotify"**, the link under the widget's settings. The page shows a Redirect URI. Add it to the app in Spotify's dashboard, exactly as written.
+5. **Press Connect to Spotify** and approve. Spotify opens in a new tab.
+   - **On a plain `http://` address** (most home installs), the tab ends on an address starting with `http://127.0.0.1` that does not load. That is expected: Spotify only returns to `https://` addresses or to `127.0.0.1`. Copy the whole address from the address bar, paste it into the box on the connect page and press Finish.
+   - **On an `https://` address** (Foreground behind your own domain), the Redirect URI is your own address, and the sign-in returns to Foreground and finishes by itself.
+
+What it does:
+
+- **Something is playing:** title, artist, album, cover and an exact progress bar, over a blurred copy of the cover. Podcast episodes show the show's name.
+- **Paused:** the bar stops. After 5 minutes paused, the widget shows recent tracks instead; Spotify goes on reporting a paused track for hours.
+- **Nothing is playing:** it steps through the last `recent_count` tracks, `carousel_seconds` each. Spotify's history holds music only, not podcasts. Set `recent_count` to 0 to show "Nothing playing" instead.
+- **Take the screen while something plays** (`take_screen`) is off by default. When on, the widget goes fullscreen at priority 40 and gives the screen back when playback pauses or stops.
+
+Things to know:
+
+- **The sign-in lapses after about 6 months.** Spotify does not extend it. The card then reads "Connect to Spotify in Settings"; connect again the same way.
+- **More than one account:** add another Spotify widget, give each one a different **Account name** (`account`), and connect each. Placements with the same client ID and account name share one sign-in.
+- The screen's browser loads covers from Spotify's image servers, so it needs internet access.
 
 ### Planned companions
 

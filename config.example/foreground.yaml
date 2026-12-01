@@ -72,6 +72,17 @@ widgets:
   #     address: 192.168.1.50   # your status-pi, the same address as the status widget
   #     max_events: 4
 
+  # - id: spotify            # what a Spotify account is playing; sign in once from the settings page
+  #   col: 2
+  #   row: 3
+  #   width: 2
+  #   settings:
+  #     client_id: ""           # from your app at developer.spotify.com
+  #     client_secret: ""
+  #     account: ""             # only to follow more than one account: a name per placement
+  #     recent_count: 5         # tracks to step through when nothing is playing; 0 for none
+  #     take_screen: false      # true: go fullscreen while something plays
+
   # - id: lastfm             # what a Last.fm account is playing
   #   col: 2
   #   row: 3
