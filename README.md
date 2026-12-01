@@ -128,7 +128,7 @@ widgets:
 | `clock` | Time and date | `hour12` (false for 24-hour time), `timezone` (such as `America/Chicago`; empty uses the display's own), `show_seconds`, `show_date`, `locale` |
 | `weather` | Current conditions on a background that matches them, today's range, 5-day forecast when fullscreen. Data from Open-Meteo, no API key. | `zip` (in quotes) and `country`, or `latitude` and `longitude`; `label`, `units` (`imperial` or `metric`), `refresh_minutes`, `backdrop` (`true` or `false`: a background that matches the conditions) |
 | `calendar` | What is coming up on the calendar your [status-pi](https://github.com/allaboutduncan/status-pi) reads. The next few events on the card, the full agenda when fullscreen. | `address` and `token` of your status-pi, `title`, `max_events`, `show_all_day`, `hour12`, `refresh_seconds` |
-| `lastfm` | What a [Last.fm](https://www.last.fm) account is playing: title, artist, album, cover and progress over a blurred copy of the cover. With nothing playing it steps through the last few tracks. Can take the screen while a song plays. See [Last.fm](#lastfm). | `username`, `api_key`, `recent_count`, `carousel_seconds`, `take_screen`, `poll_seconds` |
+| `lastfm` | **Needs Last.fm Pro.** What a [Last.fm](https://www.last.fm) account is playing: title, artist, album, cover and progress over a blurred copy of the cover. With nothing playing it steps through the last few tracks. Can take the screen while a song plays. See [Last.fm](#lastfm). | `username`, `api_key`, `recent_count`, `carousel_seconds`, `take_screen`, `poll_seconds` |
 | `jellyfin` | What a [Jellyfin](https://jellyfin.org) server is playing, music or video: title, details, cover and progress over a blurred copy of the cover. With nothing playing it steps through the last few items played. Can take the screen while something plays. See [Jellyfin](#jellyfin). | `address`, `api_key`, `username`, `recent_count`, `carousel_seconds`, `take_screen`, `poll_seconds` |
 | `spotify` | What a [Spotify](https://www.spotify.com) account is playing: title, artist, album, cover and progress over a blurred copy of the cover. With nothing playing it steps through the last few tracks. Can take the screen while something plays. Needs a one-time sign-in. See [Spotify](#spotify). | `client_id`, `client_secret`, `account`, `recent_count`, `carousel_seconds`, `take_screen`, `poll_seconds` |
 | `now-playing` | The last recognized track. Goes fullscreen when audio is detected and returns after 5 minutes of silence. | `history_size`, `unconfirmed_after` |
@@ -233,10 +233,14 @@ If you run [status-pi](https://github.com/allaboutduncan/status-pi), you do not 
 
 ### Last.fm
 
-The `lastfm` widget shows what a Last.fm account is playing. It needs two things in its settings:
+The `lastfm` widget shows what a Last.fm account is playing.
+
+**It needs Last.fm Pro.** Since 1 December 2026 Last.fm only answers reading requests, which is all this widget makes, for API keys whose account has a Pro subscription; creating a new key needs Pro too. With a key from a free account the card reads "Last.fm is unavailable". If you listen on Spotify, the [Spotify](#spotify) widget does the same job without Last.fm.
+
+It needs two things in its settings:
 
 - **Username:** the account to follow. Its recent tracks must be public (Last.fm → Settings → Privacy → leave "Hide recent listening information" off).
-- **API key:** free from [last.fm/api/account/create](https://www.last.fm/api/account/create). Any application name will do, and only the API key is used. It stays on the server and is never sent to the screen.
+- **API key:** from [last.fm/api/account/create](https://www.last.fm/api/account/create), on an account with Last.fm Pro. Any application name will do, and only the API key is used. It stays on the server and is never sent to the screen.
 
 What it does:
 

@@ -105,6 +105,8 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
   (the status-pi applies its own busy rule); the calendar is its `events` list. Foreground never talks
   to Home Assistant itself. A `mic_on` of true or false outranks the calendar; a meeting on the
   calendar only makes the state "meeting" when `mic_on` is null (mic unreadable). Each widget has its own `address` and `token` settings.
+- `lastfm` needs a Last.fm Pro account behind its API key since 1 December 2026: it only calls read
+  methods (`user.getRecentTracks`, `track.getInfo`), and those are no longer free.
 - `lastfm` polls Last.fm from the backend (the API key never reaches a page) and emits `changed`;
   the frontend then asks for `/state`. Last.fm gives no playback position: the start time is the
   scrobble's once one exists for this play, otherwise when the track was first seen, otherwise unknown.
