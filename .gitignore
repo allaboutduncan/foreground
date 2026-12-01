@@ -8,6 +8,7 @@ build/
 dist/
 .env
 .superpowers/
+docs/
 # local runtime folders
 /config/
 /widgets/
