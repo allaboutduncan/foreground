@@ -286,22 +286,26 @@ def setup(ctx):
             ctx.emit("state", current)
 
     def apply(always: bool = False) -> None:
-        """Take or give back the screen as the facts now stand, and tell the frontends."""
+        """Take or give back the screen as the facts now stand, and tell the frontends.
+
+        All under the lock. The timers, the poll and posted events run on different threads, and one
+        that read the facts a moment earlier must not send its older state after a newer one.
+        """
         with lock:
             data, _ = facts()
-        result = evaluate(data, ctx.settings().get("focus_keywords"))
-        if not result["claim"]:
-            ctx.release()
-        elif result["state"] == "focus" and (_obj(data.get("custom")) or {}).get("manual"):
-            ctx.claim()  # set by hand: held until it is cleared or runs out, with or without a reporter
-        else:
-            ctx.claim(ttl=lost_contact_seconds())
-        tell(always)
+            result = evaluate(data, ctx.settings().get("focus_keywords"))
+            if not result["claim"]:
+                ctx.release()
+            elif result["state"] == "focus" and (_obj(data.get("custom")) or {}).get("manual"):
+                ctx.claim()  # set by hand: held until it is cleared or runs out, with or without a reporter
+            else:
+                ctx.claim(ttl=lost_contact_seconds())
+            tell(always)
 
     def report(data: dict, source: str) -> None:
         with lock:
             last.update(data=data, received_at=clock(), unknown_sent=False, source=source)
-        apply(always=source == "event")
+            apply(always=source == "event")
 
     def on_status(data: dict) -> None:
         report(_obj(data) or {}, "event")
@@ -313,7 +317,7 @@ def setup(ctx):
             if not silent or last["received_at"] is None or last["unknown_sent"]:
                 return
             last["unknown_sent"] = True
-        apply(always=True)
+            apply(always=True)
 
     def _tick() -> None:
         """Every second: end a status that has run out, finish the timer, and stop saying "done"."""
@@ -330,8 +334,8 @@ def setup(ctx):
             if changed:
                 save_manual()
             first, said["started"] = not said["started"], True
-        if changed or first:  # first: a status saved before a restart takes the screen again
-            apply()
+            if changed or first:  # first: a status saved before a restart takes the screen again
+                apply()
 
     # -- Home Assistant ------------------------------------------------------------
 
@@ -365,8 +369,7 @@ def setup(ctx):
                 stale = last["source"] == "poll"
                 if stale:  # the settings no longer name anything to read: forget what was read
                     last.update(data=None, received_at=None, unknown_sent=False, source=None)
-            if stale:
-                apply()
+                    apply()
             return
         try:
             ha = ctx.connection("home_assistant")

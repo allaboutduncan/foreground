@@ -117,7 +117,8 @@
     }
 
     Foreground.on("state", draw);
-    Foreground.api("state").then(draw).catch(function () {});
+    // The first state is asked for. If an event got here before the answer, the event is the newer one.
+    Foreground.api("state").then(function (state) { if (!current) { draw(state); } }).catch(function () {});
     setInterval(function () { if (current) { draw(current); } }, 1000);  // keeps the countdown moving
   });
 </script>
