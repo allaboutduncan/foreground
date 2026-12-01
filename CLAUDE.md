@@ -109,8 +109,12 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
   network can have it sent to a server of their own.
 - `status` is shown as **Focus** but keeps its id, hooks (`.status-*`, `data-status`) and event. Its facts
   come from Home Assistant (`busy_entity` every 3 seconds, `meeting_calendars` once a minute) or from a
-  posted `status` event; whichever reported last wins. A busy entity that reads true or false outranks
-  the calendar; a meeting only makes the state "meeting" when the entity is unreadable or unset. On top
+  posted `status` event; whichever reported last wins. A busy entity that reads true is
+  "meeting" (on a call, scheduled or not) and one that reads false is free even with a meeting under way;
+  a meeting only makes the state "meeting" by itself when the entity is unreadable or unset. Above all of
+  that, a calendar event whose title contains one of `focus_keywords` is "busy" whatever the entity says,
+  and `meetings()` names that event when several are under way. Home Assistant gives no attendee
+  response, so declined events count like accepted ones. On top
   of those sit a status and a timer set by hand (`POST /api/widgets/status/manual` and `/timer`, kept in
   `data/status/manual.json`). Order: busy, meeting, hand-set status, timer, done, free. "unknown" needs a
   source that has gone quiet and nothing set by hand. Deciding, claiming and emitting happen under one

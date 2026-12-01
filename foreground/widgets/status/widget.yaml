@@ -5,9 +5,9 @@ author: Foreground
 priority: 80              # above now-playing, so a meeting covers a playing record
 control: {label: Set a status or start a timer, page: control.html}
 settings:
-  busy_entity: {type: str, default: "", label: Busy entity, help: "A Home Assistant entity that tells when you are busy, such as binary_sensor.work_camera or a sensor for the microphone in use. Needs Home Assistant set up in Settings. Leave empty to rely on posted events."}
-  busy_match: {type: str, default: any_of, choices: [any_of, none_of], label: Busy when the state is, help: "any_of: busy when the entity's state is one of the states below. none_of: busy when it is anything else."}
+  busy_entity: {type: str, default: "", label: Busy entity, help: "A Home Assistant entity that tells when you are on a call, such as binary_sensor.work_camera or a sensor for the microphone in use. Needs Home Assistant set up in Settings. Leave empty to rely on posted events."}
+  busy_match: {type: str, default: any_of, choices: [any_of, none_of], label: Busy when the state is, help: "any_of: on a call when the entity's state is one of the states below. none_of: on a call when it is anything else. Shows as In a meeting."}
   busy_states: {type: list, default: ["on"], label: States, help: "For a camera or microphone binary_sensor, on. For a sensor that names the microphone in use, choose none_of and list what it reads when idle, such as Inactive."}
-  meeting_calendars: {type: list, default: [], format: "entity:calendar", label: Meeting calendars, help: "An event under way on one of these Home Assistant calendars counts as a meeting when the busy entity cannot be read, or when there is none."}
-  focus_keywords: {type: list, default: [focus], label: Focus words, help: A custom status containing one of these takes the screen.}
+  meeting_calendars: {type: list, default: [], format: "entity:calendar", label: Meeting calendars, help: "An event under way on one of these Home Assistant calendars counts as a meeting when the busy entity cannot be read, or when there is none. One with a focus word in its title always shows Busy."}
+  focus_keywords: {type: list, default: [focus], label: Focus words, help: "A calendar event with one of these in its title shows Busy, whatever the busy entity says. A posted custom status containing one takes the screen."}
   lost_contact_seconds: {type: int, default: 180, label: Lost contact after (seconds)}

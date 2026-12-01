@@ -4,6 +4,7 @@ import pytest
 
 AUTH = {"Authorization": "Bearer secret"}
 MEETING = {"title": "Design review", "ends_at": "2026-11-30T15:00:00-06:00"}
+FOCUS_BLOCK = {"title": "Deep FOCUS time", "ends_at": "2026-11-30T15:00:00-06:00"}
 
 
 @pytest.fixture
@@ -14,17 +15,27 @@ def status_mod(builtin_app):
 @pytest.mark.parametrize(
     "data,keywords,state,claim",
     [
-        ({"mic_live": True}, ["focus"], "busy", True),
+        # A live mic is a meeting, on the calendar or not.
+        ({"mic_live": True}, ["focus"], "meeting", True),
         ({"meeting": MEETING}, ["focus"], "meeting", True),
         ({"mic_live": None, "meeting": MEETING}, ["focus"], "meeting", True),
-        ({"mic_live": True, "meeting": MEETING}, ["focus"], "busy", True),
+        ({"mic_live": True, "meeting": MEETING}, ["focus"], "meeting", True),
+        # A calendar event with a focus word in its title is busy, whatever the mic says.
+        ({"meeting": FOCUS_BLOCK}, ["focus"], "busy", True),
+        ({"mic_live": False, "meeting": FOCUS_BLOCK}, ["focus"], "busy", True),
+        ({"mic_live": True, "meeting": FOCUS_BLOCK}, ["focus"], "busy", True),
+        ({"mic_live": False, "meeting": MEETING}, ["focus", "design"], "busy", True),
+        ({"mic_live": False, "meeting": FOCUS_BLOCK}, [], "free", False),
+        ({"meeting": FOCUS_BLOCK}, [], "meeting", True),
+        ({"meeting": {"title": 5}}, ["focus"], "meeting", True),
+        ({"meeting": FOCUS_BLOCK, "custom": {"text": "Back at 2", "manual": True, "take_screen": True}}, ["focus"], "busy", True),
         # A mic known to be off outranks the calendar: the meeting ended early, or was never joined.
         ({"mic_live": False, "meeting": MEETING}, ["focus"], "free", False),
         ({"mic_live": False, "meeting": MEETING, "custom": {"text": "focus"}}, ["focus"], "focus", True),
         ({"custom": {"text": "Deep FOCUS until 3"}}, ["focus"], "focus", True),
         ({"custom": {"text": "Back at 2"}}, ["focus"], "free", False),
         ({"timer": {"ends_at": "x", "paused": False}}, ["focus"], "free", False),
-        ({"mic_live": True, "custom": {"text": "focus"}}, ["focus"], "busy", True),
+        ({"mic_live": True, "custom": {"text": "focus"}}, ["focus"], "meeting", True),
         ({"custom": {"text": "Heads down"}}, ["focus", "heads down"], "focus", True),
         ({}, ["focus"], "free", False),
         ([1, 2], ["focus"], "free", False),
@@ -34,7 +45,7 @@ def status_mod(builtin_app):
         # Set by hand (the backend marks these): the status says itself whether to take the screen.
         ({"custom": {"text": "Back at 2", "manual": True, "take_screen": True}}, ["focus"], "focus", True),
         ({"custom": {"text": "Back at 2", "manual": True, "take_screen": False}}, ["focus"], "focus", False),
-        ({"mic_live": True, "custom": {"text": "Back at 2", "manual": True, "take_screen": True}}, [], "busy", True),
+        ({"mic_live": True, "custom": {"text": "Back at 2", "manual": True, "take_screen": True}}, [], "meeting", True),
         ({"meeting": MEETING, "custom": {"text": "Back at 2", "manual": True}}, [], "meeting", True),
         ({"custom": {"text": "Back at 2", "manual": True}, "timer": {"manual": True}, "done": True}, [], "focus", False),
         ({"timer": {"ends_at": "x", "paused": False, "manual": True}, "done": True}, [], "timer", False),
@@ -49,7 +60,8 @@ def test_evaluate(status_mod, data, keywords, state, claim):
 
 
 def test_evaluate_labels(status_mod):
-    assert status_mod.evaluate({"mic_live": True}, ["focus"])["label"] == "BUSY"
+    assert status_mod.evaluate({"mic_live": True}, ["focus"])["label"] == "IN A MEETING"
+    assert status_mod.evaluate({"meeting": FOCUS_BLOCK}, ["focus"])["label"] == "BUSY"
     assert status_mod.evaluate({"meeting": MEETING}, ["focus"])["label"] == "IN A MEETING"
     assert status_mod.evaluate({"custom": {"text": "Focus until 3"}}, ["focus"])["label"] == "Focus until 3"
     assert status_mod.evaluate({}, ["focus"])["label"] == "FREE"
@@ -101,9 +113,9 @@ def test_free_before_the_first_event_and_unknown_after_lost_contact(builtin_clie
     assert state(builtin_client)["state"] == "free" and state(builtin_client)["received_at"] is None
     status_mod.clock = lambda: 1000.0
     post(builtin_client, {"mic_live": True})
-    assert state(builtin_client)["state"] == "busy"
+    assert state(builtin_client)["state"] == "meeting"
     status_mod.clock = lambda: 1179.0
-    assert state(builtin_client)["state"] == "busy"
+    assert state(builtin_client)["state"] == "meeting"
     status_mod.clock = lambda: 1181.0
     assert state(builtin_client)["state"] == "unknown" and state(builtin_client)["label"] == "UNKNOWN"
 
@@ -143,7 +155,7 @@ def test_state_event_is_emitted_to_frontends(builtin_app, builtin_client):
     sub = builtin_app.extensions["foreground"].bus.subscribe()
     post(builtin_client, {"mic_live": True})
     msgs = [sub.get(0.1), sub.get(0.1), sub.get(0.1)]
-    assert any(m and m.event == "state" and m.data["state"] == "busy" for m in msgs)
+    assert any(m and m.event == "state" and m.data["state"] == "meeting" for m in msgs)
 
 
 # -- from Home Assistant -------------------------------------------------------
@@ -208,7 +220,7 @@ def test_poll_reads_the_entity_with_the_connection_and_takes_the_screen_when_bus
     module.poll()
     assert ha.requests[0].full_url == "http://ha.local:8123/api/states/binary_sensor.mic"
     assert ha.requests[0].get_header("Authorization") == "Bearer abc"
-    assert state(c)["state"] == "busy" and holder(c) == "status"
+    assert state(c)["state"] == "meeting" and holder(c) == "status"
     ha.answers[MIC]["state"] = "off"
     module.poll()
     assert state(c)["state"] == "free" and holder(c) is None
@@ -218,7 +230,7 @@ def test_the_busy_rule_comes_from_the_settings(ha_status):
     c, module, ha = ha_status(ha_config("{busy_entity: binary_sensor.mic, busy_match: none_of, busy_states: [Inactive]}"))
     ha.answers[MIC]["state"] = "Phillip's AirPods"
     module.poll()
-    assert state(c)["state"] == "busy"
+    assert state(c)["state"] == "meeting"
     ha.answers[MIC]["state"] = "Inactive"
     module.poll()
     assert state(c)["state"] == "free"
@@ -239,7 +251,7 @@ def test_poll_names_the_meeting_under_way_and_the_next_one(ha_status):
 @pytest.mark.parametrize(
     "entity_state,holds,expected",
     [
-        ("on", "status", "busy"),
+        ("on", "status", "meeting"),
         ("off", None, "free"),                # the meeting ended early, or has not been joined
         ("unavailable", "status", "meeting"),  # cannot tell: fall back to the calendar
     ],
@@ -250,6 +262,51 @@ def test_a_known_mic_outranks_the_calendar(ha_status, entity_state, holds, expec
     module.poll()
     assert state(c)["state"] == expected and state(c)["meeting"]["title"] == "Design review"
     assert holder(c) == holds
+
+
+def focus_event(start="14:15", end="14:45", **extra):
+    return dict({"summary": "Focus: writing", "start": {"dateTime": f"2026-11-30T{start}:00-06:00"},
+                 "end": {"dateTime": f"2026-11-30T{end}:00-06:00"}}, **extra)
+
+
+# A calendar event with a focus word in its title is busy, whatever the entity says.
+@pytest.mark.parametrize("entity_state", ["on", "off", "unavailable"])
+def test_a_focus_event_on_the_calendar_is_busy_whatever_the_entity_says(ha_status, entity_state):
+    c, module, ha = ha_status()
+    ha.answers[MIC]["state"] = entity_state
+    ha.answers[WORK] = [focus_event()]
+    module.poll()
+    s = state(c)
+    assert (s["state"], s["label"], s["meeting"]["title"]) == ("busy", "BUSY", "Focus: writing")
+    assert holder(c) == "status"
+
+
+def test_a_focus_event_behind_a_meeting_is_still_found(ha_status):
+    c, module, ha = ha_status()
+    ha.answers[WORK] = EVENTS + [focus_event()]   # "Design review" comes first and is also under way
+    module.poll()
+    s = state(c)
+    assert s["state"] == "busy" and s["meeting"] == {"title": "Focus: writing", "ends_at": "2026-11-30T14:45:00-06:00"}
+
+
+def test_a_focus_event_that_is_over_or_lasts_all_day_does_not_count(ha_status):
+    c, module, ha = ha_status()
+    ha.answers[WORK] = [
+        {"summary": "Focus day", "start": {"date": "2026-11-30"}, "end": {"date": "2026-12-01"}},
+        focus_event("13:00", "14:00"),
+        focus_event("16:00", "17:00"),
+    ]
+    module.poll()
+    s = state(c)
+    assert s["state"] == "free" and holder(c) is None and s["next_meeting"]["title"] == "Focus: writing"
+
+
+def test_the_focus_words_come_from_the_settings(ha_status):
+    c, module, ha = ha_status(ha_config("{busy_entity: binary_sensor.mic, meeting_calendars: [calendar.work], focus_keywords: [review]}"))
+    ha.answers[WORK] = EVENTS + [focus_event()]
+    module.poll()
+    s = state(c)
+    assert s["state"] == "busy" and s["meeting"]["title"] == "Design review"
 
 
 def test_calendars_alone_are_enough(ha_status):
@@ -295,7 +352,7 @@ def test_a_failed_poll_changes_nothing_and_contact_is_lost_in_the_usual_way(ha_s
     ha.answers[MIC] = OSError("unreachable")
     module.clock = lambda: NOW + 100
     module.poll()
-    assert state(c)["state"] == "busy"
+    assert state(c)["state"] == "meeting"
     module.clock = lambda: NOW + 181
     module.poll()
     assert state(c)["state"] == "unknown"
@@ -322,7 +379,7 @@ def test_a_calendar_that_fails_does_not_hide_the_entity(ha_status):
     module.clock = lambda: NOW + 61
     module.poll()
     s = state(c)
-    assert s["state"] == "busy" and s["meeting"]["title"] == "Design review"   # the last answer is kept
+    assert s["state"] == "meeting" and s["meeting"]["title"] == "Design review"   # the last answer is kept
     module.clock = lambda: NOW + 70
     module.poll()
     assert ha.paths().count(WORK) == 2   # tried again after a minute, not on every poll
@@ -348,7 +405,7 @@ def test_a_poll_tells_the_frontends_only_when_something_changed(ha_status):
     assert told() == ["free"]
     ha.answers[MIC]["state"] = "on"
     module.poll()
-    assert told() == ["busy"]
+    assert told() == ["meeting"]
 
 
 def test_taking_the_entity_out_of_the_settings_forgets_what_was_read(ha_status):
@@ -367,9 +424,9 @@ def test_taking_the_entity_out_of_the_settings_forgets_what_was_read(ha_status):
 def test_a_posted_event_still_works_beside_home_assistant(ha_status):
     c, module, ha = ha_status(ha_config("{}"))
     post(c, {"mic_live": True})
-    assert state(c)["state"] == "busy" and holder(c) == "status"
+    assert state(c)["state"] == "meeting" and holder(c) == "status"
     module.poll()   # nothing to read: the reporter's facts stay
-    assert state(c)["state"] == "busy"
+    assert state(c)["state"] == "meeting"
 
 
 def test_the_widget_is_called_focus_and_keeps_its_id(builtin_client):
@@ -463,7 +520,7 @@ def test_busy_and_meetings_outrank_a_status_set_by_hand_and_it_returns_after(by_
     set_status(c, text="Deep work")
     post(c, {"mic_live": True})
     s = state(c)
-    assert s["state"] == "busy" and s["custom"]["text"] == "Deep work"
+    assert s["state"] == "meeting" and s["custom"]["text"] == "Deep work"
     post(c, {"mic_live": None, "meeting": MEETING})
     assert state(c)["state"] == "meeting"
     post(c, {"mic_live": False})

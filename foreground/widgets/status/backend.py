@@ -14,18 +14,20 @@ Or one event, posted to /api/events/status by any reporter. Every field is optio
            "custom": {"text", "color", "expires_at"} | null,
            "timer": {"ends_at", "paused"} | null}
 
-Either way "mic_live" says whether the person is busy (a microphone or camera in use), and outranks
-the calendar: true is busy with or without a meeting, false is not busy even with one under way (it
-ended early, or was never joined). Only when it cannot be read does "meeting" decide. A reporter
-should repeat its event at least once a minute. Each claim carries a time limit, so the screen is
-released on its own when the reports stop.
+Either way "mic_live" says whether the person is on a call (a microphone or camera in use), and
+outranks the calendar: true is a meeting with or without one scheduled, false is free even with one
+under way (it ended early, or was never joined). Only when it cannot be read does "meeting" decide.
+One thing outranks the mic: a calendar event with a focus word in its title is busy, whatever the
+mic says. A reporter should repeat its event at least once a minute. Each claim carries a time
+limit, so the screen is released on its own when the reports stop.
 
 And the person, by hand, from the widget's panel on the control page: a status of their own words
 and a countdown timer. Those are kept in the widget's data folder, so they survive a restart, and
 need neither Home Assistant nor a reporter.
 
 The first of these that applies is what the widget shows:
-  busy, a meeting, the status set by hand, the timer, "done" for two minutes after it, free.
+  busy (focus time on the calendar), a meeting, the status set by hand, the timer, "done" for two
+  minutes after it, free.
 """
 import json
 import math
@@ -66,21 +68,32 @@ def _number(value) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
+def _keywords(focus_keywords: object) -> list:
+    return [k.strip().lower() for k in (focus_keywords if isinstance(focus_keywords, list) else []) if isinstance(k, str) and k.strip()]
+
+
+def _has_focus_word(text: object, keywords: list) -> bool:
+    return isinstance(text, str) and any(k in text.lower() for k in keywords)
+
+
 def evaluate(data: object, focus_keywords: list) -> dict:
     """Decide the state from the facts. The first rule that applies wins."""
     data = _obj(data) or {}
     custom = _obj(data.get("custom"))
     text = custom.get("text") if custom else None
-    keywords = [k.lower() for k in (focus_keywords or []) if isinstance(k, str) and k.strip()]
+    keywords = _keywords(focus_keywords)
     timer = _obj(data.get("timer"))
+    meeting = _obj(data.get("meeting"))
 
-    if data.get("mic_live") is True:
+    if meeting and _has_focus_word(meeting.get("title"), keywords):  # focus time on the calendar: the mic has no say
         return {"state": "busy", "claim": True, "label": LABELS["busy"]}
-    if data.get("mic_live") is not False and _obj(data.get("meeting")):  # the calendar decides only when the mic is unknown
+    if data.get("mic_live") is True:  # on a call, scheduled or not
+        return {"state": "meeting", "claim": True, "label": LABELS["meeting"]}
+    if data.get("mic_live") is not False and meeting:  # the calendar decides only when the mic is unknown
         return {"state": "meeting", "claim": True, "label": LABELS["meeting"]}
     if isinstance(text, str) and custom.get("manual") is True:  # set by hand: it says itself whether to take the screen
         return {"state": "focus", "claim": custom.get("take_screen") is True, "label": text}
-    if isinstance(text, str) and any(k in text.lower() for k in keywords):
+    if _has_focus_word(text, keywords):
         return {"state": "focus", "claim": True, "label": text}
     if timer and timer.get("manual") is True:
         return {"state": "timer", "claim": False, "label": LABELS["timer"]}
@@ -121,16 +134,23 @@ def _iso(timestamp) -> str | None:
     return None if timestamp is None else datetime.fromtimestamp(timestamp, timezone.utc).isoformat()
 
 
-def meetings(events: list, now: datetime) -> tuple[dict | None, dict | None]:
-    """(the meeting under way, the next one) from calendar events. Whole-day events are not meetings."""
-    meeting, next_meeting, next_start = None, None, None
+def meetings(events: list, now: datetime, focus_keywords: object = None) -> tuple[dict | None, dict | None]:
+    """(the meeting under way, the next one) from calendar events. Whole-day events are not meetings.
+
+    Of several under way, one with a focus word in its title is the one named, so that focus time
+    with a meeting booked over it still counts as focus time.
+    """
+    keywords = _keywords(focus_keywords)
+    meeting, focus_found, next_meeting, next_start = None, False, None, None
     for event in events:
         if not isinstance(event, dict) or event.get("all_day"):
             continue
         start, end = _when(event.get("start")), _when(event.get("end"))
         try:
             if start <= now < end:
-                meeting = meeting or {"title": event.get("title"), "ends_at": event.get("end")}
+                focus = _has_focus_word(event.get("title"), keywords)
+                if meeting is None or (focus and not focus_found):
+                    meeting, focus_found = {"title": event.get("title"), "ends_at": event.get("end")}, focus
             elif start > now and (next_start is None or start < next_start):
                 next_meeting, next_start = {"title": event.get("title"), "starts_at": event.get("start")}, start
         except TypeError:  # a missing time, or one with a time zone compared to one without
@@ -392,7 +412,7 @@ def setup(ctx):
         except Exception as exc:  # the entity was read, so report it; the calendars keep their last answer
             complain(f"calendar: {type(exc).__name__}: {exc}")
             events = calendar_cache["events"]
-        meeting, next_meeting = meetings(events, now)
+        meeting, next_meeting = meetings(events, now, ctx.settings().get("focus_keywords"))
         report({"mic_live": mic, "meeting": meeting, "next_meeting": next_meeting, "custom": None, "timer": None}, "poll")
 
     check_contact = _check_contact

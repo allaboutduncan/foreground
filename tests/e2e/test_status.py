@@ -31,21 +31,35 @@ def frame(page):
     return page.frame_locator('.fg-card[data-instance="status"] iframe')
 
 
-def test_busy_during_a_meeting_names_the_meeting_under_way_not_the_next_one(page, live_status):
+def test_a_live_mic_during_a_meeting_names_the_meeting_under_way_not_the_next_one(page, live_status):
     page.goto(live_status.url)
     f = frame(page)
     live_status.post_event("status", "status", facts(mic_live=True))
-    expect(f.locator(".status-word")).to_have_text("Busy")
+    expect(f.locator(".status-word")).to_have_text("In a meeting")
+    expect(f.locator("html")).to_have_attribute("data-status", "meeting")
     expect(f.locator(".status-line1")).to_have_text("Design review")
     expect(f.locator(".status-line2")).to_have_text(re.compile(r"^Until \d{1,2}:\d{2} [AP]M$"))
 
 
-def test_busy_outside_a_meeting_still_names_the_next_one(page, live_status):
+def test_a_live_mic_outside_a_meeting_is_a_meeting_and_still_names_the_next_one(page, live_status):
     page.goto(live_status.url)
     f = frame(page)
     live_status.post_event("status", "status", facts(mic_live=True, meeting=None))
-    expect(f.locator(".status-word")).to_have_text("Busy")
+    expect(f.locator(".status-word")).to_have_text("In a meeting")
     expect(f.locator(".status-line1")).to_have_text("Next: Standup")
+
+
+def test_focus_time_on_the_calendar_reads_busy_and_names_its_event_with_the_mic_off(page, live_status):
+    page.goto(live_status.url)
+    page.wait_for_function("() => window.fgStreamOpen === true")   # the screen is taken over the stream
+    f = frame(page)
+    ends_at =(datetime.now(timezone.utc).astimezone() + timedelta(minutes=20)).isoformat()
+    live_status.post_event("status", "status", facts(mic_live=False, meeting={"title": "Focus: writing", "ends_at": ends_at}))
+    expect(f.locator(".status-word")).to_have_text("Busy")
+    expect(f.locator("html")).to_have_attribute("data-status", "busy")
+    expect(f.locator(".status-line1")).to_have_text("Focus: writing")
+    expect(f.locator(".status-line2")).to_have_text(re.compile(r"^Until \d{1,2}:\d{2} [AP]M$"))
+    expect(page.locator('.fg-card[data-instance="status"]')).to_have_attribute("data-state", "fullscreen")
 
 
 # -- set by hand, from the control page --------------------------------------------
@@ -107,12 +121,12 @@ def test_a_timer_started_on_the_control_page_counts_down_on_the_card(page, conte
     expect(card.locator(".status-word")).to_have_text("Free")
 
 
-def test_a_timer_under_a_busy_headline_is_a_line_of_detail(page, live_status):
+def test_a_timer_under_a_meeting_headline_is_a_line_of_detail(page, live_status):
     import requests
 
     page.goto(live_status.url)
     card = frame(page)
     requests.post(live_status.url + "/api/widgets/status/timer", json={"action": "start", "seconds": 600}, timeout=5)
     live_status.post_event("status", "status", {"mic_live": True})
-    expect(card.locator(".status-word")).to_have_text("Busy")
+    expect(card.locator(".status-word")).to_have_text("In a meeting")
     expect(card.locator(".status-line1")).to_have_text(re.compile(r"^(10:00|9:5\d) left$"))

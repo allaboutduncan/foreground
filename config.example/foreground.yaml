@@ -47,7 +47,7 @@ widgets:
     width: 2
     settings:
       # These need the Home Assistant connection above.
-      # busy_entity: binary_sensor.work_camera   # busy while this entity is "on"
+      # busy_entity: binary_sensor.work_camera   # in a meeting while this entity is "on"
       # meeting_calendars: [calendar.work]       # an event under way counts as a meeting
       focus_keywords: [focus]
 

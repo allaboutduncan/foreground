@@ -226,9 +226,11 @@ curl -X POST $HOST/api/events/status \
 }
 ```
 
-The widget takes the screen when `mic_live` is true, when `meeting` is present and the microphone is unknown, or when `custom.text` contains one of the `focus_keywords` (default: `focus`, ignoring case). Any other custom status shows on the card without taking the screen. `custom.color` is a `#RRGGBB` colour, or one of `warn`, `good`, `bad` and `accent` for a colour of the theme.
+The widget takes the screen when `mic_live` is true, when `meeting` is present and the microphone is unknown, or when `meeting.title` or `custom.text` contains one of the `focus_keywords` (default: `focus`, ignoring case). Any other custom status shows on the card without taking the screen. `custom.color` is a `#RRGGBB` colour, or one of `warn`, `good`, `bad` and `accent` for a colour of the theme.
 
-**The microphone outranks the calendar.** `"mic_live": true` is busy, with or without a meeting, so a quick unscheduled call counts. `"mic_live": false` is not busy even while `meeting` is present, so a meeting that ends early frees the screen at once. Leave `mic_live` out, or send `null`, when the reporter cannot read the microphone; only then does `meeting` decide.
+**The microphone outranks the calendar.** `"mic_live": true` is "in a meeting", with or without a `meeting`, so a quick unscheduled call counts. `"mic_live": false` is free even while `meeting` is present, so a meeting that ends early frees the screen at once. Leave `mic_live` out, or send `null`, when the reporter cannot read the microphone; only then does `meeting` decide.
+
+**Focus time outranks the microphone.** A `meeting` whose `title` contains one of the `focus_keywords` is "busy", whatever `mic_live` says.
 
 ### Home Assistant
 
@@ -245,8 +247,8 @@ Calendars are picked from a drop-down of what your Home Assistant has, once the 
 
 The Focus widget (id `status`) says whether you can be interrupted, and takes the screen when you cannot. The first of these that applies is what it shows:
 
-1. **Busy**: the busy entity says so.
-2. **In a meeting**: an event is under way on a meeting calendar, and the busy entity cannot be read or is not set.
+1. **Busy**: an event with a focus word in its title is under way on a meeting calendar.
+2. **In a meeting**: the busy entity says you are on a call. Or an event is under way on a meeting calendar, and the busy entity cannot be read or is not set.
 3. **Your own status**, set by hand.
 4. **A timer**, counting down.
 5. **Done**, for two minutes after a timer finishes.
@@ -254,9 +256,18 @@ The Focus widget (id `status`) says whether you can be interrupted, and takes th
 
 Busy, a meeting, and a status set with *Take the screen* go fullscreen. A timer never does.
 
-**Busy from Home Assistant.** Enter a **Busy entity**: one whose state tells that you are on a call, such as a camera or microphone `binary_sensor`. *Busy when the state is* `any_of` with the state `on` suits those. For a sensor that names the microphone in use and reads `Inactive` otherwise (the macOS companion app's "Active audio input"), choose `none_of` and list `Inactive`. Foreground asks Home Assistant for the entity every 3 seconds. While it can be read, the calendar has no say: a call with nothing scheduled is busy, and a meeting that ends early is free as soon as the microphone is released.
+| Busy entity | Calendar right now | Shows |
+| --- | --- | --- |
+| any | event with a focus word | Busy |
+| on a call | meeting, or nothing | In a meeting |
+| not on a call | meeting | Free |
+| unreadable or not set | meeting | In a meeting |
 
-**Meetings.** Tick the calendars whose events count under **Meeting calendars**. They are separate from the calendars the Calendar widget shows, so a family calendar can be on the screen without marking you as in a meeting. Whole-day events never count. The calendars are read once a minute.
+**On a call, from Home Assistant.** Enter a **Busy entity**: one whose state tells that you are on a call, such as a camera or microphone `binary_sensor`. *Busy when the state is* `any_of` with the state `on` suits those. For a sensor that names the microphone in use and reads `Inactive` otherwise (the macOS companion app's "Active audio input"), choose `none_of` and list `Inactive`. Foreground asks Home Assistant for the entity every 3 seconds. While it can be read, a plain meeting on the calendar has no say: a call with nothing scheduled is "in a meeting", and a meeting that ends early, or that you never joined, is free as soon as the microphone is released.
+
+**Meetings.** Tick the calendars whose events count under **Meeting calendars**. They are separate from the calendars the Calendar widget shows, so a family calendar can be on the screen without marking you as in a meeting. Whole-day events never count. The calendars are read once a minute. Home Assistant does not say whether you accepted an invitation, so every event on a ticked calendar counts, declined ones too.
+
+**Focus time.** An event whose title contains one of the **Focus words** (default: `focus`, ignoring case) shows Busy for as long as it lasts, whether or not you are on a call. If a meeting is booked over it, Busy still wins. The word may be anywhere in the title, so "Focus group interview" counts too; pick words you only use for focus time.
 
 **By hand.** On the control page, the Focus row has a panel:
 
