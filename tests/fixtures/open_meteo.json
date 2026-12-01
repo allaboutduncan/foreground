@@ -6,8 +6,8 @@
   "timezone": "America/Chicago",
   "timezone_abbreviation": "GMT-6",
   "elevation": 185.0,
-  "current_units": {"time": "iso8601", "interval": "seconds", "temperature_2m": "°F", "weather_code": "wmo code"},
-  "current": {"time": "2026-11-30T07:00", "interval": 900, "temperature_2m": 41.0, "weather_code": 3},
+  "current_units": {"time": "iso8601", "interval": "seconds", "temperature_2m": "°F", "weather_code": "wmo code", "is_day": ""},
+  "current": {"time": "2026-11-30T07:00", "interval": 900, "temperature_2m": 41.0, "weather_code": 3, "is_day": 1},
   "daily_units": {"time": "iso8601", "temperature_2m_max": "°F", "temperature_2m_min": "°F", "weather_code": "wmo code"},
   "daily": {
     "time": ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"],

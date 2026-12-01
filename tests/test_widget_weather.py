@@ -59,7 +59,7 @@ def test_normalize_shapes_payload(weather_mod, sample_payload):
     d = weather_mod.normalize(sample_payload, "imperial")
     assert set(d) == {"units", "current", "today", "days"}
     assert d["units"] == "imperial"
-    assert d["current"] == {"temp": 41.0, "code": 3, "summary": "Overcast"}
+    assert d["current"] == {"temp": 41.0, "code": 3, "summary": "Overcast", "condition": "cloudy", "is_day": True}
     assert len(d["days"]) == 5 and set(d["days"][0]) == {"date", "high", "low", "code", "summary"}
     assert d["today"] == {"high": d["days"][0]["high"], "low": d["days"][0]["low"]}
     assert d["days"][1]["summary"] == "Snow"
@@ -121,3 +121,45 @@ def test_metric_instance_requests_celsius(make_builtin_app):
     sys.modules["foreground_widget_weather"].opener = opener
     body = app.test_client().get(URL).get_json()
     assert "temperature_unit=celsius" in opener.urls[0] and body["data"]["units"] == "metric"
+
+
+def test_build_url_asks_for_day_or_night(weather_mod):
+    assert "current=temperature_2m%2Cweather_code%2Cis_day" in weather_mod.build_url(1.0, 2.0, "metric")
+
+
+@pytest.mark.parametrize("condition, codes", [
+    ("clear", [0, 1]), ("partly-cloudy", [2]), ("cloudy", [3]), ("fog", [45, 48]),
+    ("rain", [51, 53, 55, 61, 63, 80, 81]), ("heavy-rain", [65, 82]), ("sleet", [56, 57, 66, 67]),
+    ("snow", [71, 73, 75, 77, 85, 86]), ("storm", [95, 96, 99]),
+    ("unknown", [1234, None, "3", 4, [3], True]),
+])
+def test_condition_for_each_weather_code(weather_mod, condition, codes):
+    assert [weather_mod.condition_for(code) for code in codes] == [condition] * len(codes)
+
+
+def test_every_code_with_a_summary_has_a_condition(weather_mod):
+    assert all(weather_mod.condition_for(code) != "unknown" for code in weather_mod.SUMMARIES)
+
+
+@pytest.mark.parametrize("current, expected", [({"is_day": 1}, True), ({"is_day": 0}, False), ({"is_day": None}, True), ({}, True)])
+def test_normalize_reports_day_or_night(weather_mod, sample_payload, current, expected):
+    sample_payload["current"].pop("is_day", None)
+    sample_payload["current"].update(current)
+    assert weather_mod.normalize(sample_payload, "imperial")["current"]["is_day"] is expected
+
+
+def test_backdrop_setting_is_a_switch_that_defaults_to_on():
+    from foreground.manifest import load_manifest
+    manifest = load_manifest(Path(__file__).parent.parent / "foreground" / "widgets" / "weather")
+    spec = manifest.settings["backdrop"]
+    assert spec.type == "bool" and spec.default is True and spec.label == "Weather background"
+
+
+def test_base_stylesheet_defines_a_gradient_for_every_look():
+    css = (Path(__file__).parent.parent / "foreground" / "static" / "theme.css").read_text()
+    looks = ["clear", "clear-night", "partly-cloudy", "partly-cloudy-night", "cloudy", "cloudy-night",
+             "fog", "rain", "heavy-rain", "storm", "snow", "snow-night", "sleet"]
+    for look in looks:
+        assert f"--fg-weather-{look}-from:" in css and f"--fg-weather-{look}-to:" in css, look
+    for name in ("text", "text-muted", "shape", "flake", "sun", "moon"):
+        assert f"--fg-weather-{name}:" in css, name

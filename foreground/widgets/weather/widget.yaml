@@ -1,6 +1,6 @@
 id: weather
 name: Weather
-version: 0.2.0
+version: 0.3.0
 author: Foreground
 multiple: true
 settings:
@@ -11,3 +11,4 @@ settings:
   label: {type: str, default: "", label: Name to show, help: Leave empty to show the place the ZIP code belongs to.}
   units: {type: str, default: imperial, choices: [imperial, metric], label: Units}
   refresh_minutes: {type: int, default: 15, label: Refresh every (minutes)}
+  backdrop: {type: bool, default: true, label: Weather background, help: "Colours the card to match the conditions. Turn off for the plain card."}

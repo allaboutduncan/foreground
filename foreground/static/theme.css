@@ -29,6 +29,42 @@
   --fg-font-display: var(--fg-font);
   --fg-font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;
   --fg-transition: 400ms ease;
+
+  /* The weather widget's backdrop: a gradient (from, to) per look, and the colours drawn on it.
+     Shared by every theme. A theme or custom.css may override any of them. */
+  --fg-weather-clear-from: #EC6F5E;
+  --fg-weather-clear-to: #F2A35A;
+  --fg-weather-clear-night-from: #1D3270;
+  --fg-weather-clear-night-to: #2A4A96;
+  --fg-weather-partly-cloudy-from: #3A8BE6;
+  --fg-weather-partly-cloudy-to: #5BA8F2;
+  --fg-weather-partly-cloudy-night-from: #22305A;
+  --fg-weather-partly-cloudy-night-to: #33487C;
+  --fg-weather-cloudy-from: #6385AD;
+  --fg-weather-cloudy-to: #86A3C6;
+  --fg-weather-cloudy-night-from: #28324D;
+  --fg-weather-cloudy-night-to: #3A4766;
+  --fg-weather-fog-from: #6F7C8C;
+  --fg-weather-fog-to: #9AA6B4;
+  --fg-weather-rain-from: #2A3358;
+  --fg-weather-rain-to: #40497A;
+  --fg-weather-heavy-rain-from: #232A4A;
+  --fg-weather-heavy-rain-to: #363F6B;
+  --fg-weather-storm-from: #33285A;
+  --fg-weather-storm-to: #4A3C78;
+  --fg-weather-snow-from: #F0A052;
+  --fg-weather-snow-to: #F6BD72;
+  --fg-weather-snow-night-from: #1B2B52;
+  --fg-weather-snow-night-to: #26386A;
+  --fg-weather-sleet-from: #4B5D82;
+  --fg-weather-sleet-to: #6A7FA6;
+  --fg-weather-text: #FFFFFF;
+  --fg-weather-text-muted: rgba(255, 255, 255, 0.85);
+  /* Clouds, halos, rain streaks, and the surfaces and borders a theme draws on the backdrop. */
+  --fg-weather-shape: rgba(255, 255, 255, 0.1);
+  --fg-weather-flake: rgba(255, 255, 255, 0.75);
+  --fg-weather-sun: #F6D55C;
+  --fg-weather-moon: #F3DC8A;
 }
 
 :root:where([data-theme="dark"]) { color-scheme: dark; }

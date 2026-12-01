@@ -28,9 +28,59 @@
   html[data-view="fullscreen"] .weather-summary { font-size: 6vh; }
   html[data-view="fullscreen"] .weather-range { font-size: 4vh; }
   [hidden] { display: none !important; }
+
+  /* Backdrop: a gradient and a few shapes that match the conditions. Drawn only while
+     data-weather-backdrop is "on". Every colour is a --fg-weather-* token from theme.css. */
+  body { position: relative; }
+  .weather-main, .weather-days { position: relative; }
+  .weather-backdrop { display: none; position: absolute; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; pointer-events: none; background-image: linear-gradient(110deg, var(--weather-from), var(--weather-to)); }
+  html[data-weather-backdrop="on"] .weather-backdrop { display: block; }
+  /* On the backdrop, the theme's text, accent, line and surface colours become the weather ones. */
+  html[data-weather-backdrop="on"] body {
+    --fg-text: var(--fg-weather-text); --fg-text-muted: var(--fg-weather-text-muted);
+    --fg-accent: var(--fg-weather-text); --fg-warn: var(--fg-weather-text);
+    --fg-border: var(--fg-weather-shape); --fg-surface: var(--fg-weather-shape); --fg-shadow: none;
+    color: var(--fg-text);
+  }
+  html[data-condition="clear"] .weather-backdrop { --weather-from: var(--fg-weather-clear-from); --weather-to: var(--fg-weather-clear-to); }
+  html[data-condition="clear"][data-daylight="night"] .weather-backdrop { --weather-from: var(--fg-weather-clear-night-from); --weather-to: var(--fg-weather-clear-night-to); }
+  html[data-condition="partly-cloudy"] .weather-backdrop { --weather-from: var(--fg-weather-partly-cloudy-from); --weather-to: var(--fg-weather-partly-cloudy-to); }
+  html[data-condition="partly-cloudy"][data-daylight="night"] .weather-backdrop { --weather-from: var(--fg-weather-partly-cloudy-night-from); --weather-to: var(--fg-weather-partly-cloudy-night-to); }
+  html[data-condition="cloudy"] .weather-backdrop { --weather-from: var(--fg-weather-cloudy-from); --weather-to: var(--fg-weather-cloudy-to); }
+  html[data-condition="cloudy"][data-daylight="night"] .weather-backdrop { --weather-from: var(--fg-weather-cloudy-night-from); --weather-to: var(--fg-weather-cloudy-night-to); }
+  html[data-condition="fog"] .weather-backdrop { --weather-from: var(--fg-weather-fog-from); --weather-to: var(--fg-weather-fog-to); }
+  html[data-condition="rain"] .weather-backdrop { --weather-from: var(--fg-weather-rain-from); --weather-to: var(--fg-weather-rain-to); }
+  html[data-condition="heavy-rain"] .weather-backdrop { --weather-from: var(--fg-weather-heavy-rain-from); --weather-to: var(--fg-weather-heavy-rain-to); }
+  html[data-condition="storm"] .weather-backdrop { --weather-from: var(--fg-weather-storm-from); --weather-to: var(--fg-weather-storm-to); }
+  html[data-condition="snow"] .weather-backdrop { --weather-from: var(--fg-weather-snow-from); --weather-to: var(--fg-weather-snow-to); }
+  html[data-condition="snow"][data-daylight="night"] .weather-backdrop { --weather-from: var(--fg-weather-snow-night-from); --weather-to: var(--fg-weather-snow-night-to); }
+  html[data-condition="sleet"] .weather-backdrop { --weather-from: var(--fg-weather-sleet-from); --weather-to: var(--fg-weather-sleet-to); }
+  .weather-shape { position: absolute; border-radius: 50%; background: var(--fg-weather-shape); }
+  /* Clear: two halos and the sun or the moon. */
+  html[data-condition="clear"] .weather-shape:nth-child(1) { right: -18vmin; top: -55vmin; width: 110vmin; height: 110vmin; }
+  html[data-condition="clear"] .weather-shape:nth-child(2) { right: -2vmin; top: -38vmin; width: 76vmin; height: 76vmin; }
+  html[data-condition="clear"] .weather-shape:nth-child(3) { right: 10vmin; top: -18vmin; width: 40vmin; height: 40vmin; opacity: 0.92; background: var(--fg-weather-sun); }
+  html[data-condition="clear"][data-daylight="night"] .weather-shape:nth-child(3) { background: var(--fg-weather-moon); }
+  /* Fullscreen: the forecast's numbers pass over the disc, so it is fainter there. */
+  html[data-view="fullscreen"][data-condition="clear"] .weather-shape:nth-child(3) { opacity: 0.45; }
+  /* Cloud and fog: three wide ellipses. */
+  html:is([data-condition="partly-cloudy"], [data-condition="cloudy"], [data-condition="fog"]) .weather-shape:nth-child(1) { right: -20vmin; top: -25vmin; width: 140vmin; height: 48vmin; }
+  html:is([data-condition="partly-cloudy"], [data-condition="cloudy"], [data-condition="fog"]) .weather-shape:nth-child(2) { right: -30vmin; bottom: -28vmin; width: 150vmin; height: 50vmin; }
+  html:is([data-condition="partly-cloudy"], [data-condition="cloudy"], [data-condition="fog"]) .weather-shape:nth-child(3) { right: 40vmin; top: -14vmin; width: 66vmin; height: 36vmin; opacity: 0.6; }
+  /* Rain and storm: one cloud and slanted streaks. */
+  html:is([data-condition="rain"], [data-condition="heavy-rain"], [data-condition="storm"]) .weather-shape:nth-child(1) { right: -14vmin; top: -22vmin; width: 140vmin; height: 42vmin; }
+  html:is([data-condition="rain"], [data-condition="heavy-rain"], [data-condition="storm"]) .weather-shape:nth-child(2) { left: 35%; right: 0; top: 0; bottom: 0; border-radius: 0; background: repeating-linear-gradient(110deg, transparent 0 2.4vmin, var(--fg-weather-shape) 2.4vmin 2.7vmin, transparent 2.7vmin 5.4vmin); }
+  html[data-condition="heavy-rain"] .weather-shape:nth-child(2) { background: repeating-linear-gradient(110deg, transparent 0 1.5vmin, var(--fg-weather-shape) 1.5vmin 1.9vmin, transparent 1.9vmin 3.4vmin); }
+  html:is([data-condition="rain"], [data-condition="heavy-rain"], [data-condition="storm"]) .weather-shape:nth-child(3) { display: none; }
+  /* Snow and sleet: each shape is one flake, repeated with shadows. */
+  html:is([data-condition="snow"], [data-condition="sleet"]) .weather-shape { background: var(--fg-weather-flake); }
+  html:is([data-condition="snow"], [data-condition="sleet"]) .weather-shape:nth-child(1) { left: 64%; top: 62%; width: 1.1vmin; height: 1.1vmin; box-shadow: 24vw -42vh var(--fg-weather-flake), 4vw -16vh var(--fg-weather-flake), 12vw -50vh var(--fg-weather-flake); }
+  html:is([data-condition="snow"], [data-condition="sleet"]) .weather-shape:nth-child(2) { left: 52%; top: 18%; width: 1.6vmin; height: 1.6vmin; box-shadow: 28vw 60vh var(--fg-weather-flake), 42vw 34vh var(--fg-weather-flake), 38vw 68vh var(--fg-weather-flake), 10vw 16vh var(--fg-weather-flake); }
+  html:is([data-condition="snow"], [data-condition="sleet"]) .weather-shape:nth-child(3) { left: 72%; top: 30%; width: 2.3vmin; height: 2.3vmin; box-shadow: -14vw 52vh var(--fg-weather-flake), 12vw 10vh var(--fg-weather-flake); }
 </style>
 </head>
 <body>
+<div class="weather-backdrop"><div class="weather-shape"></div><div class="weather-shape"></div><div class="weather-shape"></div></div>
 <div class="weather-main">
   <div class="weather-label" hidden></div>
   <div class="weather-now">
@@ -59,8 +109,24 @@
       return date.toLocaleDateString("en-US", { weekday: "short" });
     }
 
+    // Says what the backdrop should show. The stylesheet above does the drawing.
+    function backdrop(data) {
+      var root = document.documentElement;
+      var condition = data && data.current.condition ? String(data.current.condition) : "unknown";
+      var on = info.settings.backdrop !== false && !!data && condition !== "unknown";
+      root.setAttribute("data-weather-backdrop", on ? "on" : "off");
+      if (!data) {
+        root.removeAttribute("data-condition");
+        root.removeAttribute("data-daylight");
+        return;
+      }
+      root.setAttribute("data-condition", condition);
+      root.setAttribute("data-daylight", data.current.is_day === false ? "night" : "day");
+    }
+
     function draw(result) {
       var data = result.data;
+      backdrop(data);
       var label = info.settings.label || (data && data.place) || "";
       el(".weather-label").textContent = label;
       el(".weather-label").hidden = !label;

@@ -93,6 +93,34 @@ Change the fullscreen transition speed:
 
 Colour tokens have a value for each palette of each theme. The rest have one value per theme.
 
+### Weather backdrop tokens
+
+The weather widget draws a background that matches the conditions. Its colours are the same in every theme, so they are set once in `theme.css`. A theme or `custom.css` can override any of them. Each look is a gradient from one colour to another.
+
+| Token | Look |
+| --- | --- |
+| `--fg-weather-clear-from`, `--fg-weather-clear-to` | Clear day |
+| `--fg-weather-clear-night-from`, `--fg-weather-clear-night-to` | Clear night |
+| `--fg-weather-partly-cloudy-from`, `--fg-weather-partly-cloudy-to` | Partly cloudy day |
+| `--fg-weather-partly-cloudy-night-from`, `--fg-weather-partly-cloudy-night-to` | Partly cloudy night |
+| `--fg-weather-cloudy-from`, `--fg-weather-cloudy-to` | Cloudy day |
+| `--fg-weather-cloudy-night-from`, `--fg-weather-cloudy-night-to` | Cloudy night |
+| `--fg-weather-fog-from`, `--fg-weather-fog-to` | Fog |
+| `--fg-weather-rain-from`, `--fg-weather-rain-to` | Rain |
+| `--fg-weather-heavy-rain-from`, `--fg-weather-heavy-rain-to` | Heavy rain |
+| `--fg-weather-storm-from`, `--fg-weather-storm-to` | Thunderstorm |
+| `--fg-weather-snow-from`, `--fg-weather-snow-to` | Snowy day |
+| `--fg-weather-snow-night-from`, `--fg-weather-snow-night-to` | Snowy night |
+| `--fg-weather-sleet-from`, `--fg-weather-sleet-to` | Sleet and freezing rain |
+| `--fg-weather-text` | Primary text on the backdrop |
+| `--fg-weather-text-muted` | Secondary text on the backdrop |
+| `--fg-weather-shape` | Clouds, halos and rain streaks, and the surfaces and lines a theme draws on the backdrop |
+| `--fg-weather-flake` | Snowflakes |
+| `--fg-weather-sun` | The sun |
+| `--fg-weather-moon` | The moon |
+
+While the backdrop is drawn, the weather widget points `--fg-text`, `--fg-text-muted`, `--fg-accent`, `--fg-warn`, `--fg-border` and `--fg-surface` at these tokens inside its own page, and sets `--fg-shadow` to none, so every theme's weather styling stays readable on the gradient.
+
 The display page also uses a few internal variables that it sets itself. They are not meant to be overridden: `--fg-columns`, `--fg-rows`, `--fg-shift-x` and `--fg-shift-y`.
 
 ## Stable hooks
@@ -157,7 +185,7 @@ Each built-in widget uses its own prefix. These are safe to target from `custom.
 | Widget | Classes |
 | --- | --- |
 | `clock` | `.clock-time` (holding `.clock-hm`, `.clock-seconds`, `.clock-ampm`), `.clock-date` (holding `.clock-weekday`, `.clock-sep`, `.clock-day`). Also `data-clock-seconds` and `data-clock-hour12` on `<html>`, `true` or `false`. |
-| `weather` | `.weather-main`, `.weather-label`, `.weather-now`, `.weather-temp`, `.weather-summary`, `.weather-range` (holding `.weather-high` and `.weather-low`, each with `.weather-range-label` and `.weather-range-value`), `.weather-stale`, `.weather-error`, `.weather-days` (rows holding `.day-name`, `.day-summary`, `.day-high`, `.day-low`) |
+| `weather` | `.weather-main`, `.weather-label`, `.weather-now`, `.weather-temp`, `.weather-summary`, `.weather-range` (holding `.weather-high` and `.weather-low`, each with `.weather-range-label` and `.weather-range-value`), `.weather-stale`, `.weather-error`, `.weather-days` (rows holding `.day-name`, `.day-summary`, `.day-high`, `.day-low`), `.weather-backdrop` (holding three `.weather-shape`). Also on `<html>`: `data-weather-backdrop` (`on` while the backdrop is drawn, else `off`; absent until the first forecast arrives), `data-condition` (`clear`, `partly-cloudy`, `cloudy`, `fog`, `rain`, `heavy-rain`, `sleet`, `snow`, `storm` or `unknown`) and `data-daylight` (`day` or `night`). The last two are absent while there is no forecast. |
 | `calendar` | `.cal-main`, `.cal-title`, `.cal-next` (holding `.cal-next-label`, `.cal-next-name`, `.cal-next-time`; shown when fullscreen), `.cal-stale`, `.cal-empty`, `.cal-list` (holding `.cal-day` headings and `.cal-event` rows, each row with `.cal-time`, `.cal-name`, `.cal-end`). Rows carry `data-current`, `data-all-day`, `data-extra` (beyond the card's limit) and `data-clipped` (does not fit), each `true` or `false`. |
 | `jellyfin` | The same parts as `lastfm`, with `jf-` in place of `lfm-`: `.jf-bg`, `.jf-bg-layer`, `.jf-shade`, `.jf-body`, `.jf-art`, `.jf-art-img`, `.jf-art-none`, `.jf-info`, `.jf-label`, `.jf-eq`, `.jf-label-text`, `.jf-title`, `.jf-artist`, `.jf-album`, `.jf-progress`, `.jf-bar`, `.jf-fill`, `.jf-times`, `.jf-elapsed`, `.jf-duration`, `.jf-dots`, `.jf-dot`, `.jf-empty`, and the class `jf-in`. `<html>` carries `data-jf-state`: `playing`, `paused`, `recent`, `idle`, `setup`, `error` or `loading`. |
 | `lastfm` | `.lfm-bg` (holding two `.lfm-bg-layer`, the blurred cover; the one showing has `data-on="true"`), `.lfm-shade` (the tint over it), `.lfm-body`, `.lfm-art` (holding `.lfm-art-img` and `.lfm-art-none`), `.lfm-info`, `.lfm-label` (holding `.lfm-eq` and `.lfm-label-text`), `.lfm-title`, `.lfm-artist`, `.lfm-album`, `.lfm-progress` (holding `.lfm-bar`, `.lfm-fill`, `.lfm-times`, `.lfm-elapsed`, `.lfm-duration`; `data-progress` is `known` or `unknown`), `.lfm-dots` (holding `.lfm-dot`, the current one with `data-on="true"`), `.lfm-empty`. `<html>` carries `data-lfm-state`: `playing`, `recent`, `idle`, `setup`, `error` or `loading`. `.lfm-body` gets the class `lfm-in` each time a new track is drawn. |

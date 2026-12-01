@@ -28,16 +28,33 @@ SUMMARIES = {
     95: "Thunderstorm", 96: "Thunderstorm", 99: "Thunderstorm",
 }
 
+# What the backdrop draws for each code. Several summaries share one look.
+CONDITIONS = {
+    0: "clear", 1: "clear", 2: "partly-cloudy", 3: "cloudy",
+    45: "fog", 48: "fog",
+    51: "rain", 53: "rain", 55: "rain", 61: "rain", 63: "rain", 80: "rain", 81: "rain",
+    65: "heavy-rain", 82: "heavy-rain",
+    56: "sleet", 57: "sleet", 66: "sleet", 67: "sleet",
+    71: "snow", 73: "snow", 75: "snow", 77: "snow", 85: "snow", 86: "snow",
+    95: "storm", 96: "storm", 99: "storm",
+}
+
 
 def summary_for(code) -> str:
     return SUMMARIES.get(code, "Unknown")
+
+
+def condition_for(code) -> str:
+    if not isinstance(code, int) or isinstance(code, bool):
+        return "unknown"
+    return CONDITIONS.get(code, "unknown")
 
 
 def build_url(latitude: float, longitude: float, units: str) -> str:
     query = {
         "latitude": latitude,
         "longitude": longitude,
-        "current": "temperature_2m,weather_code",
+        "current": "temperature_2m,weather_code,is_day",
         "daily": "temperature_2m_max,temperature_2m_min,weather_code",
         "forecast_days": FORECAST_DAYS,
         "timezone": "auto",
@@ -83,6 +100,8 @@ def normalize(payload: dict, units: str) -> dict:
             "temp": float(current["temperature_2m"]),
             "code": current["weather_code"],
             "summary": summary_for(current["weather_code"]),
+            "condition": condition_for(current["weather_code"]),
+            "is_day": current.get("is_day") != 0,  # missing counts as day
         },
         "today": {"high": days[0]["high"], "low": days[0]["low"]},
         "days": days,
