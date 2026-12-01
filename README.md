@@ -218,13 +218,15 @@ curl -X POST $HOST/api/events/status \
 }
 ```
 
-The status widget takes the screen when `mic_live` is true, when `meeting` is present, or when `custom.text` contains one of the `focus_keywords` (default: `focus`, ignoring case). Any other custom status shows on the card without taking the screen.
+The status widget takes the screen when `mic_live` is true, when `meeting` is present and the microphone is unknown, or when `custom.text` contains one of the `focus_keywords` (default: `focus`, ignoring case). Any other custom status shows on the card without taking the screen.
+
+**The microphone outranks the calendar.** `"mic_live": true` is busy, with or without a meeting, so a quick unscheduled call counts. `"mic_live": false` is not busy even while `meeting` is present, so a meeting that ends early frees the screen at once. Leave `mic_live` out, or send `null`, when the reporter cannot read the microphone; only then does `meeting` decide.
 
 ### status-pi
 
 If you run [status-pi](https://github.com/allaboutduncan/status-pi), you do not need to post the `status` event. Enter the Pi's IP address as the status widget's **status-pi address** on the settings page (port 8080 is assumed; write `192.168.1.50:9000` for another port). Foreground then asks the Pi for its state every 10 seconds: a live microphone, the current and next meeting, the custom status and the timer. If your status-pi has an `auth_token`, enter it as the token.
 
-**What counts as busy is decided on the status-pi.** Its Home Assistant settings name a camera or microphone entity and a rule, "Busy when the state is" one of a list, or anything except a list. Foreground reads the outcome of that rule, not the entity, so the status widget takes the screen exactly when the status-pi itself shows busy. Change the rule there and Foreground follows within 10 seconds.
+**What counts as busy is decided on the status-pi.** Its Home Assistant settings name a camera or microphone entity and a rule, "Busy when the state is" one of a list, or anything except a list. Foreground reads the outcome of that rule, not the entity, so the status widget takes the screen exactly when the status-pi itself shows busy. Change the rule there and Foreground follows within 10 seconds. While the status-pi can read the entity, the calendar has no say: a call with nothing scheduled is busy, and a meeting that ends early is free as soon as the microphone is released. Only when the status-pi cannot read it (Home Assistant unreachable, or the entity unavailable) does a meeting on the calendar count as "in a meeting", which is the status-pi's own fallback.
 
 **The calendar comes the same way.** The `calendar` widget lists the events of the calendar chosen on the status-pi (a Home Assistant calendar entity or an ICS address). Enter the same address, and token if you use one, in the calendar widget's settings. Foreground needs no Home Assistant address or token of its own. The widget sees as far ahead as the status-pi's `lookahead_hours` (12 by default) and picks up calendar changes as often as the status-pi refreshes (`refresh_seconds`, 5 minutes by default).
 

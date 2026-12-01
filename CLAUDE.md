@@ -103,7 +103,8 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - Schedule triggers run in the container's `TZ`.
 - `status` and `calendar` both read a status-pi's `GET /api/state`. Busy is its `home_assistant.mic_on`
   (the status-pi applies its own busy rule); the calendar is its `events` list. Foreground never talks
-  to Home Assistant itself. Each widget has its own `address` and `token` settings.
+  to Home Assistant itself. A `mic_on` of true or false outranks the calendar; a meeting on the
+  calendar only makes the state "meeting" when `mic_on` is null (mic unreadable). Each widget has its own `address` and `token` settings.
 - `lastfm` polls Last.fm from the backend (the API key never reaches a page) and emits `changed`;
   the frontend then asks for `/state`. Last.fm gives no playback position: the start time is the
   scrobble's once one exists for this play, otherwise when the track was first seen, otherwise unknown.

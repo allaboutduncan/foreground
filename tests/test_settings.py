@@ -356,6 +356,10 @@ PI_STATE = {
 }
 
 
+# Home Assistant unreachable: the status-pi cannot vouch for the mic, so the calendar decides.
+MIC_UNKNOWN = dict(PI_STATE, home_assistant={"connected": False, "state": None, "mic_on": None})
+
+
 class PiOpener:
     def __init__(self, payload=PI_STATE):
         self.requests = []
@@ -416,11 +420,12 @@ def test_from_status_pi_maps_meetings_status_and_timer(status_app):
                                      {"now": "2026-11-30T14:30:00", "events": [{"start": "2026-11-30T14:00:00-06:00", "end": "x"}, 7]}])
 def test_from_status_pi_survives_anything(status_app, payload):
     facts = status_app[1].from_status_pi(payload, 1000.0)
-    assert facts == {"mic_live": False, "meeting": None, "next_meeting": None, "custom": None, "timer": None}
+    assert facts == {"mic_live": None, "meeting": None, "next_meeting": None, "custom": None, "timer": None}
 
 
 def test_poll_reads_the_status_pi_and_takes_the_screen_for_a_meeting(status_app):
     c, module = status_app
+    module.opener = PiOpener(MIC_UNKNOWN)
     module.poll()
     request = module.opener.requests[0]
     assert request.full_url == "http://10.0.0.5:8080/api/state" and request.get_header("X-auth-token") == "hunter2"
@@ -431,6 +436,7 @@ def test_poll_reads_the_status_pi_and_takes_the_screen_for_a_meeting(status_app)
 
 def test_failed_poll_changes_nothing(status_app):
     c, module = status_app
+    module.opener = PiOpener(MIC_UNKNOWN)
     module.poll()
     module.opener.fail = True
     module.poll()
@@ -464,3 +470,33 @@ def test_screen_follows_the_status_pi_busy_rule(status_app, home_assistant, hold
     module.poll()
     assert c.get("/api/widgets/status/state").get_json()["state"] == state
     assert c.get("/api/state").get_json()["focus"]["holder"] == holder
+
+
+# With a mic it can read, the status-pi ignores the calendar when deciding busy or free, and so does
+# Foreground. PI_STATE has "Design review" under way.
+@pytest.mark.parametrize(
+    "mic_on,holder,state",
+    [
+        (True, "status", "busy"),
+        (False, None, "free"),        # the meeting ended early, or has not been joined
+        (None, "status", "meeting"),  # mic unknown: fall back to the calendar, as the status-pi does
+    ],
+)
+def test_a_known_mic_outranks_the_calendar(status_app, mic_on, holder, state):
+    c, module = status_app
+    module.opener = PiOpener(dict(PI_STATE, home_assistant={"mic_on": mic_on}))
+    module.poll()
+    answer = c.get("/api/widgets/status/state").get_json()
+    assert answer["state"] == state and answer["meeting"]["title"] == "Design review"
+    assert c.get("/api/state").get_json()["focus"]["holder"] == holder
+
+
+def test_screen_is_released_when_the_mic_goes_off_before_the_meeting_ends(status_app):
+    c, module = status_app
+    module.opener = PiOpener(dict(PI_STATE, home_assistant={"mic_on": True}))
+    module.poll()
+    assert c.get("/api/state").get_json()["focus"]["holder"] == "status"
+    module.opener = PiOpener(PI_STATE)  # mic off, "Design review" still on the calendar
+    module.poll()
+    assert c.get("/api/widgets/status/state").get_json()["state"] == "free"
+    assert c.get("/api/state").get_json()["focus"]["holder"] is None

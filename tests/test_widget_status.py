@@ -16,6 +16,11 @@ def status_mod(builtin_app):
     [
         ({"mic_live": True}, ["focus"], "busy", True),
         ({"meeting": MEETING}, ["focus"], "meeting", True),
+        ({"mic_live": None, "meeting": MEETING}, ["focus"], "meeting", True),
+        ({"mic_live": True, "meeting": MEETING}, ["focus"], "busy", True),
+        # A mic known to be off outranks the calendar: the meeting ended early, or was never joined.
+        ({"mic_live": False, "meeting": MEETING}, ["focus"], "free", False),
+        ({"mic_live": False, "meeting": MEETING, "custom": {"text": "focus"}}, ["focus"], "focus", True),
         ({"custom": {"text": "Deep FOCUS until 3"}}, ["focus"], "focus", True),
         ({"custom": {"text": "Back at 2"}}, ["focus"], "free", False),
         ({"timer": {"ends_at": "x", "paused": False}}, ["focus"], "free", False),

@@ -3,12 +3,15 @@
 With the "address" setting it asks a status-pi (https://github.com/allaboutduncan/status-pi) for its
 state every few seconds. Without it, it waits for one event, posted to /api/events/status by any
 reporter. Both end up as the same facts. Every field is optional:
-  status  {"mic_live": bool,
+  status  {"mic_live": bool | null,
            "meeting": {"title", "ends_at"} | null,
            "next_meeting": {"title", "starts_at"} | null,
            "custom": {"text", "color", "expires_at"} | null,
            "timer": {"ends_at", "paused"} | null}
-The reporter should repeat it at least once a minute. Each claim carries a time limit, so the
+"mic_live" says whether the microphone is in use, and outranks the calendar: true is busy with or
+without a meeting, false is not busy even with one under way (it ended early, or was never
+joined). Leave it out, or send null, when the microphone cannot be read; only then does "meeting"
+decide. The reporter should repeat it at least once a minute. Each claim carries a time limit, so the
 screen is released on its own when the reporter goes quiet.
 """
 import json
@@ -47,7 +50,7 @@ def evaluate(data: object, focus_keywords: list) -> dict:
 
     if data.get("mic_live") is True:
         return {"state": "busy", "claim": True, "label": LABELS["busy"]}
-    if _obj(data.get("meeting")):
+    if data.get("mic_live") is not False and _obj(data.get("meeting")):  # the calendar decides only when the mic is unknown
         return {"state": "meeting", "claim": True, "label": LABELS["meeting"]}
     if isinstance(text, str) and any(k in text.lower() for k in keywords):
         return {"state": "focus", "claim": True, "label": text}
@@ -83,7 +86,8 @@ def _iso(timestamp: float) -> str:
 def from_status_pi(payload: object, now: float) -> dict:
     """Turn a status-pi /api/state answer into the facts of a status event."""
     payload = _obj(payload) or {}
-    data = {"mic_live": (_obj(payload.get("home_assistant")) or {}).get("mic_on") is True}
+    mic_on = (_obj(payload.get("home_assistant")) or {}).get("mic_on")
+    data = {"mic_live": mic_on if isinstance(mic_on, bool) else None}  # None: the status-pi cannot read the mic
 
     meeting, next_meeting, next_start = None, None, None
     pi_now = _when(payload.get("now"))
