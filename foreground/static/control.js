@@ -1,4 +1,5 @@
-/* Control page: lists every widget with its state, and sends Show and Dismiss. */
+/* Control page: lists every widget with its state, and sends Show and Dismiss.
+   A widget whose manifest names a control page gets that page as a panel under its row. */
 (function () {
   "use strict";
 
@@ -10,6 +11,8 @@
   var instances = [];
   var rows = {};   // instance_id -> row element
   var bootId = null;
+  var panels = [];  // the widgets' own panels: iframes under their rows
+  var look = { theme: "dark", style: "dusk" };
 
   var STATE_TEXT = { grid: "On the grid", claiming: "Wants the screen", holding: "On screen now", failed: "Failed to load" };
 
@@ -47,9 +50,42 @@
     return STATE_TEXT[state];
   }
 
+  /* A panel is as tall as what it holds. */
+  function fitPanel(frame) {
+    var page = frame.contentDocument;
+    if (page && page.documentElement) { frame.style.height = page.documentElement.scrollHeight + "px"; }
+  }
+
+  function buildPanel(instance) {
+    var frame = document.createElement("iframe");
+    frame.className = "fg-control-panel";
+    frame.title = instance.control.label;
+    frame.dataset.widget = instance.widget_id;
+    frame.addEventListener("load", function () {
+      fitPanel(frame);
+      if (window.ResizeObserver && frame.contentDocument) {
+        new ResizeObserver(function () { fitPanel(frame); }).observe(frame.contentDocument.documentElement);
+      }
+    });
+    frame.src = "/widgets/" + encodeURIComponent(instance.widget_id) + "/control?instance=" + encodeURIComponent(instance.instance_id);
+    panels.push(frame);
+    return frame;
+  }
+
+  /* A panel's page says hello through the widget SDK and is told how to look, as on the display. */
+  window.addEventListener("message", function (event) {
+    if (event.origin !== window.location.origin || !event.data || event.data.type !== "fg:hello") { return; }
+    panels.forEach(function (frame) {
+      if (frame.contentWindow === event.source) {
+        frame.contentWindow.postMessage({ type: "fg:init", view: "panel", theme: look.theme, style: look.style }, window.location.origin);
+      }
+    });
+  });
+
   function buildRows() {
     list.textContent = "";
     rows = {};
+    panels = [];
     instances.forEach(function (instance) {
       var row = document.createElement("li");
       row.className = "fg-control-row";
@@ -57,6 +93,7 @@
       row.dataset.widget = instance.widget_id;
 
       var text = document.createElement("div");
+      text.className = "fg-control-text";
       var name = document.createElement("div");
       name.className = "fg-control-name";
       name.textContent = instance.name + (instance.instance_id !== instance.widget_id ? " (" + instance.instance_id + ")" : "");
@@ -76,6 +113,7 @@
         });
         row.appendChild(show);
       }
+      if (instance.control) { row.appendChild(buildPanel(instance)); }
       rows[instance.instance_id] = row;
       list.appendChild(row);
     });
@@ -130,6 +168,13 @@
         // Claims can change without the holder changing, so read the full state.
         fetchState().then(function (state) { applyFocus(state.focus); }).catch(function () { applyFocus(message.data); });
       }
+      if (message.topic !== "core") {
+        panels.forEach(function (frame) {
+          if (frame.dataset.widget === message.topic && frame.contentWindow) {
+            frame.contentWindow.postMessage({ type: "fg:event", event: message.event, data: message.data }, window.location.origin);
+          }
+        });
+      }
     };
   }
 
@@ -137,6 +182,7 @@
     fetchState().then(function (state) {
       bootId = state.boot_id;
       document.documentElement.dataset.theme = resolveTheme(state.appearance);
+      look = { theme: resolveTheme(state.appearance), style: state.theme };
       instances = state.instances;
       buildRows();
       showProblems(state.problems);

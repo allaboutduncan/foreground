@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Good Backend controls</title></head>
+<body>
+<p class="panel-view"></p>
+<p class="panel-seen"></p>
+<script src="/static/sdk.js"></script>
+<script>
+  Foreground.ready(function (info) {
+    document.querySelector(".panel-view").textContent = info.view + " " + info.widgetId;
+  });
+  Foreground.on("ping", function (data) {
+    document.querySelector(".panel-seen").textContent = String(data.n);
+  });
+</script>
+</body>
+</html>

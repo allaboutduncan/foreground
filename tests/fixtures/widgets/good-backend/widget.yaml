@@ -7,3 +7,4 @@ triggers:
 settings:
   greeting: {type: str, default: hello}
 setup: {label: Set up, path: setup}
+control: {label: Controls, page: control.html}

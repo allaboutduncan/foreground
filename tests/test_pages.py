@@ -27,3 +27,10 @@ def test_custom_css_empty_when_absent_and_served_when_present(client, config_dir
     assert (r.status_code, r.data, r.mimetype) == (200, b"", "text/css")
     (config_dir / "custom.css").write_text(":root{--fg-accent:red}")
     assert b"--fg-accent" in client.get("/custom.css").data
+
+
+def test_a_widgets_control_panel_is_served_and_only_where_one_is_declared(client):
+    r = client.get("/widgets/good-backend/control")
+    assert r.status_code == 200 and b"panel-seen" in r.data
+    assert client.get("/widgets/scheduled/control").status_code == 404
+    assert client.get("/widgets/nope/control").status_code == 404

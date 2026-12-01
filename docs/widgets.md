@@ -29,6 +29,7 @@ priority: 10             # optional, default 0. Higher wins the screen.
 release_after: 300       # seconds. Required if any event trigger is listed.
 multiple: true           # optional. The settings page offers "Add another My Widget".
 setup: {label: Connect, path: connect}   # optional. A link to a page of your backend, on the settings page.
+control: {label: Controls, page: control.html}   # optional. A page of yours shown on the control page.
 triggers:
   - event: something     # claim the screen when this event arrives
   - schedule: "55 8 * * 1-5"   # claim the screen on this cron schedule (5 fields)
@@ -50,6 +51,7 @@ settings:
 | `settings` | Options a user may set. Types: `str`, `int`, `float`, `bool`, `list`. A setting with `required: true` and no value makes the placement invalid. |
 | `multiple` | Set to `true` if several copies of the widget make sense. Any widget can be placed more than once in `foreground.yaml`; this only adds the button on the settings page. |
 | `setup` | A page of the widget's own that a user must visit once, such as a sign-in. `label` is the link's text and `path` is a route of your backend, relative to `/api/widgets/<id>/` (letters, digits, `-`, `_` and `/` only). The settings page shows the link under each saved, switched-on placement and opens `/api/widgets/<id>/<path>?instance=<instance id>` in a new tab. Your backend serves that page. |
+| `control` | A page of the widget's own shown under its row on the control page, for things a person does by hand: set a status, start a timer, skip a slide. `label` names it for screen readers and `page` is an `.html` file in your folder. See [A panel on the control page](#a-panel-on-the-control-page). |
 
 Each setting may also carry these optional fields. They shape its field on the settings page:
 
@@ -135,6 +137,7 @@ Load the SDK and use plain HTML, CSS and JavaScript. No build step is needed.
 | `card` | The widget is a card in the grid |
 | `fullscreen` | The widget holds the screen |
 | `hidden` | Another widget holds the screen. Pause animations and timers you do not need. |
+| `panel` | The page is your panel on the control page, not the widget itself. It never changes. |
 
 Style each view with CSS:
 
@@ -148,6 +151,46 @@ Size things with `vmin`, `vw` and `vh`. Inside your iframe these are relative to
 ### Use the theme tokens
 
 Use the `--fg-*` variables for every colour, and do not hard-code colours. Then your widget follows every theme, in dark and light, and any user's `custom.css`. See [theming.md](theming.md).
+
+### A panel on the control page
+
+The control page lists every widget with a Show button. A widget can add controls of its own there: name a page in the manifest with `control: {label: Controls, page: control.html}` and put that file in your folder. The control page shows it in an iframe under each of the widget's rows, as tall as its content.
+
+```html
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Hello controls</title></head>
+<body>
+<div class="fg-panel-row">
+  <label>Greeting <input class="greeting" type="text"></label>
+  <button type="button" class="fg-btn say">Say it</button>
+</div>
+<p class="fg-panel-note"></p>
+<script src="/static/sdk.js"></script>
+<script>
+  Foreground.ready(function () {
+    document.querySelector(".say").addEventListener("click", function () {
+      Foreground.api("say", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ greeting: document.querySelector(".greeting").value })
+      }).catch(function () {
+        var note = document.querySelector(".fg-panel-note");
+        note.textContent = "Could not reach Foreground.";
+        note.dataset.kind = "bad";
+      });
+    });
+  });
+</script>
+</body>
+</html>
+```
+
+The panel loads the same SDK as the widget, so `Foreground.ready`, `Foreground.api` and `Foreground.on` work as they do in `index.html`: the panel receives your widget's events, and `?instance=` names the placement its row belongs to. Three things differ:
+
+- `<html>` carries `data-panel="<widget id>"` instead of `data-widget`, and `data-view="panel"`. Theme rules written for your card therefore do not apply to your panel.
+- The control page's stylesheet is loaded, so `.fg-btn`, `.fg-panel-row`, `.fg-panel-title` and `.fg-panel-note` look like the rest of that page in every theme. Use them instead of styling fields yourself.
+- A panel does things through routes of your backend (`@ctx.blueprint.post(...)`). Like the control page itself, those routes have no login: anyone on the network can call them.
 
 ## The backend: `backend.py` (optional)
 

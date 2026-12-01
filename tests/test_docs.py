@@ -35,10 +35,16 @@ def test_every_ctx_member_is_documented():
 
 def test_every_stable_hook_is_documented():
     doc = (ROOT / "docs" / "theming.md").read_text()
-    for hook in (".fg-grid", ".fg-card", ".fg-overlay", ".fg-failures", ".fg-control", ".fg-control-row", ".fg-btn--show", ".fg-btn--dismiss",
+    for hook in (".fg-grid", ".fg-card", ".fg-overlay", ".fg-failures", ".fg-control", ".fg-control-row", ".fg-control-panel", ".fg-panel-row", "data-panel", ".fg-btn--show", ".fg-btn--dismiss",
                  ".fg-settings-list", ".fg-settings-item", ".fg-settings-item-name", ".fg-settings-item-detail", ".fg-settings-detail",
                  "data-theme", "data-view", "data-widget", "data-instance", "data-state"):
         assert hook in doc
+
+
+def test_the_control_panel_is_documented_for_widget_authors():
+    doc = (ROOT / "docs" / "widgets.md").read_text()
+    for needle in ("control: {label:", "| `control` |", "| `panel` |", "data-panel"):
+        assert needle in doc, needle
 
 
 def test_example_config_has_no_problems():

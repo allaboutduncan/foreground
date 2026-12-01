@@ -94,3 +94,39 @@ def test_no_setup_by_default(tmp_widget):
 def test_a_setup_that_is_not_a_label_and_a_relative_path_fails_the_manifest(tmp_widget, setup):
     with pytest.raises(ManifestError, match="setup"):
         load_manifest(tmp_widget("clock", f"id: clock\nname: Clock\nsetup: {setup}\n"))
+
+
+# -- a panel on the control page ------------------------------------------------
+
+
+def with_panel(tmp_widget, text, page="control.html"):
+    folder = tmp_widget("clock", "id: clock\nname: Clock\n" + text)
+    if page:
+        (folder / page).write_text("")
+    return folder
+
+
+def test_control_names_a_page_in_the_widget_folder(tmp_widget):
+    from foreground.manifest import ControlPanel
+
+    m = load_manifest(with_panel(tmp_widget, "control: {label: Set status, page: control.html}\n"))
+    assert m.control == ControlPanel("Set status", "control.html")
+
+
+def test_no_control_by_default(tmp_widget):
+    assert load_manifest(tmp_widget("clock", "id: clock\nname: Clock\n")).control is None
+
+
+@pytest.mark.parametrize("control", [
+    "nope", "{label: A}", "{page: control.html}", "{label: '', page: control.html}", "{label: A, page: 5}",
+    "{label: A, page: ../secret.html}", "{label: A, page: sub/control.html}", "{label: A, page: control.txt}",
+    "{label: A, page: index.html}",
+])
+def test_a_control_that_is_not_a_label_and_a_page_fails_the_manifest(tmp_widget, control):
+    with pytest.raises(ManifestError, match="control"):
+        load_manifest(with_panel(tmp_widget, f"control: {control}\n"))
+
+
+def test_a_control_page_that_is_missing_fails_the_manifest(tmp_widget):
+    with pytest.raises(ManifestError, match="control"):
+        load_manifest(with_panel(tmp_widget, "control: {label: A, page: control.html}\n", page=None))

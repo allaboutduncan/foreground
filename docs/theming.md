@@ -140,6 +140,11 @@ These class names and attributes do not change between releases, so your CSS kee
 - `data-widget="<widget id>"`
 - `data-view="card"`, `"fullscreen"` or `"hidden"`
 
+**Inside a widget's panel on the control page** (on the panel's own `<html>` element)
+
+- `data-panel="<widget id>"`, in place of `data-widget`, so rules for the widget's card do not reach its panel
+- `data-view="panel"`
+
 **On the display page**
 
 | Hook | What it is |
@@ -169,6 +174,11 @@ To show the header strip in another theme, add to `custom.css`:
 | `.fg-control` | The page container |
 | `.fg-control-row` | One widget's row, with `data-instance` and `data-widget` |
 | `.fg-control-row[data-state="..."]` | `grid`, `claiming`, `holding` or `failed` |
+| `.fg-control-text` | The name and the state line of a row |
+| `.fg-control-panel` | A widget's own panel under its row: an iframe, with `data-widget`. The classes below are inside it. |
+| `.fg-panel-title` | A heading inside a panel |
+| `.fg-panel-row` | One line of fields and buttons inside a panel. A `label` in it holds a field; `label.fg-panel-check` holds a checkbox. |
+| `.fg-panel-note` | A line of text inside a panel, with `data-kind="bad"` when it reports a failure |
 | `.fg-control-problems` | The list of config problems |
 | `.fg-btn` | Any button |
 | `.fg-btn--show` | A widget's Show button |

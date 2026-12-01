@@ -1,5 +1,6 @@
 /* Foreground widget SDK. Load it from a widget's index.html: <script src="/static/sdk.js"></script>
-   It applies the theme and the user's custom.css, and exposes the global `Foreground`. */
+   It applies the theme and the user's custom.css, and exposes the global `Foreground`.
+   A widget's control panel (the page its manifest names under "control") loads it too. */
 (function () {
   "use strict";
 
@@ -8,6 +9,9 @@
   var widgetId = match ? decodeURIComponent(match[1]) : null;
   var instanceId = params.get("instance") || widgetId;
   var root = document.documentElement;
+  // The widget's panel on the control page, not its card: it is marked data-panel instead of
+  // data-widget, so what a theme does to the card is not done to the form.
+  var panel = /\/widgets\/[^\/]+\/control$/.test(window.location.pathname);
 
   var info = null;            // set once ready
   var readyCallbacks = [];
@@ -16,7 +20,7 @@
   var embedded = window.parent !== window;
   var initialised = false;
 
-  root.dataset.widget = widgetId || "";
+  if (panel) { root.dataset.panel = widgetId || ""; } else { root.dataset.widget = widgetId || ""; }
 
   function addStylesheet(href) {
     var link = document.createElement("link");
@@ -44,10 +48,12 @@
     if (initialised) { return; }
     initialised = true;
     style = /^[a-z0-9-]+$/.test(style || "") ? style : "dusk";
+    if (panel) { view = "panel"; }
     root.dataset.theme = theme;     // the palette: "dark" or "light"
     root.dataset.style = style;     // the theme: dusk, instrument or marquee
     root.dataset.view = view;
     addStylesheet("/static/theme.css");
+    if (panel) { addStylesheet("/static/control.css"); }   // buttons and fields as on the control page
     addStylesheet("/static/themes/" + style + ".css");
     addStylesheet("/custom.css");   // last, so the user's rules win
     fetch("/api/instances/" + encodeURIComponent(instanceId) + "/settings", { cache: "no-store" })
@@ -67,6 +73,7 @@
     if (message.type === "fg:init") {
       init(message.view, message.theme, message.style);
     } else if (message.type === "fg:view") {
+      if (panel) { return; }
       root.dataset.view = message.view;
       if (info) { info.view = message.view; }
       viewCallbacks.forEach(function (fn) { safely(fn, message.view); });

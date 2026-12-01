@@ -42,6 +42,13 @@ def state():
     fg = _fg()
     registry = fg.registry
     fg.arbiter.tick()
+
+    def control(instance):
+        manifest = registry.manifests.get(instance.widget_id)
+        if instance.status != "ok" or manifest is None or manifest.control is None:
+            return None
+        return {"label": manifest.control.label}
+
     return jsonify(
         {
             "theme": registry.config.theme,
@@ -60,6 +67,7 @@ def state():
                     "priority": i.priority,
                     "status": i.status,
                     "error": i.error,
+                    "control": control(i),   # the control page shows the widget's own panel under its row
                 }
                 for i in registry.instances.values()
             ],

@@ -54,6 +54,15 @@ def widget_index(widget_id: str):
     return send_from_directory(_widget_folder(widget_id), "index.html")
 
 
+@bp.get("/widgets/<widget_id>/control")
+def widget_control(widget_id: str):
+    """The widget's panel for the control page, if its manifest names one."""
+    manifest = _fg().registry.manifests.get(widget_id)
+    if manifest is None or manifest.control is None:
+        abort(404)
+    return send_from_directory(manifest.path, manifest.control.page)
+
+
 @bp.get("/widgets/<widget_id>/static/<path:filename>")
 def widget_static(widget_id: str, filename: str):
     return send_from_directory(_widget_folder(widget_id) / "static", filename)

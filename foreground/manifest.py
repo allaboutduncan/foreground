@@ -42,6 +42,14 @@ class SetupLink:
     path: str  # relative to /api/widgets/<id>/
 
 
+@dataclass(frozen=True)
+class ControlPanel:
+    """A page of the widget's own, shown under each of its rows on the control page."""
+    label: str
+    page: str  # a file in the widget's folder
+
+
+CONTROL_PAGE = re.compile(r"^[A-Za-z0-9_-]+\.html$")
 SETUP_PATH = re.compile(r"^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$")
 
 
@@ -59,6 +67,7 @@ class Manifest:
     has_backend: bool
     multiple: bool = False  # the settings page offers "Add another" for this widget
     setup: SetupLink | None = None  # a page of its own, linked from the settings page
+    control: ControlPanel | None = None  # a page of its own, shown on the control page
 
 
 def _is_int(value: object) -> bool:
@@ -164,6 +173,20 @@ def load_manifest(folder: Path) -> Manifest:
             raise fail("setup", "path must be a relative path of letters, digits, '-', '_' and '/'")
         setup = SetupLink(label.strip(), path)
 
+    control = None
+    raw_control = raw.get("control")
+    if raw_control is not None:
+        if not isinstance(raw_control, dict):
+            raise fail("control", "must be a mapping with a label and a page")
+        label, page = raw_control.get("label"), raw_control.get("page")
+        if not isinstance(label, str) or not label.strip():
+            raise fail("control", "label must be text")
+        if not isinstance(page, str) or not CONTROL_PAGE.match(page) or page == "index.html":
+            raise fail("control", "page must be the name of an .html file in the widget's folder, other than index.html")
+        if not (folder / page).is_file():
+            raise fail("control", f"page {page} is not in the widget's folder")
+        control = ControlPanel(label.strip(), page)
+
     return Manifest(
         id=widget_id,
         name=name,
@@ -177,4 +200,5 @@ def load_manifest(folder: Path) -> Manifest:
         has_backend=(folder / "backend.py").is_file(),
         multiple=bool(raw.get("multiple", False)),
         setup=setup,
+        control=control,
     )

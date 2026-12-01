@@ -24,7 +24,7 @@ def test_state_lists_every_instance_with_its_fields(make_app):
     assert instances["good-backend"] == {
         "instance_id": "good-backend", "widget_id": "good-backend", "name": "Good Backend",
         "placed": True, "col": 2, "row": 1, "width": 2, "height": 1,
-        "priority": 5, "status": "ok", "error": None,
+        "priority": 5, "status": "ok", "error": None, "control": {"label": "Controls"},
     }
     assert instances["bad-backend"]["status"] == "failed" and "RuntimeError" in instances["bad-backend"]["error"]
 
@@ -156,3 +156,9 @@ def test_backend_whose_routes_cannot_be_registered_fails_alone(make_app, tmp_wid
     assert instances["dup-routes"]["status"] == "failed" and instances["dup-routes"]["error"]
     assert instances["good-backend"]["status"] == "ok"
     assert c.get("/api/widgets/good-backend/hello").status_code == 200
+
+
+def test_state_says_which_widgets_have_a_control_panel(client):
+    panels = {i["instance_id"]: i["control"] for i in client.get("/api/state").get_json()["instances"]}
+    assert panels["good-backend"] == {"label": "Controls"} and panels["scheduled"] is None
+    assert panels["bad-backend"] is None

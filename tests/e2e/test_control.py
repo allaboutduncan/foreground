@@ -60,3 +60,33 @@ def test_unplaced_widget_row_says_it_is_not_on_the_grid(page, live_unplaced):
     page.goto(live_unplaced.url + "/control")
     expect(page.locator(ROW % "good-backend" + " .fg-control-detail")).to_have_text("Not on the grid")
     expect(page.locator(ROW % "scheduled" + " .fg-control-detail")).to_have_text("On the grid")
+
+
+PANEL = ROW % "good-backend" + " iframe.fg-control-panel"
+
+
+def test_a_widget_with_a_control_page_gets_a_panel_under_its_row(page, live):
+    page.goto(live.url + "/control")
+    expect(page.locator("iframe.fg-control-panel")).to_have_count(1)   # only good-backend declares one
+    expect(page.locator(PANEL)).to_have_attribute("title", "Controls")
+    panel = page.frame_locator(PANEL)
+    expect(panel.locator(".panel-view")).to_have_text("panel good-backend")
+    html = panel.locator("html")
+    expect(html).to_have_attribute("data-panel", "good-backend")
+    expect(html).to_have_attribute("data-view", "panel")
+    assert html.get_attribute("data-widget") is None   # a theme's rules for the widget's card stay off its panel
+    # The row still reads as a row: the name and Show on one line, the panel below at its content's height.
+    name = page.locator(ROW % "good-backend" + " .fg-control-name").bounding_box()
+    show = page.locator(ROW % "good-backend" + " .fg-btn--show").bounding_box()
+    box = page.locator(PANEL).bounding_box()
+    assert show["y"] < name["y"] + name["height"] and box["y"] >= show["y"] + show["height"]
+    assert 20 < box["height"] < 200
+
+
+def test_a_panel_receives_its_widgets_events(page, live):
+    page.goto(live.url + "/control")
+    page.wait_for_function("() => window.fgStreamOpen === true")
+    panel = page.frame_locator(PANEL)
+    expect(panel.locator(".panel-view")).to_have_text("panel good-backend")
+    live.post_event("good-backend", "ping", {"n": 7})
+    expect(panel.locator(".panel-seen")).to_have_text("7")
