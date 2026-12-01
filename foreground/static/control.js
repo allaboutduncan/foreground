@@ -53,7 +53,8 @@
   /* A panel is as tall as what it holds. */
   function fitPanel(frame) {
     var page = frame.contentDocument;
-    if (page && page.documentElement) { frame.style.height = page.documentElement.scrollHeight + "px"; }
+    // The body, not the document: a document is never shorter than the frame it is in, so it could not shrink.
+    if (page && page.body) { frame.style.height = Math.ceil(page.body.getBoundingClientRect().height) + "px"; }
   }
 
   function buildPanel(instance) {
@@ -63,8 +64,8 @@
     frame.dataset.widget = instance.widget_id;
     frame.addEventListener("load", function () {
       fitPanel(frame);
-      if (window.ResizeObserver && frame.contentDocument) {
-        new ResizeObserver(function () { fitPanel(frame); }).observe(frame.contentDocument.documentElement);
+      if (window.ResizeObserver && frame.contentDocument && frame.contentDocument.body) {
+        new ResizeObserver(function () { fitPanel(frame); }).observe(frame.contentDocument.body);
       }
     });
     frame.src = "/widgets/" + encodeURIComponent(instance.widget_id) + "/control?instance=" + encodeURIComponent(instance.instance_id);

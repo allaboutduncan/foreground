@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Status</title>
+<title>Focus</title>
 <style>
   /* Layout only. How each state is coloured and framed comes from the theme stylesheet,
      which reads --status-color. */
@@ -10,6 +10,8 @@
   html[data-status="busy"] { --status-color: var(--fg-bad); }
   html[data-status="meeting"], html[data-status="focus"] { --status-color: var(--fg-warn); }
   html[data-status="free"] { --status-color: var(--fg-good); }
+  html[data-status="timer"], html[data-status="done"] { --status-color: var(--fg-accent); }
+  .status-word { font-variant-numeric: tabular-nums; }
   body { display: flex; flex-direction: column; gap: 2vmin; padding: 6vmin; }
   .status-tag { align-self: flex-start; font-size: min(7vh, 4.5vw); color: var(--fg-text-muted); }
   .status-word { font-size: min(22vh, 10vw); font-weight: 600; line-height: 1; color: var(--status-color); overflow-wrap: anywhere; }
@@ -29,9 +31,12 @@
 <script>
   Foreground.ready(function () {
     var el = function (name) { return document.querySelector(name); };
-    var TAGS = { busy: "Busy", meeting: "Meeting", focus: "Focus", free: "Free", unknown: "Unknown" };
-    // Written in sentence case; a theme may set them in capitals. Focus shows the person's own text.
-    var WORDS = { busy: "Busy", meeting: "In a meeting", free: "Free", unknown: "Unknown" };
+    var TAGS = { busy: "Busy", meeting: "Meeting", focus: "Focus", free: "Free", unknown: "Unknown", timer: "Timer", done: "Timer" };
+    // Written in sentence case; a theme may set them in capitals. Focus shows the person's own text,
+    // and a timer the time it has left.
+    var WORDS = { busy: "Busy", meeting: "In a meeting", free: "Free", unknown: "Unknown", done: "Done" };
+    // A status set by hand names a theme colour; a reporter may send any #RRGGBB.
+    var COLORS = { warn: "var(--fg-warn)", good: "var(--fg-good)", bad: "var(--fg-bad)", accent: "var(--fg-accent)" };
     var current = null;
 
     function clockTime(iso) {
@@ -40,13 +45,27 @@
       return date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
     }
 
-    function countdown(timer) {
-      if (!timer || timer.paused) { return ""; }
-      var seconds = Math.round((new Date(timer.ends_at).getTime() - Date.now()) / 1000);
-      if (isNaN(seconds) || seconds <= 0) { return ""; }
-      var minutes = Math.floor(seconds / 60);
+    /* Seconds a timer has left, or null when it has none to show. A paused one says so itself. */
+    function secondsLeft(timer) {
+      if (!timer) { return null; }
+      var seconds = timer.paused ? timer.seconds_left : (new Date(timer.ends_at).getTime() - Date.now()) / 1000;
+      if (typeof seconds !== "number" || isNaN(seconds)) { return null; }
+      return Math.max(0, Math.round(seconds));
+    }
+
+    function span(seconds) {
+      var hours = Math.floor(seconds / 3600);
+      var minutes = Math.floor((seconds % 3600) / 60);
       var rest = seconds % 60;
-      return minutes + ":" + (rest < 10 ? "0" : "") + rest + " left";
+      var two = function (n) { return (n < 10 ? "0" : "") + n; };
+      return hours ? hours + ":" + two(minutes) + ":" + two(rest) : minutes + ":" + two(rest);
+    }
+
+    /* A timer that is not the headline, as one line. */
+    function countdown(timer) {
+      var seconds = secondsLeft(timer);
+      if (!seconds) { return ""; }
+      return timer.paused ? "Paused " + span(seconds) : span(seconds) + " left";
     }
 
     /* Two lines of detail: what, then when. Either may be empty. */
@@ -56,11 +75,15 @@
         var end = clockTime(state.meeting.ends_at);
         return [state.meeting.title || "Meeting", end ? "Until " + end : ""];
       }
+      var timer = countdown(state.timer);
+      if (state.state === "timer") {
+        return [typeof state.timer.label === "string" ? state.timer.label : "", state.timer.paused ? "Paused" : ""];
+      }
+      if (state.state === "done") { return ["Timer finished", ""]; }
       if (state.state === "focus" && state.custom && state.custom.expires_at) {
         var until = clockTime(state.custom.expires_at);
-        if (until) { return ["", "Until " + until]; }
+        if (until) { return [timer, "Until " + until]; }
       }
-      var timer = countdown(state.timer);
       if (timer) { return [timer, ""]; }
       if (state.state === "free" && state.custom && typeof state.custom.text === "string") {
         return [state.custom.text, ""];
@@ -77,12 +100,16 @@
       current = state;
       document.documentElement.dataset.status = state.state;
       el(".status-tag").textContent = TAGS[state.state] || "";
-      el(".status-word").textContent = WORDS[state.state] || state.label;
+      var word = WORDS[state.state] || state.label;
+      if (state.state === "timer") { word = span(secondsLeft(state.timer) || 0); }
+      el(".status-word").textContent = word;
       var lines = detailLines(state);
       el(".status-line1").textContent = lines[0];
       el(".status-line2").textContent = lines[1];
       var color = state.state === "focus" && state.custom && state.custom.color;
-      if (typeof color === "string" && /^#[0-9a-fA-F]{6}$/.test(color)) {
+      if (typeof color === "string" && COLORS.hasOwnProperty(color)) {
+        document.documentElement.style.setProperty("--status-color", COLORS[color]);
+      } else if (typeof color === "string" && /^#[0-9a-fA-F]{6}$/.test(color)) {
         document.documentElement.style.setProperty("--status-color", color);
       } else {
         document.documentElement.style.removeProperty("--status-color");

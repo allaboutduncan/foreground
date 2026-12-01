@@ -3,6 +3,7 @@ name: Focus
 version: 0.3.0
 author: Foreground
 priority: 80              # above now-playing, so a meeting covers a playing record
+control: {label: Set a status or start a timer, page: control.html}
 settings:
   busy_entity: {type: str, default: "", label: Busy entity, help: "A Home Assistant entity that tells when you are busy, such as binary_sensor.work_camera or a sensor for the microphone in use. Needs Home Assistant set up in Settings. Leave empty to rely on posted events."}
   busy_match: {type: str, default: any_of, choices: [any_of, none_of], label: Busy when the state is, help: "any_of: busy when the entity's state is one of the states below. none_of: busy when it is anything else."}

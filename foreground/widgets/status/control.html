@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Focus controls</title>
+<style>
+  /* Layout only: fields and buttons take their look from the control page's stylesheet and the theme. */
+  .status-panel-now { font-weight: 600; color: var(--fg-text); }
+  .status-panel-left { flex: 1 1 100px; min-height: 40px; display: flex; align-items: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .status-panel-presets .fg-btn { flex: 1 1 0; }
+  [hidden] { display: none !important; }
+  .status-panel-error:empty { display: none; }   /* no empty line under the last row */
+</style>
+</head>
+<body>
+<p class="fg-panel-title">Status</p>
+<div class="fg-panel-row">
+  <label>Text <input class="status-panel-text" type="text" maxlength="24" placeholder="Deep work"></label>
+  <label>Colour
+    <select class="status-panel-color">
+      <option value="warn">Amber</option>
+      <option value="good">Green</option>
+      <option value="bad">Red</option>
+      <option value="accent">Accent</option>
+    </select>
+  </label>
+  <label>For
+    <select class="status-panel-minutes">
+      <option value="">Until cleared</option>
+      <option value="30">30 minutes</option>
+      <option value="60">1 hour</option>
+      <option value="120">2 hours</option>
+    </select>
+  </label>
+</div>
+<div class="fg-panel-row">
+  <label class="fg-panel-check"><input class="status-panel-screen" type="checkbox" checked> Take the screen</label>
+  <button type="button" class="fg-btn status-panel-set">Set</button>
+  <button type="button" class="fg-btn status-panel-clear">Clear</button>
+</div>
+<p class="fg-panel-note status-panel-now"></p>
+
+<p class="fg-panel-title">Timer</p>
+<div class="fg-panel-row status-panel-presets">
+  <button type="button" class="fg-btn" data-minutes="5">5</button>
+  <button type="button" class="fg-btn" data-minutes="10">10</button>
+  <button type="button" class="fg-btn" data-minutes="15">15</button>
+  <button type="button" class="fg-btn" data-minutes="25">25</button>
+  <button type="button" class="fg-btn" data-minutes="60">60</button>
+</div>
+<div class="fg-panel-row">
+  <label>Minutes <input class="status-panel-timer-minutes" type="number" min="1" max="1440" step="1"></label>
+  <label>Label <input class="status-panel-timer-label" type="text" maxlength="24"></label>
+  <button type="button" class="fg-btn status-panel-start">Start</button>
+</div>
+<div class="fg-panel-row">
+  <span class="status-panel-left"></span>
+  <button type="button" class="fg-btn status-panel-pause" hidden>Pause</button>
+  <button type="button" class="fg-btn status-panel-resume" hidden>Resume</button>
+  <button type="button" class="fg-btn status-panel-stop" hidden>Stop</button>
+</div>
+<p class="fg-panel-note status-panel-error" aria-live="polite"></p>
+
+<script src="/static/sdk.js"></script>
+<script>
+  Foreground.ready(function () {
+    var el = function (name) { return document.querySelector(".status-panel-" + name); };
+    var current = null;   // what is set now, as the backend last described it
+    var fetchedAt = 0;
+
+    function clockTime(iso) {
+      var date = new Date(iso);
+      if (isNaN(date.getTime())) { return ""; }
+      return date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+    }
+
+    function span(seconds) {
+      seconds = Math.max(0, Math.round(seconds));
+      var hours = Math.floor(seconds / 3600);
+      var minutes = Math.floor((seconds % 3600) / 60);
+      var rest = seconds % 60;
+      var two = function (n) { return (n < 10 ? "0" : "") + n; };
+      return hours ? hours + ":" + two(minutes) + ":" + two(rest) : minutes + ":" + two(rest);
+    }
+
+    function draw() {
+      if (!current) { return; }
+      var status = current.status;
+      var now = "No status set";
+      if (status) {
+        var until = status.expires_at ? clockTime(status.expires_at) : "";
+        now = "Now: " + status.text + (until ? ", until " + until : "");
+      }
+      el("now").textContent = now;
+      el("clear").disabled = !status;
+
+      var timer = current.timer;
+      var left = "No timer";
+      if (timer) {
+        // Count down here between answers from the backend.
+        var seconds = timer.paused ? timer.seconds_left : timer.seconds_left - (Date.now() - fetchedAt) / 1000;
+        left = (timer.paused ? "Paused " + span(seconds) : span(seconds) + " left") + (timer.label ? " · " + timer.label : "");
+      } else if (current.done) {
+        left = "Done";
+      }
+      el("left").textContent = left;
+      el("pause").hidden = !timer || timer.paused;
+      el("resume").hidden = !timer || !timer.paused;
+      el("stop").hidden = !timer && !current.done;
+    }
+
+    function take(answer) {
+      current = answer;
+      fetchedAt = Date.now();
+      el("error").textContent = "";
+      el("error").dataset.kind = "";
+      draw();
+    }
+
+    function failed() {
+      el("error").textContent = "That did not work. Is Foreground running?";
+      el("error").dataset.kind = "bad";
+    }
+
+    function load() {
+      Foreground.api("manual").then(take).catch(function () {});
+    }
+
+    function send(path, method, body) {
+      return Foreground.api(path, {
+        method: method,
+        headers: { "Content-Type": "application/json" },
+        body: body ? JSON.stringify(body) : undefined
+      }).then(take).catch(failed);
+    }
+
+    function startTimer(minutes) {
+      if (!(minutes >= 1)) { return; }
+      send("timer", "POST", { action: "start", seconds: Math.round(minutes * 60), label: el("timer-label").value });
+    }
+
+    el("set").addEventListener("click", function () {
+      var minutes = Number(el("minutes").value);
+      send("manual", "POST", {
+        text: el("text").value,
+        color: el("color").value,
+        minutes: minutes > 0 ? minutes : null,
+        take_screen: el("screen").checked
+      });
+    });
+    el("text").addEventListener("keydown", function (event) { if (event.key === "Enter") { el("set").click(); } });
+    el("clear").addEventListener("click", function () { send("manual", "DELETE"); });
+
+    Array.prototype.forEach.call(document.querySelectorAll(".status-panel-presets .fg-btn"), function (button) {
+      button.addEventListener("click", function () { startTimer(Number(button.dataset.minutes)); });
+    });
+    el("start").addEventListener("click", function () { startTimer(Number(el("timer-minutes").value)); });
+    ["pause", "resume", "stop"].forEach(function (action) {
+      el(action).addEventListener("click", function () { send("timer", "POST", { action: action }); });
+    });
+
+    Foreground.on("state", load);   // something changed, here or on another phone
+    load();
+    setInterval(draw, 1000);
+  });
+</script>
+</body>
+</html>
