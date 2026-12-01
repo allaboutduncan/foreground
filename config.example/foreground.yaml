@@ -41,12 +41,14 @@ widgets:
       country: US
       units: imperial        # or metric
 
-  - id: status
+  - id: status             # shown as Focus: busy, in a meeting, your own status, a timer, or free
     col: 3
     row: 1
     width: 2
     settings:
-      # address: 192.168.1.50   # your status-pi; the widget then asks it for its state
+      # These need the Home Assistant connection above.
+      # busy_entity: binary_sensor.work_camera   # busy while this entity is "on"
+      # meeting_calendars: [calendar.work]       # an event under way counts as a meeting
       focus_keywords: [focus]
 
   - id: now-playing
@@ -71,11 +73,11 @@ widgets:
   #   settings:
   #     interval: 30
 
-  # - id: calendar           # the calendar your status-pi reads from Home Assistant
+  # - id: calendar           # what is coming up on Home Assistant calendars; needs the connection above
   #   col: 1
   #   row: 3
   #   settings:
-  #     address: 192.168.1.50   # your status-pi, the same address as the status widget
+  #     calendars: [calendar.work, calendar.family]
   #     max_events: 4
 
   # - id: spotify            # what a Spotify account is playing; sign in once from the settings page

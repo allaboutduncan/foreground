@@ -6,7 +6,7 @@ It runs as one Docker container. Widgets are folders, so you can add your own.
 
 - **Display page** at `/`, for the TV or monitor.
 - **Control page** at `/control`, for a phone or computer on the same network.
-- **Ten built-in widgets:** clock, weather, calendar, Spotify, Last.fm, Jellyfin, now playing, status, web page (iframe) and slideshow.
+- **Ten built-in widgets:** clock, weather, calendar, Spotify, Last.fm, Jellyfin, now playing, focus, web page (iframe) and slideshow.
 - **Three themes** (Dusk, Instrument, Marquee), each in dark and light, plus a `custom.css` for your own styling.
 
 ## Quick start
@@ -78,7 +78,7 @@ A widget's panel has:
 
 - **Where it shows.** *On the grid* gives it a card on the display, and *Full screen only* keeps it off the grid but lets it take the screen.
 - **Position.** Column, row, width and height, in grid cells. The small picture shows the layout, and marks widgets that overlap or fall outside the grid; so does the list. Click a widget in the picture to open it.
-- **Its settings.** For example the clock's time zone and 12 or 24-hour time, the weather's ZIP code, the address of your status-pi, and the address a web page widget shows.
+- **Its settings.** For example the clock's time zone and 12 or 24-hour time, the weather's ZIP code, the calendars to show, and the address a web page widget shows.
 - **Remove** takes the widget out of use and keeps its settings for later.
 
 **Home Assistant** takes the address of your Home Assistant and a long-lived access token (in Home Assistant: your profile, Security, Long-lived access tokens). **Test connection** tries them before you save. The token is stored in `foreground.yaml` and is never shown again or sent to a page; leave the box empty to keep it. If you change the address, enter the token again.
@@ -133,12 +133,12 @@ widgets:
 | --- | --- | --- |
 | `clock` | Time and date | `hour12` (false for 24-hour time), `timezone` (such as `America/Chicago`; empty uses the display's own), `show_seconds`, `show_date`, `locale` |
 | `weather` | Current conditions on a background that matches them, today's range, 5-day forecast when fullscreen. Data from Open-Meteo, no API key. | `zip` (in quotes) and `country`, or `latitude` and `longitude`; `label`, `units` (`imperial` or `metric`), `refresh_minutes`, `backdrop` (`true` or `false`: a background that matches the conditions) |
-| `calendar` | What is coming up on the calendar your [status-pi](https://github.com/allaboutduncan/status-pi) reads. The next few events on the card, the full agenda when fullscreen. | `address` and `token` of your status-pi, `title`, `max_events`, `show_all_day`, `hour12`, `refresh_seconds` |
+| `calendar` | What is coming up on your Home Assistant calendars, merged into one agenda. The next few events on the card, the full agenda when fullscreen. See [Home Assistant](#home-assistant). | `calendars` (such as `[calendar.work, calendar.family]`), `days_ahead`, `title`, `max_events`, `show_all_day`, `hour12`, `refresh_seconds` |
 | `lastfm` | **Needs Last.fm Pro.** What a [Last.fm](https://www.last.fm) account is playing: title, artist, album, cover and progress over a blurred copy of the cover. With nothing playing it steps through the last few tracks. Can take the screen while a song plays. See [Last.fm](#lastfm). | `username`, `api_key`, `recent_count`, `carousel_seconds`, `take_screen`, `poll_seconds` |
 | `jellyfin` | What a [Jellyfin](https://jellyfin.org) server is playing, music or video: title, details, cover and progress over a blurred copy of the cover. With nothing playing it steps through the last few items played. Can take the screen while something plays. See [Jellyfin](#jellyfin). | `address`, `api_key`, `username`, `recent_count`, `carousel_seconds`, `take_screen`, `poll_seconds` |
 | `spotify` | What a [Spotify](https://www.spotify.com) account is playing: title, artist, album, cover and progress over a blurred copy of the cover. With nothing playing it steps through the last few tracks. Can take the screen while something plays. Needs a one-time sign-in. See [Spotify](#spotify). | `client_id`, `client_secret`, `account`, `recent_count`, `carousel_seconds`, `take_screen`, `poll_seconds` |
 | `now-playing` | The last recognized track. Goes fullscreen when audio is detected and returns after 5 minutes of silence. | `history_size`, `unconfirmed_after` |
-| `status` | Busy, in a meeting, focus, or free. Goes fullscreen for a live microphone, a meeting, or focus time. | `address` and `token` of your [status-pi](https://github.com/allaboutduncan/status-pi), `focus_keywords`, `lost_contact_seconds` |
+| `status` | Shown as **Focus**. Busy, in a meeting, a status of your own, a timer, or free. Goes fullscreen when you are busy, in a meeting, or have set a status. See [Focus](#focus). | `busy_entity`, `busy_match`, `busy_states`, `meeting_calendars`, `focus_keywords`, `lost_contact_seconds` |
 | `iframe` | Any http or https page | `url` (required), `refresh`, `title` |
 | `slideshow` | Images from `data/slideshow/images` | `folder`, `interval`, `shuffle` |
 
@@ -152,7 +152,7 @@ Each widget has a priority number. A widget claims the screen when one of its tr
 2. When it lets go, the next-highest claim takes over. With no claims, the grid returns.
 3. A lower-priority widget that claims while a higher one is showing waits its turn.
 
-Built-in priorities: `status` 80, `now-playing` 50, the rest 0. So a meeting covers a playing record, and the record view returns when the meeting ends.
+Built-in priorities: `status` (Focus) 80, `now-playing` 50, the rest 0. So a meeting covers a playing record, and the record view returns when the meeting ends.
 
 ## The control page
 
@@ -161,6 +161,7 @@ Open `http://<server-ip>:8080/control`.
 - **Show** pins any widget fullscreen until you dismiss it, whatever its priority.
 - **Dismiss** sends the current widget back. It stays away until its trigger ends and fires again, so a record that is still playing does not pop straight back.
 - Each widget shows its state: on the grid, wants the screen, on screen now, or failed to load.
+- A widget can add controls of its own under its row. **Focus** has them: set a status in your own words, and start a timer. See [Focus](#focus).
 - Problems with your config file are listed at the top.
 
 There is no login. Foreground is meant for a home or office network you trust. Do not expose it to the internet.
@@ -193,7 +194,7 @@ curl -X POST $HOST/api/events/now-playing \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"event":"audio","data":{"matched":true}}'
 
-# In a meeting: brings status to the foreground
+# In a meeting: brings Focus to the foreground
 curl -X POST $HOST/api/events/status \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"event":"status","data":{"meeting":{"title":"Design review","ends_at":"2026-12-01T15:00:00-06:00"}}}'
@@ -213,7 +214,7 @@ curl -X POST $HOST/api/events/status \
 | `audio` | `{"matched": true or false}` | Sound was heard. Send one for every sample that contains sound. `matched` says whether a track was recognized. Three misses in a row mark the track as unconfirmed. |
 | `track` | `{"title", "artist", "album", "art_url"}` | The recognized track changed. `title` and `artist` are required. |
 
-**`status`**: one event, `status`. Every field is optional. Send it on every change and at least once a minute. After 3 minutes of silence the widget shows "unknown" and lets go of the screen.
+**`status`** (the Focus widget): one event, `status`. Every field is optional. Send it on every change and at least once a minute. After 3 minutes of silence the widget shows "unknown" and lets go of the screen. You only need this event if something other than Home Assistant reports for you; see [Focus](#focus).
 
 ```json
 {
@@ -225,17 +226,63 @@ curl -X POST $HOST/api/events/status \
 }
 ```
 
-The status widget takes the screen when `mic_live` is true, when `meeting` is present and the microphone is unknown, or when `custom.text` contains one of the `focus_keywords` (default: `focus`, ignoring case). Any other custom status shows on the card without taking the screen.
+The widget takes the screen when `mic_live` is true, when `meeting` is present and the microphone is unknown, or when `custom.text` contains one of the `focus_keywords` (default: `focus`, ignoring case). Any other custom status shows on the card without taking the screen. `custom.color` is a `#RRGGBB` colour, or one of `warn`, `good`, `bad` and `accent` for a colour of the theme.
 
 **The microphone outranks the calendar.** `"mic_live": true` is busy, with or without a meeting, so a quick unscheduled call counts. `"mic_live": false` is not busy even while `meeting` is present, so a meeting that ends early frees the screen at once. Leave `mic_live` out, or send `null`, when the reporter cannot read the microphone; only then does `meeting` decide.
 
-### status-pi
+### Home Assistant
 
-If you run [status-pi](https://github.com/allaboutduncan/status-pi), you do not need to post the `status` event. Enter the Pi's IP address as the status widget's **status-pi address** on the settings page (port 8080 is assumed; write `192.168.1.50:9000` for another port). Foreground then asks the Pi for its state every 10 seconds: a live microphone, the current and next meeting, the custom status and the timer. If your status-pi has an `auth_token`, enter it as the token.
+Foreground reads [Home Assistant](https://www.home-assistant.io) directly. Set the connection up once: on the settings page pick **Home Assistant**, enter its address (port 8123 is assumed) and a long-lived access token, press **Test connection**, and save. Create the token in Home Assistant under your profile, Security, Long-lived access tokens.
 
-**What counts as busy is decided on the status-pi.** Its Home Assistant settings name a camera or microphone entity and a rule, "Busy when the state is" one of a list, or anything except a list. Foreground reads the outcome of that rule, not the entity, so the status widget takes the screen exactly when the status-pi itself shows busy. Change the rule there and Foreground follows within 10 seconds. While the status-pi can read the entity, the calendar has no say: a call with nothing scheduled is busy, and a meeting that ends early is free as soon as the microphone is released. Only when the status-pi cannot read it (Home Assistant unreachable, or the entity unavailable) does a meeting on the calendar count as "in a meeting", which is the status-pi's own fallback.
+Two widgets use it today:
 
-**The calendar comes the same way.** The `calendar` widget lists the events of the calendar chosen on the status-pi (a Home Assistant calendar entity or an ICS address). Enter the same address, and token if you use one, in the calendar widget's settings. Foreground needs no Home Assistant address or token of its own. The widget sees as far ahead as the status-pi's `lookahead_hours` (12 by default) and picks up calendar changes as often as the status-pi refreshes (`refresh_seconds`, 5 minutes by default).
+- **Calendar** lists the events of the calendars you name in its **Calendars** setting, such as `calendar.work, calendar.family`. With more than one, each row carries a small marker in its calendar's colour. **Days ahead** sets how far it looks (2 by default). Add the widget again for a second, separate agenda.
+- **Focus** reads one entity to tell when you are busy, and the calendars you choose for meetings. See below.
+
+Entity ids are typed in; find them in Home Assistant under Settings, Devices & services, Entities. Foreground only reads from Home Assistant and never changes anything there.
+
+### Focus
+
+The Focus widget (id `status`) says whether you can be interrupted, and takes the screen when you cannot. The first of these that applies is what it shows:
+
+1. **Busy**: the busy entity says so.
+2. **In a meeting**: an event is under way on a meeting calendar, and the busy entity cannot be read or is not set.
+3. **Your own status**, set by hand.
+4. **A timer**, counting down.
+5. **Done**, for two minutes after a timer finishes.
+6. **Free.**
+
+Busy, a meeting, and a status set with *Take the screen* go fullscreen. A timer never does.
+
+**Busy from Home Assistant.** Enter a **Busy entity**: one whose state tells that you are on a call, such as a camera or microphone `binary_sensor`. *Busy when the state is* `any_of` with the state `on` suits those. For a sensor that names the microphone in use and reads `Inactive` otherwise (the macOS companion app's "Active audio input"), choose `none_of` and list `Inactive`. Foreground asks Home Assistant for the entity every 3 seconds. While it can be read, the calendar has no say: a call with nothing scheduled is busy, and a meeting that ends early is free as soon as the microphone is released.
+
+**Meetings.** List the calendars whose events count under **Meeting calendars**. They are separate from the calendars the Calendar widget shows, so a family calendar can be on the screen without marking you as in a meeting. Whole-day events never count. The calendars are read once a minute.
+
+**By hand.** On the control page, the Focus row has a panel:
+
+- **Status:** type up to 24 characters, pick a colour and how long it lasts (until cleared, 30 minutes, 1 hour or 2 hours), and choose whether it takes the screen. **Clear** removes it.
+- **Timer:** 5, 10, 15, 25 or 60 minutes at a tap, or your own number of minutes, with an optional label. **Pause**, **Resume** and **Stop** appear while it runs.
+
+Both need nothing else: no Home Assistant and no reporter. They are kept in `data/status/manual.json`, so they survive a restart. The same things can be done by script:
+
+```bash
+# Set a status for 30 minutes
+curl -X POST $HOST/api/widgets/status/manual -H "Content-Type: application/json" \
+  -d '{"text":"Deep work","color":"warn","minutes":30,"take_screen":true}'
+
+# Clear it
+curl -X DELETE $HOST/api/widgets/status/manual
+
+# Start a 25-minute timer; "pause", "resume" and "stop" need only the action
+curl -X POST $HOST/api/widgets/status/timer -H "Content-Type: application/json" \
+  -d '{"action":"start","seconds":1500,"label":"Tea"}'
+```
+
+`color` is `warn`, `good`, `bad` or `accent`. Like the control page, these addresses have no login.
+
+**Unknown.** If a busy entity or meeting calendar is set and Home Assistant has not answered for 3 minutes (**Lost contact after**), the widget shows "unknown" and lets go of the screen, unless you have set a status by hand. With nothing set up to report, it simply shows free.
+
+**Coming from status-pi?** Earlier versions asked a [status-pi](https://github.com/allaboutduncan/status-pi) for all of this. Foreground now does it itself: set up the Home Assistant connection, then enter in Focus the same entity and busy rule your status-pi used, and its calendar under **Meeting calendars** and in the Calendar widget. The old `address` and `token` settings are ignored.
 
 ### Last.fm
 

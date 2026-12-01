@@ -102,10 +102,24 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - Priorities: status 80, now-playing 50, lastfm, jellyfin and spotify 40 (they claim only when `take_screen` is on), others 0.
 - `/api/state` carries `boot_id`. Pages reload themselves when it changes after a reconnect.
 - Schedule triggers run in the container's `TZ`.
-- `status` and `calendar` both read a status-pi's `GET /api/state`. Busy is its `home_assistant.mic_on`
-  (the status-pi applies its own busy rule); the calendar is its `events` list. Foreground never talks
-  to Home Assistant itself. A `mic_on` of true or false outranks the calendar; a meeting on the
-  calendar only makes the state "meeting" when `mic_on` is null (mic unreadable). Each widget has its own `address` and `token` settings.
+- Home Assistant is a connection (`connections.py`), entered once on the settings page and stored under
+  `connections:` in `foreground.yaml`. Widgets get a client with `ctx.connection("home_assistant")`; it is
+  REST only, polled, with `urllib`. The token is never sent to a page (`GET /api/settings` reports only
+  `set`), an empty token on save keeps the stored one, and a changed address drops it, so nobody on the
+  network can have it sent to a server of their own.
+- `status` is shown as **Focus** but keeps its id, hooks (`.status-*`, `data-status`) and event. Its facts
+  come from Home Assistant (`busy_entity` every 3 seconds, `meeting_calendars` once a minute) or from a
+  posted `status` event; whichever reported last wins. A busy entity that reads true or false outranks
+  the calendar; a meeting only makes the state "meeting" when the entity is unreadable or unset. On top
+  of those sit a status and a timer set by hand (`POST /api/widgets/status/manual` and `/timer`, kept in
+  `data/status/manual.json`). Order: busy, meeting, hand-set status, timer, done, free. "unknown" needs a
+  source that has gone quiet and nothing set by hand. Deciding, claiming and emitting happen under one
+  lock (`apply()`): three threads feed it.
+- A widget's manifest can name a control page (`control: {label, page}`). The control page shows it in an
+  iframe under the widget's rows and forwards the widget's events into it. The SDK marks that page
+  `data-panel` and `data-view="panel"` instead of `data-widget`, so card styling stays off it.
+- `calendar` reads the entities in its `calendars` setting through the connection and merges them; an
+  event's `calendar` is its calendar's place in that setting, counted from 1.
 - `lastfm` needs a Last.fm Pro account behind its API key since 1 December 2026: it only calls read
   methods (`user.getRecentTracks`, `track.getInfo`), and those are no longer free.
 - `lastfm` polls Last.fm from the backend (the API key never reaches a page) and emits `changed`;
@@ -130,8 +144,9 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 
 - **Record capture service** for a Raspberry Pi: listens to a turntable, identifies tracks,
   posts `audio` and `track` events to `now-playing`. Event formats are fixed in `README.md`.
-- **status-pi reporter**: a change in the `allaboutduncan/status-pi` repository to post the
-  `status` event. Format is fixed in `README.md`.
+- **Home Assistant camera widget**: a feed or snapshot on a card. Needs a backend route that fetches
+  images with the connection's token, since nothing proxies remote images yet.
+- **Entity pickers** on the settings page: entity ids (busy entity, calendars) are typed by hand.
 
 ## Known issues (deferred from code review)
 
@@ -144,7 +159,12 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - An invalid clock `locale` stops the clock updating.
 - A negative `lost_contact_seconds` leaves status on "unknown".
 - `"meeting": {}` is not treated as a meeting.
-- The status widget's silence check uses wall-clock time, not a monotonic clock.
+- The status widget's silence check, hand-set status expiry and timer use wall-clock time, not a monotonic clock.
+- `POST /api/widgets/status/manual` and `/timer` have no login, like the control page they serve.
+- The Home Assistant token is kept in plain text in `foreground.yaml` (and in `foreground.yaml.bak` if it
+  was typed there by hand).
+- A posted `status` event and the Home Assistant poll overwrite each other's facts when both are in use.
+- In the Marquee theme the control page's header is 13px too wide on a 400px phone (the Dismiss button).
 
 - A LAN user can fill the Spotify sign-in's pending list: `connect/start` has no cap (entries last 10 minutes).
 - A Spotify sign-in is bound to an instance id between Connect and Finish; rearranging placements in
@@ -166,5 +186,7 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
   backend takes 204, an empty body and a missing item all to mean it.
 - The Jellyfin widget has only run against answers shaped like Jellyfin's API documentation, never
   against a running server.
-- The calendar widget and the status poll have only run against payloads shaped like the status-pi
-  source code says, never against a running status-pi.
+- The Home Assistant connection, the calendar widget and the status poll have only run against answers
+  shaped like Home Assistant's REST documentation and the status-pi source code, never against a running
+  Home Assistant. Whether `GET /api/calendars/<entity>` includes an event already under way at `start`
+  is assumed, not checked.
