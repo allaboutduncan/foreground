@@ -36,6 +36,16 @@ class SettingSpec:
 
 
 @dataclass(frozen=True)
+class SetupLink:
+    """A page of the widget's own, linked from each of its placements on the settings page."""
+    label: str
+    path: str  # relative to /api/widgets/<id>/
+
+
+SETUP_PATH = re.compile(r"^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$")
+
+
+@dataclass(frozen=True)
 class Manifest:
     id: str
     name: str
@@ -48,6 +58,7 @@ class Manifest:
     path: Path
     has_backend: bool
     multiple: bool = False  # the settings page offers "Add another" for this widget
+    setup: SetupLink | None = None  # a page of its own, linked from the settings page
 
 
 def _is_int(value: object) -> bool:
@@ -141,6 +152,18 @@ def load_manifest(folder: Path) -> Manifest:
             format=str(spec.get("format") or ""),
         )
 
+    setup = None
+    raw_setup = raw.get("setup")
+    if raw_setup is not None:
+        if not isinstance(raw_setup, dict):
+            raise fail("setup", "must be a mapping with a label and a path")
+        label, path = raw_setup.get("label"), raw_setup.get("path")
+        if not isinstance(label, str) or not label.strip():
+            raise fail("setup", "label must be text")
+        if not isinstance(path, str) or not SETUP_PATH.match(path):
+            raise fail("setup", "path must be a relative path of letters, digits, '-', '_' and '/'")
+        setup = SetupLink(label.strip(), path)
+
     return Manifest(
         id=widget_id,
         name=name,
@@ -153,4 +176,5 @@ def load_manifest(folder: Path) -> Manifest:
         path=folder,
         has_backend=(folder / "backend.py").is_file(),
         multiple=bool(raw.get("multiple", False)),
+        setup=setup,
     )

@@ -151,6 +151,12 @@ def test_get_settings_describes_widgets_and_entries(make_app):
     }]
 
 
+def test_get_settings_offers_a_widgets_setup_page(make_app):
+    view = make_app(config_text=PLACED).test_client().get("/api/settings").get_json()
+    setups = {w["id"]: w["setup"] for w in view["widgets"]}
+    assert setups == {"good-backend": {"label": "Set up", "path": "setup"}, "scheduled": None}
+
+
 # -- PUT /api/settings --------------------------------------------------------
 
 

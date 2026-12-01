@@ -1,6 +1,6 @@
 import pytest
 
-from foreground.manifest import ManifestError, SettingSpec, Trigger, load_manifest
+from foreground.manifest import ManifestError, SettingSpec, SetupLink, Trigger, load_manifest
 
 FULL_YAML = """
 id: now-playing
@@ -75,3 +75,22 @@ def test_missing_widget_yaml_raises(tmp_path):
 def test_yaml_value_that_makes_the_parser_raise_is_a_manifest_error(tmp_widget):
     with pytest.raises(ManifestError):
         load_manifest(tmp_widget("clock", "id: clock\nname: Clock\nreleased: 2024-02-30\n"))
+
+
+def test_setup_names_a_page_of_the_widget(tmp_widget):
+    m = load_manifest(tmp_widget("clock", "id: clock\nname: Clock\nsetup: {label: Connect, path: connect}\n"))
+    assert m.setup == SetupLink("Connect", "connect")
+    assert load_manifest(tmp_widget("iframe", "id: iframe\nname: I\nsetup: {label: Go, path: a/b_c-1}\n")).setup.path == "a/b_c-1"
+
+
+def test_no_setup_by_default(tmp_widget):
+    assert load_manifest(tmp_widget("clock", "id: clock\nname: Clock\n")).setup is None
+
+
+@pytest.mark.parametrize("setup", [
+    "connect", '{label: "", path: connect}', '{label: X, path: ""}', "{label: X, path: /abs}", "{label: X, path: ../x}",
+    '{label: X, path: "a?b"}', '{label: X, path: "http://x"}', "{label: X}", "{label: X, path: 7}", "[a, b]",
+])
+def test_a_setup_that_is_not_a_label_and_a_relative_path_fails_the_manifest(tmp_widget, setup):
+    with pytest.raises(ManifestError, match="setup"):
+        load_manifest(tmp_widget("clock", f"id: clock\nname: Clock\nsetup: {setup}\n"))

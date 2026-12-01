@@ -99,3 +99,16 @@ def test_a_save_with_problems_is_refused_and_explained(page, make_live):
     expect(page.locator(".fg-settings-message")).to_have_attribute("data-kind", "bad")
     expect(page.locator(".fg-control-problems")).to_contain_text("overlaps")
     assert (live.config_dir / "foreground.yaml").read_text() == before
+
+
+def test_a_widget_with_a_setup_page_links_to_it_from_each_saved_placement(page, make_live):
+    live = make_live()  # the fixture widgets: good-backend names a setup page, scheduled does not
+    page.goto(live.url + "/settings")
+    link = page.locator(CARD % "good-backend" + " a.fg-settings-setup")
+    expect(link).to_have_count(1)
+    expect(link).to_have_text("Set up")
+    expect(link).to_have_attribute("href", "/api/widgets/good-backend/setup?instance=good-backend")
+    expect(link).to_have_attribute("target", "_blank")
+    expect(link).to_have_attribute("rel", "noopener")
+    expect(page.locator(CARD % "scheduled")).to_have_count(1)
+    expect(page.locator(CARD % "scheduled" + " a.fg-settings-setup")).to_have_count(0)

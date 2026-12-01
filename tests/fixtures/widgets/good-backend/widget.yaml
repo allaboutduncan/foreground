@@ -6,3 +6,4 @@ triggers:
   - event: ping
 settings:
   greeting: {type: str, default: hello}
+setup: {label: Set up, path: setup}

@@ -174,6 +174,7 @@ To show the header strip in another theme, add to `custom.css`:
 | `.fg-btn--show` | A widget's Show button |
 | `.fg-btn--dismiss` | The Dismiss button |
 | `.fg-settings-card` | One section of the settings page |
+| `.fg-settings-setup` | A widget's link to its own setup page, inside its card |
 | `.fg-theme-option` | One theme in the picker, with `data-theme` and `aria-pressed` |
 | `.fg-theme-swatch`, `.fg-theme-name`, `.fg-theme-description`, `.fg-theme-inuse` | Parts of a theme option |
 | `.fg-segment`, `.fg-segment-btn` | The appearance picker and its buttons, with `data-appearance` and `aria-pressed` |

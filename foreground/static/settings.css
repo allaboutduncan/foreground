@@ -77,6 +77,13 @@
   font-size: 0.8rem;
 }
 
+.fg-settings-setup {
+  display: inline-block;
+  margin-top: var(--fg-gap);
+  color: var(--fg-accent);
+  font-weight: 600;
+}
+
 .fg-settings input:not([type="checkbox"]),
 .fg-settings select {
   box-sizing: border-box;

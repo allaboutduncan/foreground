@@ -329,6 +329,16 @@
 
     widget.settings.forEach(function (spec) { card.appendChild(buildField(entry, spec)); });
 
+    // A page of the widget's own (a sign-in, say). Only a saved, switched-on placement has an address for it.
+    if (widget.setup && entry.instance_id) {
+      var setup = make("a", "fg-settings-setup", widget.setup.label);
+      setup.href = "/api/widgets/" + encodeURIComponent(widget.id) + "/" +
+        String(widget.setup.path).split("/").map(encodeURIComponent).join("/") + "?instance=" + encodeURIComponent(entry.instance_id);
+      setup.target = "_blank";
+      setup.rel = "noopener";
+      card.appendChild(setup);
+    }
+
     if (entriesOf(widget).indexOf(entry) > 0) {
       var remove = make("button", "fg-btn fg-btn--remove", "Remove");
       remove.type = "button";

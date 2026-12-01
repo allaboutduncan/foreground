@@ -28,6 +28,7 @@ author: You              # optional
 priority: 10             # optional, default 0. Higher wins the screen.
 release_after: 300       # seconds. Required if any event trigger is listed.
 multiple: true           # optional. The settings page offers "Add another My Widget".
+setup: {label: Connect, path: connect}   # optional. A link to a page of your backend, on the settings page.
 triggers:
   - event: something     # claim the screen when this event arrives
   - schedule: "55 8 * * 1-5"   # claim the screen on this cron schedule (5 fields)
@@ -48,6 +49,7 @@ settings:
 | `release_after` | How long an event-triggered claim lasts after the most recent event |
 | `settings` | Options a user may set. Types: `str`, `int`, `float`, `bool`, `list`. A setting with `required: true` and no value makes the placement invalid. |
 | `multiple` | Set to `true` if several copies of the widget make sense. Any widget can be placed more than once in `foreground.yaml`; this only adds the button on the settings page. |
+| `setup` | A page of the widget's own that a user must visit once, such as a sign-in. `label` is the link's text and `path` is a route of your backend, relative to `/api/widgets/<id>/` (letters, digits, `-`, `_` and `/` only). The settings page shows the link under each saved, switched-on placement and opens `/api/widgets/<id>/<path>?instance=<instance id>` in a new tab. Your backend serves that page. |
 
 Each setting may also carry these optional fields. They shape its field on the settings page:
 

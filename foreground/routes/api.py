@@ -179,6 +179,7 @@ def _settings_view():
                 "id": manifest.id,
                 "name": manifest.name,
                 "multiple": manifest.multiple,
+                "setup": {"label": manifest.setup.label, "path": manifest.setup.path} if manifest.setup else None,
                 "settings": [
                     {
                         "key": key,
