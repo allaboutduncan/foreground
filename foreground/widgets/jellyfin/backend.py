@@ -27,7 +27,7 @@ MAX_RECENT = 20
 TICKS_PER_SECOND = 10_000_000
 RECENT_EVERY_SECONDS = 60       # recent items change slowly; do not ask on every poll
 GIVE_UP_PLAYING_SECONDS = 300   # out of reach this long: stop saying something is playing
-RECENT_TYPES = "Audio,Episode,Movie,MusicVideo,AudioBook"
+RECENT_TYPES = ("Audio", "Episode", "Movie", "MusicVideo", "AudioBook")
 JUMP_SECONDS = 5                # a start time moving by more than this is a seek, not jitter
 
 
@@ -150,20 +150,25 @@ def setup(ctx):
         return entry["user_id"]
 
     def recent_items(entry: dict, base: str, api_key: str, username: str, count: int) -> list:
-        answer = ask(base, api_key, "/Items", userId=user_id(entry, base, api_key, username), sortBy="DatePlayed",
-                     sortOrder="Descending", filters="IsPlayed", recursive="true", limit=count,
-                     includeItemTypes=RECENT_TYPES, enableUserData="true")
-        items = answer.get("Items") if isinstance(answer, dict) else None
-        if not isinstance(items, list):
-            raise ValueError("the answer has no list of items")
+        # One question per type. A large library answers each in a moment, but takes far longer than
+        # the time limit to sort several types together, and longer still to count the matches.
+        user = user_id(entry, base, api_key, username)
         recent = []
-        for item in items:
-            described = describe(item, base)
-            data = item.get("UserData") if described and isinstance(item.get("UserData"), dict) else {}
-            played_at = _epoch(data.get("LastPlayedDate"))
-            if described and played_at is not None:
-                recent.append(dict(described, played_at=played_at))
-        return recent
+        for kind in RECENT_TYPES:
+            answer = ask(base, api_key, "/Items", userId=user, sortBy="DatePlayed", sortOrder="Descending",
+                         filters="IsPlayed", recursive="true", limit=count, includeItemTypes=kind,
+                         enableUserData="true", enableTotalRecordCount="false")
+            items = answer.get("Items") if isinstance(answer, dict) else None
+            if not isinstance(items, list):
+                raise ValueError("the answer has no list of items")
+            for item in items:
+                described = describe(item, base)
+                data = item.get("UserData") if described and isinstance(item.get("UserData"), dict) else {}
+                played_at = _epoch(data.get("LastPlayedDate"))
+                if described and played_at is not None:
+                    recent.append(dict(described, played_at=played_at))
+        recent.sort(key=lambda item: item["played_at"], reverse=True)
+        return recent[:count]
 
     def update(instance_id: str, settings: dict, now: float, force: bool) -> None:
         entry = store.setdefault(instance_id, {"track": None, "recent": [], "fetched_at": None, "error": None,

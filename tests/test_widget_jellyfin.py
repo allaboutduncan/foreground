@@ -71,7 +71,8 @@ class Jellyfin:
         elif parts.path == "/Users":
             body = self.users
         elif parts.path == "/Items":
-            body = {"Items": self.items[: int(query["limit"])], "TotalRecordCount": len(self.items)}
+            found = [item for item in self.items if item.get("Type") in query["includeItemTypes"].split(",")]
+            body = {"Items": found[: int(query["limit"])]}
         else:
             raise AssertionError("unexpected path " + parts.path)
         return io.BytesIO(body if isinstance(body, bytes) else json.dumps(body).encode())
@@ -205,6 +206,21 @@ def test_nothing_playing_lists_what_the_user_played_last(make_builtin_app):
     assert (query["sortBy"], query["sortOrder"], query["filters"], query["recursive"]) == ("DatePlayed", "Descending", "IsPlayed", "true")
 
 
+def test_recent_items_are_asked_for_one_type_at_a_time_and_merged_newest_first(make_builtin_app):
+    # A large library answers one type in a moment, but several types in one question take longer than the time limit.
+    c, module, now = jellyfin_app(make_builtin_app, {"address": "10.0.0.7", "api_key": "k3y", "recent_count": 3})
+    module.opener.items = [
+        song("Old song", "a", played="2026-11-30T10:00:00Z"), song("New song", "b", played="2026-11-30T19:00:00Z"),
+        episode(UserData={"LastPlayedDate": "2026-11-30T18:00:00Z"}),
+        {"Id": "m1", "Name": "Heat", "Type": "Movie", "ProductionYear": 1995, "UserData": {"LastPlayedDate": "2026-11-30T20:00:00Z"}},
+    ]
+    module.poll()
+    assert [t["title"] for t in state(c)["recent"]] == ["Heat", "New song", "The Gang Buys a Boat"]
+    asked = [query for path, query in module.opener.calls if path == "/Items"]
+    assert sorted(q["includeItemTypes"] for q in asked) == sorted(module.RECENT_TYPES)
+    assert all(q["enableTotalRecordCount"] == "false" and q["limit"] == "3" for q in asked)
+
+
 def test_without_a_username_recent_items_come_from_the_first_user(jf):
     c, module, now = jf
     module.poll()
@@ -228,10 +244,11 @@ def test_users_are_looked_up_once_and_recent_items_once_a_minute(jf):
     for _ in range(4):
         module.poll()
         now[0] += 10
-    assert module.opener.paths().count("/Users") == 1 and module.opener.paths().count("/Items") == 1
+    rounds = lambda: module.opener.paths().count("/Items") // len(module.RECENT_TYPES)
+    assert module.opener.paths().count("/Users") == 1 and rounds() == 1
     now[0] += 60
     module.poll()
-    assert module.opener.paths().count("/Items") == 2
+    assert rounds() == 2
 
 
 def test_the_server_is_asked_no_more_often_than_poll_seconds(make_builtin_app):
