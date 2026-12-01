@@ -464,3 +464,378 @@ def test_no_answer_and_no_log_line_carries_a_secret(fresh, caplog):
         bodies.append(finish(c, f"{LOOPBACK}?code=good-code&state={state}").get_data(as_text=True))
     for text in bodies + [caplog.text]:
         assert not any(secret in text for secret in SECRETS), text
+
+
+# =====================================================================================
+# What is playing, what played before, and /state
+# =====================================================================================
+
+PLAYER = API + "/me/player/currently-playing"
+RECENT = API + "/me/player/recently-played"
+
+
+def state(c, instance="spotify"):
+    return c.get(f"{ROOT}/state?instance={instance}").get_json()
+
+
+def holder(c):
+    return c.get("/api/state").get_json()["focus"]["holder"]
+
+
+# ---- describing an item ----
+
+def test_a_track_is_described_by_title_artists_album_and_the_largest_cover(sp):
+    described = sp[1].describe(track(artists=[{"name": "Khruangbin"}, {"name": "Leon Bridges"}]))
+    assert described == {"title": "Pelota", "artist": "Khruangbin, Leon Bridges", "album": "Mordechai", "kind": "track",
+                         "image": "https://i.scdn.co/image/big"}
+
+
+def test_an_episode_is_described_by_its_show(sp):
+    assert sp[1].describe(episode()) == {"title": "Episode 12", "artist": "Song Exploder", "album": "", "kind": "episode",
+                                          "image": "https://i.scdn.co/image/ep"}
+    assert sp[1].describe(episode(images=[]))["image"] == "https://i.scdn.co/image/show"
+
+
+@pytest.mark.parametrize("item", [
+    track(album=None, artists=[]), track(album={"name": None, "images": []}, artists=None), track(album="x", artists=[7, {"name": 3}, None]),
+    episode(show=None, images=None), episode(show={"images": "x"}, images=[None, 7, {"url": 3}]),
+])
+def test_an_item_with_missing_or_odd_parts_is_still_described(sp, item):
+    described = sp[1].describe(item)
+    assert described["title"] and described["artist"] == "" and described["album"] == "" and described["image"] is None
+
+
+def test_only_https_pictures_are_passed_on(sp):
+    item = track(album={"name": "A", "images": [{"url": "http://i.scdn.co/plain"}, {"url": "javascript:x"}, {"url": "https://i.scdn.co/ok"}]})
+    assert sp[1].describe(item)["image"] == "https://i.scdn.co/ok"
+
+
+@pytest.mark.parametrize("item", [None, 7, "x", [], {}, {"name": ""}, {"name": 7}])
+def test_what_has_no_name_is_not_an_item(sp, item):
+    assert sp[1].describe(item) is None
+
+
+# ---- playing ----
+
+def test_what_is_playing_is_reported_with_its_position(sp):
+    c, module, now = sp
+    module.opener.playing = now_playing(track(), position=60)
+    module.poll()
+    result = state(c)
+    assert result["configured"] is True and result["connected"] is True and result["playing"] is True
+    assert result["error"] is None and result["stale"] is False and result["now"] == 10_000.0 and result["recent"] == []
+    assert result["track"] == {
+        "title": "Pelota", "artist": "Khruangbin", "album": "Mordechai", "kind": "track", "image": "https://i.scdn.co/image/big",
+        "duration": 200, "position": 60, "paused": False, "started_at": 9_940.0, "exact": True,
+    }
+    method, url, query, headers = module.opener.to(PLAYER)[0]
+    assert method == "GET" and query == {"additional_types": "episode"} and headers["authorization"] == "Bearer access-token-1"
+    assert module.opener.to(RECENT) == []
+
+
+def test_an_episode_is_reported_as_playing(sp):
+    c, module, now = sp
+    module.opener.playing = now_playing(episode())
+    module.poll()
+    assert state(c)["track"]["artist"] == "Song Exploder" and state(c)["track"]["kind"] == "episode"
+
+
+@pytest.mark.parametrize("answer", [None, b"", b'{"item": null, "is_playing": false}', b'{"currently_playing_type": "ad", "item": null, "is_playing": true}', b"{}"])
+def test_no_answer_or_no_item_means_nothing_is_playing(sp, answer):
+    c, module, now = sp
+    module.opener.answer = answer
+    module.poll()
+    result = state(c)
+    assert result["playing"] is False and result["track"] is None
+    assert module.opener.to(PLAYER) and (answer is not None or result["error"] is None)
+
+
+def test_a_paused_item_is_reported_as_paused(sp):
+    c, module, now = sp
+    module.opener.playing = now_playing(track(), position=30, playing=False)
+    module.poll()
+    result = state(c)
+    assert result["playing"] is True and result["track"]["paused"] is True and result["track"]["position"] == 30
+    assert module.opener.to(RECENT) == []
+
+
+def test_an_item_paused_for_more_than_five_minutes_gives_way_to_what_played_before(sp):
+    c, module, now = sp
+    module.opener.playing = now_playing(track(), position=30, playing=False)
+    module.opener.recent = [played(track("Earlier"), "2026-11-30T19:00:00Z")]
+    module.poll()
+    now[0] += 299
+    module.poll()
+    assert state(c)["playing"] is True and state(c)["track"]["paused"] is True
+    now[0] += 12
+    module.poll()
+    result = state(c)
+    assert result["playing"] is False and result["track"] is None and [t["title"] for t in result["recent"]] == ["Earlier"]
+    module.opener.playing = now_playing(track(), position=31)
+    now[0] += 10
+    module.poll()
+    assert state(c)["playing"] is True and state(c)["track"]["paused"] is False
+
+
+def test_pausing_a_different_item_starts_the_five_minutes_again(sp):
+    c, module, now = sp
+    module.opener.playing = now_playing(track("One"), playing=False)
+    module.poll()
+    now[0] += 200
+    module.opener.playing = now_playing(track("Two"), playing=False)
+    module.poll()
+    now[0] += 200
+    module.poll()
+    assert state(c)["playing"] is True and state(c)["track"]["title"] == "Two"
+
+
+# ---- what played before ----
+
+def test_nothing_playing_lists_what_played_last(make_builtin_app, tmp_path):
+    c, module, now = spotify_app(make_builtin_app, tmp_path, dict(SETTINGS, recent_count=2))
+    module.opener.recent = [played(track("A"), "2026-11-30T19:00:00.123Z"), played(track("B"), "2026-11-30T18:00:00Z"), played(track("C"), "2026-11-30T17:00:00Z")]
+    module.poll()
+    result = state(c)
+    assert result["playing"] is False and result["track"] is None
+    assert [(t["title"], t["played_at"]) for t in result["recent"]] == [("A", 1796065200), ("B", 1796061600)]
+    assert set(result["recent"][0]) == {"title", "artist", "album", "kind", "image", "played_at"}
+    method, url, query, headers = module.opener.to(RECENT)[0]
+    assert query == {"limit": "2"} and headers["authorization"] == "Bearer access-token-1"
+
+
+def test_recent_items_without_a_name_or_a_time_are_left_out(sp):
+    c, module, now = sp
+    module.opener.recent = [played(track("A"), "nonsense"), played({"name": ""}, "2026-11-30T18:00:00Z"), 7, {"track": 7}, played(track("D"), "2026-11-30T17:00:00Z")]
+    module.poll()
+    assert [t["title"] for t in state(c)["recent"]] == ["D"]
+
+
+def test_recent_items_are_not_asked_for_when_recent_count_is_zero(make_builtin_app, tmp_path):
+    c, module, now = spotify_app(make_builtin_app, tmp_path, dict(SETTINGS, recent_count=0))
+    module.poll()
+    assert module.opener.to(RECENT) == [] and state(c)["recent"] == []
+
+
+def test_recent_items_are_asked_for_once_a_minute(sp):
+    c, module, now = sp
+    for _ in range(4):
+        module.poll()
+        now[0] += 10
+    assert len(module.opener.to(RECENT)) == 1
+    now[0] += 60
+    module.poll()
+    assert len(module.opener.to(RECENT)) == 2
+
+
+# ---- how often, and when not at all ----
+
+@pytest.mark.parametrize("poll_seconds,wait", [(30, 30), (1, 5), (99999, 3600), (None, 10)])
+def test_spotify_is_asked_no_more_often_than_poll_seconds(make_builtin_app, tmp_path, poll_seconds, wait):
+    c, module, now = spotify_app(make_builtin_app, tmp_path, dict(SETTINGS, poll_seconds=poll_seconds, recent_count=0))
+    module.poll()
+    now[0] += wait - 1
+    module.poll()
+    assert len(module.opener.to(PLAYER)) == 1
+    now[0] += 1
+    module.poll()
+    assert len(module.opener.to(PLAYER)) == 2
+    module.poll(force=True)
+    assert len(module.opener.to(PLAYER)) == 3
+
+
+def test_nothing_is_fetched_without_a_client_id_and_secret(make_builtin_app, tmp_path):
+    c, module, now = spotify_app(make_builtin_app, tmp_path, {"client_id": "cid"}, connected=False)
+    module.poll()
+    assert module.opener.calls == []
+    assert state(c) == {"configured": False, "connected": False, "playing": False, "track": None, "recent": [], "now": 10_000.0, "stale": False, "error": None}
+
+
+def test_nothing_is_fetched_until_someone_signs_in(fresh):
+    c, module, now = fresh
+    module.poll()
+    assert module.opener.calls == []
+    result = state(c)
+    assert result["configured"] is True and result["connected"] is False and result["playing"] is False and result["error"] is None
+
+
+def test_signing_in_is_noticed_by_the_next_poll(fresh):
+    c, module, now = fresh
+    module.poll()
+    finish(c, f"{LOOPBACK}?code=good-code&state={state_of(start(c).get_json()['url'])}")
+    module.opener.playing = now_playing(track())
+    now[0] += 10
+    module.poll()
+    assert state(c)["connected"] is True and state(c)["playing"] is True
+
+
+# ---- when it goes wrong ----
+
+def test_a_failed_fetch_keeps_the_last_answer_and_marks_it_stale(sp):
+    c, module, now = sp
+    module.opener.playing = now_playing(track())
+    module.poll()
+    module.opener.fail = True
+    now[0] += 10
+    module.poll()
+    result = state(c)
+    assert result["playing"] is True and result["stale"] is True and "unreachable" in result["error"]
+    now[0] += 300
+    module.poll()
+    assert state(c)["playing"] is False and state(c)["track"] is None
+    module.opener.fail = False
+    now[0] += 10
+    module.poll()
+    assert state(c)["playing"] is True and state(c)["stale"] is False and state(c)["error"] is None
+
+
+def test_an_expired_access_token_is_renewed_and_the_fetch_tried_again(sp):
+    c, module, now = sp
+    module.opener.playing = now_playing(track())
+    module.poll()
+    module.opener.expire_access_tokens()
+    now[0] += 10
+    module.poll()
+    now[0] += 10
+    module.poll()
+    result = state(c)
+    assert result["playing"] is True and result["error"] is None
+    assert module.opener.to(PLAYER)[-1][3]["authorization"] == "Bearer access-token-2"
+
+
+def test_a_sign_in_spotify_no_longer_accepts_shows_as_not_connected(sp):
+    c, module, now = sp
+    module.opener.playing = now_playing(track())
+    module.poll()
+    module.opener.expire_access_tokens()
+    module.opener.refresh_valid.clear()
+    for _ in range(2):
+        now[0] += 10
+        module.poll()
+    result = state(c)
+    assert result["connected"] is False and result["playing"] is False and result["track"] is None and result["error"] is None
+
+
+@pytest.mark.parametrize("retry_after,wait", [("120", 120), ("x", 10), (None, 10), ("-5", 10), ("999999", 3600)])
+def test_told_to_slow_down_it_waits_as_long_as_spotify_says(sp, retry_after, wait):
+    c, module, now = sp
+    module.opener.status, module.opener.retry_after = 429, retry_after
+    module.poll()
+    assert state(c)["error"]
+    module.opener.status = None
+    now[0] += wait - 1
+    module.poll()
+    assert len(module.opener.to(PLAYER)) == 1
+    now[0] += 1
+    module.poll()
+    assert len(module.opener.to(PLAYER)) == 2 and state(c)["error"] is None
+
+
+@pytest.mark.parametrize("answer", [b"<html>Bad gateway</html>", b"[]", b'"x"', b'{"item": 7}', b'{"item": {"name": "A"}, "progress_ms": "x", "is_playing": true}'])
+def test_an_answer_that_makes_no_sense_is_an_error_on_that_placement_only(make_builtin_app, tmp_path, answer):
+    c, module, now = spotify_app(make_builtin_app, tmp_path, SETTINGS, more=[dict(SETTINGS, account="dara")])
+    real = Spotify.__call__
+
+    class Odd(Spotify):  # the first placement's player call gets the nonsense
+        def __call__(self, request, timeout=None):
+            self.answer = answer if request.full_url.startswith(PLAYER) and not self.to(PLAYER) else None
+            return real(self, request, timeout)
+
+    module.opener.__class__ = Odd
+    module.opener.playing = now_playing(track())
+    module.poll()
+    first, second = state(c, "spotify"), state(c, "spotify-2")
+    if answer.startswith(b'{"item": {'):
+        assert first["playing"] is True and first["track"]["position"] is None and first["track"]["started_at"] is None
+    else:
+        assert first["error"] and first["playing"] is False
+    assert second["playing"] is True and second["error"] is None
+
+
+def test_an_http_error_from_spotify_is_an_error_that_names_the_status(sp):
+    c, module, now = sp
+    module.opener.status = 503
+    module.poll()
+    assert "503" in state(c)["error"]
+
+
+def test_placements_sharing_a_sign_in_renew_it_once(make_builtin_app, tmp_path):
+    c, module, now = spotify_app(make_builtin_app, tmp_path, SETTINGS, more=[dict(SETTINGS, recent_count=3)])
+    module.opener.playing = now_playing(track())
+    module.poll()
+    assert len(module.opener.to(TOKEN_URL)) == 1 and len(module.opener.to(PLAYER)) == 2
+    assert state(c, "spotify")["playing"] is True and state(c, "spotify-2")["playing"] is True
+
+
+def test_unknown_instance_is_404(sp):
+    assert sp[0].get(ROOT + "/state?instance=nope").status_code == 404
+
+
+def test_state_carries_no_secret(sp):
+    c, module, now = sp
+    module.opener.playing = now_playing(track())
+    module.poll()
+    text = c.get(URL).get_data(as_text=True)
+    assert "Pelota" in text and not any(secret in text for secret in SECRETS)
+    module.opener.fail = True
+    module.poll(force=True)
+    text = c.get(URL).get_data(as_text=True)
+    assert "unreachable" in text and not any(secret in text for secret in SECRETS)
+
+
+def test_errors_are_logged_once_and_without_secrets(sp, caplog):
+    c, module, now = sp
+    module.opener.fail = True
+    with caplog.at_level("DEBUG"):
+        for _ in range(3):
+            module.poll(force=True)
+    assert caplog.text.count("spotify fetch failed") == 1 and not any(secret in caplog.text for secret in SECRETS)
+
+
+# ---- taking the screen, telling frontends ----
+
+def test_playing_does_not_take_the_screen_unless_asked(sp):
+    c, module, now = sp
+    module.opener.playing = now_playing(track())
+    module.poll()
+    assert holder(c) is None
+
+
+def test_take_screen_holds_the_screen_while_playing_and_not_while_paused_or_stopped(make_builtin_app, tmp_path):
+    c, module, now = spotify_app(make_builtin_app, tmp_path, dict(SETTINGS, take_screen=True, recent_count=0))
+    module.opener.playing = now_playing(track())
+    module.poll()
+    assert holder(c) == "spotify"
+    module.opener.playing = now_playing(track(), playing=False)
+    module.poll(force=True)
+    assert holder(c) is None
+    module.opener.playing = now_playing(track())
+    module.poll(force=True)
+    assert holder(c) == "spotify"
+    module.opener.playing = None
+    module.poll(force=True)
+    assert holder(c) is None
+
+
+def test_frontends_are_told_when_something_changes_but_not_for_the_position_moving_on(sp, monkeypatch):
+    c, module, now = sp
+    import foreground.bus as bus
+    sent = []
+    monkeypatch.setattr(bus.EventBus, "publish", lambda self, topic, event, data: sent.append((topic, event, data)))
+    module.opener.playing = now_playing(track(), position=60)
+    module.poll(force=True)
+    now[0] += 10
+    module.opener.playing = now_playing(track(), position=70)
+    module.poll(force=True)
+    assert sent == [("spotify", "changed", {"instance": "spotify"})]
+    now[0] += 10
+    module.opener.playing = now_playing(track(), position=20)  # a seek
+    module.poll(force=True)
+    assert len(sent) == 2
+    now[0] += 10
+    module.opener.playing = now_playing(track(), position=30, playing=False)
+    module.poll(force=True)
+    assert len(sent) == 3
+    now[0] += 10
+    module.opener.playing = now_playing(track("Next"), position=1)
+    module.poll(force=True)
+    assert len(sent) == 4

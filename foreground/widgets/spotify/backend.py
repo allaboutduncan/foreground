@@ -13,12 +13,14 @@ client secret and every token stay in this backend.
 import base64
 import json
 import os
+import re
 import secrets
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime, timezone
 
 from flask import abort, jsonify, redirect, request
 
@@ -39,6 +41,12 @@ CONNECT_PATH = "/api/widgets/spotify/connect"
 STATE_TTL_SECONDS = 600
 TIMEOUT_SECONDS = 8
 EXPIRY_MARGIN_SECONDS = 60   # renew an access token with less than this left
+TICK_SECONDS = 5
+MAX_RECENT = 20
+RECENT_EVERY_SECONDS = 60       # recent tracks change slowly; do not ask on every poll
+GIVE_UP_PLAYING_SECONDS = 300   # out of reach this long: stop saying something is playing
+PAUSED_GIVE_UP_SECONDS = 300    # paused this long: show what played before instead
+JUMP_SECONDS = 5                # a start time moving by more than this is a seek, not jitter
 
 
 class Refused(Exception):
@@ -51,6 +59,63 @@ class Refused(Exception):
 
 def _str(value) -> str:
     return value.strip() if isinstance(value, str) else ""
+
+
+class SlowDown(Exception):
+    """Spotify answered 429. `seconds` is how long it asked us to wait, or None when it did not say."""
+
+    def __init__(self, seconds: int | None):
+        super().__init__("Spotify asked for fewer requests")
+        self.seconds = seconds
+
+
+def _number(settings: dict, name: str, default: int, low: int, high: int) -> int:
+    try:
+        return min(high, max(low, int(settings.get(name, default))))
+    except (TypeError, ValueError):
+        return default
+
+
+def _seconds(milliseconds) -> int | None:
+    if isinstance(milliseconds, (int, float)) and not isinstance(milliseconds, bool) and milliseconds >= 0:
+        return int(milliseconds // 1000)
+    return None
+
+
+def _epoch(value) -> int | None:
+    """Spotify writes times like 2026-11-30T19:00:00.123Z."""
+    match = re.match(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})", value) if isinstance(value, str) else None
+    if not match:
+        return None
+    try:
+        return int(datetime.fromisoformat(match.group(1)).replace(tzinfo=timezone.utc).timestamp())
+    except ValueError:
+        return None
+
+
+def _image(images) -> str | None:
+    """The first https picture. Spotify lists them widest first."""
+    for image in images if isinstance(images, list) else []:
+        url = _str(image.get("url")) if isinstance(image, dict) else ""
+        if url.startswith("https://"):
+            return url
+    return None
+
+
+def describe(item: object) -> dict | None:
+    """Title, the two lines under it, and a picture, for a track or a podcast episode."""
+    if not isinstance(item, dict) or not _str(item.get("name")):
+        return None
+    if _str(item.get("type")) == "episode":
+        show = item.get("show") if isinstance(item.get("show"), dict) else {}
+        artist, album, kind = _str(show.get("name")), "", "episode"
+        image = _image(item.get("images")) or _image(show.get("images"))
+    else:
+        record = item.get("album") if isinstance(item.get("album"), dict) else {}
+        artists = item.get("artists") if isinstance(item.get("artists"), list) else []
+        artist = ", ".join(_str(a.get("name")) for a in artists if isinstance(a, dict) and _str(a.get("name")))
+        album, kind, image = _str(record.get("name")), "track", _image(record.get("images"))
+    return {"title": _str(item.get("name")), "artist": artist, "album": album, "kind": kind, "image": image}
 
 
 def redirect_ok(uri: object) -> bool:
@@ -86,8 +151,10 @@ def fetch(req: urllib.request.Request) -> tuple[int, bytes, dict]:
 
 
 def setup(ctx):
-    global access_token, forget_access
+    global access_token, forget_access, poll
 
+    store = {}      # instance_id -> what was last learned for it
+    changed = []    # instance ids whose frontends need telling
     lock = threading.RLock()
     tokens_path = ctx.data_dir / "tokens.json"
     tokens = {}     # token key -> {"refresh_token", "name"}; mirrors the file
@@ -265,3 +332,167 @@ def setup(ctx):
         with lock:
             entry = tokens.get(key) if key else None
             return jsonify({"configured": key is not None, "connected": entry is not None, "name": entry["name"] if entry else ""})
+
+    # ---- what is playing ----
+
+    def ask(settings: dict, now: float, path: str, **params) -> object:
+        """A Web API answer, or None for an empty one. LookupError when nobody is signed in."""
+        url = API + path + ("?" + urllib.parse.urlencode(params) if params else "")
+        for attempt in (1, 2):
+            token = _access_token(settings, now)
+            if token is None:
+                raise LookupError("not connected")
+            status, body, headers = fetch(urllib.request.Request(url, headers={"Authorization": f"Bearer {token}", "Accept": "application/json"}))
+            if status != 401 or attempt == 2:
+                break
+            _forget_access(settings)  # the access token ran out early: renew it and ask once more
+        if status == 429:
+            wait = next((value for name, value in headers.items() if name.lower() == "retry-after"), None)
+            try:
+                wait = int(wait)
+            except (TypeError, ValueError):
+                wait = None
+            raise SlowDown(min(wait, 3600) if wait and wait > 0 else None)
+        if status >= 400:
+            raise ValueError(f"Spotify answered with status {status}")
+        if status == 204 or not body.strip():
+            return None
+        try:
+            return json.loads(body.decode("utf-8"))
+        except ValueError:
+            raise ValueError("Spotify's answer is not JSON") from None
+
+    def playing_now(entry: dict, settings: dict, now: float) -> dict | None:
+        answer = ask(settings, now, "/me/player/currently-playing", additional_types="episode")
+        if answer is None:
+            return None
+        if not isinstance(answer, dict):
+            raise ValueError("Spotify's answer is not what is playing")
+        item = answer.get("item")
+        if item is None:
+            return None  # nothing, or an advert
+        track = describe(item)
+        if track is None:
+            raise ValueError("Spotify's answer has no item that can be shown")
+        position, paused = _seconds(answer.get("progress_ms")), answer.get("is_playing") is not True
+        key = (track["title"], track["artist"], track["album"])
+        if not paused:
+            entry.update(paused_key=None, paused_since=None)
+        elif entry.get("paused_key") != key:
+            entry.update(paused_key=key, paused_since=now)
+        elif now - entry["paused_since"] >= PAUSED_GIVE_UP_SECONDS:
+            return None  # paused and left: show what played before
+        track.update(duration=_seconds(item.get("duration_ms")) or None, position=position, paused=paused,
+                     started_at=now - position if position is not None else None, exact=True)
+        return track
+
+    def recent_tracks(settings: dict, now: float, count: int) -> list:
+        answer = ask(settings, now, "/me/player/recently-played", limit=count)
+        items = answer.get("items") if isinstance(answer, dict) else None
+        if not isinstance(items, list):
+            raise ValueError("Spotify's answer has no list of tracks")
+        recent = []
+        for item in items:
+            described = describe(item.get("track")) if isinstance(item, dict) else None
+            played_at = _epoch(item.get("played_at")) if described else None
+            if described and played_at is not None:
+                recent.append(dict(described, played_at=played_at))
+        return recent
+
+    def update(instance_id: str, settings: dict, now: float, force: bool) -> None:
+        entry = store.setdefault(instance_id, {"track": None, "recent": [], "fetched_at": None, "error": None, "next_at": 0.0,
+                                               "recent_at": None, "source": None, "claimed": False, "paused_key": None, "paused_since": None})
+        key = token_key(settings)
+        if entry["source"] != key:  # changed on the settings page: forget the old account
+            entry.update(track=None, recent=[], fetched_at=None, error=None, next_at=0.0, recent_at=None, source=key,
+                         paused_key=None, paused_since=None)
+        if key is None or key not in tokens or (now < entry["next_at"] and not force):
+            return
+        wait = _number(settings, "poll_seconds", 10, 5, 3600)
+        entry["next_at"] = now + wait
+        count = _number(settings, "recent_count", 5, 0, MAX_RECENT)
+        try:
+            track = playing_now(entry, settings, now)
+            entry.update(track=track, fetched_at=now, error=None)
+            due = entry["recent_at"] is None or now - entry["recent_at"] >= RECENT_EVERY_SECONDS
+            if not track and count and due:
+                entry.update(recent=recent_tracks(settings, now, count), recent_at=now)
+        except LookupError:  # the sign-in is gone; the page says to connect again
+            entry.update(track=None, recent=[], fetched_at=None, error=None, recent_at=None)
+        except Exception as exc:  # unreachable, told to slow down, nonsense
+            if isinstance(exc, SlowDown):
+                entry["next_at"] = now + (exc.seconds or wait)
+            error = str(exc) if isinstance(exc, (ValueError, SlowDown, Refused)) else f"{type(exc).__name__}: {exc}"
+            if error != entry["error"]:  # say it once, not every few seconds
+                ctx.log.warning("spotify fetch failed for %s: %s", instance_id, error)
+            entry["error"] = error
+
+    def view(instance_id: str) -> dict:
+        settings = ctx.settings(instance_id)
+        now = clock()
+        key = token_key(settings)
+        connected = key is not None and key in tokens
+        entry = store.get(instance_id) or {}
+        fetched_at = entry.get("fetched_at")
+        fresh = fetched_at is not None and now - fetched_at < GIVE_UP_PLAYING_SECONDS
+        track = entry.get("track") if connected and fresh else None
+        count = _number(settings, "recent_count", 5, 0, MAX_RECENT)
+        return {
+            "configured": key is not None,
+            "connected": connected,
+            "playing": track is not None,
+            "track": track,
+            "recent": entry.get("recent", [])[:count] if connected else [],
+            "now": now,
+            "stale": bool(connected and fetched_at is not None and entry.get("error")),
+            "error": entry.get("error") if connected else None,
+        }
+
+    def differs(before: dict | None, after: dict) -> bool:
+        """Whether a frontend needs telling. The position moving on by itself is not news."""
+        if before is None:
+            return True
+        old, new = before["track"], after["track"]
+        if old and new:
+            same = all(old[k] == new[k] for k in ("title", "artist", "album", "image", "duration", "paused"))
+            moved = old["started_at"] is None or new["started_at"] is None or abs(old["started_at"] - new["started_at"]) > JUMP_SECONDS
+            if not same or (moved and old["position"] != new["position"]):
+                return True
+            before = dict(before, track=new)
+        return before != after
+
+    def _poll(force: bool = False) -> None:
+        """Ask Spotify for every placement that is due. force asks now, whatever poll_seconds says."""
+        for instance_id in ctx.instances():
+            settings = ctx.settings(instance_id)
+            with lock:
+                try:
+                    update(instance_id, settings, clock(), force)
+                except Exception as exc:  # one placement must not stop the others
+                    ctx.log.error("spotify update failed for %s: %s", instance_id, type(exc).__name__)
+                current = view(instance_id)
+                entry = store.get(instance_id) or {}
+                rolling = current["playing"] and not current["track"]["paused"]
+                current.pop("now")
+                if differs(entry.get("shown"), current):
+                    changed.append(instance_id)
+                entry["shown"] = current
+                if rolling and settings.get("take_screen") is True:
+                    ctx.claim(ttl=max(60, 4 * _number(settings, "poll_seconds", 10, 5, 3600)), instance_id=instance_id)
+                    entry["claimed"] = True
+                elif entry.get("claimed"):
+                    ctx.release(instance_id)
+                    entry["claimed"] = False
+        while changed:  # outside the lock: frontends answer by asking for the state
+            ctx.emit("changed", {"instance": changed.pop()})
+
+    poll = _poll
+    ctx.every(TICK_SECONDS, _poll)
+
+    @ctx.blueprint.get("/state")
+    def state():
+        instance_id = request.args.get("instance") or ctx.instances()[0]
+        if not ctx.has_instance(instance_id):
+            abort(404)
+        with lock:
+            return jsonify(view(instance_id))
