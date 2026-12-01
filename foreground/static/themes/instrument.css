@@ -91,7 +91,10 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
-.fg-control-row, .fg-settings-card { border-left-width: 1px; }
+.fg-control-row, .fg-settings-card, .fg-settings-item { border-left-width: 1px; }
+.fg-settings-item[aria-current="true"] { border-color: var(--fg-accent); background: var(--fg-surface-raised); }
+.fg-settings-item[data-clash] { border-color: var(--fg-bad); }
+.fg-settings-item-detail { font-family: var(--fg-font-mono); }
 .fg-control-row[data-state="holding"] { border-color: var(--fg-accent); background: var(--fg-surface-raised); }
 .fg-control-row[data-state="claiming"] { border-color: var(--fg-warn); }
 .fg-control-row[data-state="failed"] { border-color: var(--fg-bad); }

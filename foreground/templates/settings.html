@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="/custom.css">
 </head>
 <body>
-  <main class="fg-control fg-settings">
+  <main class="fg-control fg-settings fg-settings--wide" data-pane="list">
     <header class="fg-control-header">
       <h1>Settings</h1>
       <a class="fg-control-link" href="/control">Control</a>
@@ -21,24 +21,35 @@
     <p class="fg-settings-message" aria-live="polite"></p>
     <ul class="fg-control-problems" hidden></ul>
 
-    <section class="fg-settings-card fg-settings-look">
-      <h2>Theme</h2>
-      <div class="fg-theme-options" role="group" aria-label="Theme"></div>
-      <h2 class="fg-settings-section-title">Appearance</h2>
-      <div class="fg-segment" role="group" aria-label="Appearance"></div>
-      <p class="fg-look-note"></p>
-    </section>
+    <!-- A list of what is in use, and the picked item's panel. Side by side on a wide screen;
+         on a phone the list is the page and a row opens its panel. -->
+    <div class="fg-settings-layout">
+      <nav class="fg-settings-list" aria-label="Settings"></nav>
 
-    <section class="fg-settings-card">
-      <h2>Grid</h2>
-      <div class="fg-settings-row">
-        <label>Columns <input type="number" min="1" class="fg-settings-columns"></label>
-        <label>Rows <input type="number" min="1" class="fg-settings-rows"></label>
+      <div class="fg-settings-detail">
+        <button type="button" class="fg-btn fg-settings-back">Back</button>
+
+        <section class="fg-settings-card fg-settings-look">
+          <h2>Theme</h2>
+          <div class="fg-theme-options" role="group" aria-label="Theme"></div>
+          <h2 class="fg-settings-section-title">Appearance</h2>
+          <div class="fg-segment" role="group" aria-label="Appearance"></div>
+          <p class="fg-look-note"></p>
+        </section>
+
+        <section class="fg-settings-card fg-settings-grid" hidden>
+          <h2>Grid</h2>
+          <div class="fg-settings-row">
+            <label>Columns <input type="number" min="1" class="fg-settings-columns"></label>
+            <label>Rows <input type="number" min="1" class="fg-settings-rows"></label>
+          </div>
+          <!-- settings.js moves this picture into whichever panel is open. -->
+          <div class="fg-settings-map" aria-hidden="true"></div>
+        </section>
+
+        <div class="fg-settings-widgets"></div>
       </div>
-      <div class="fg-settings-map" aria-hidden="true"></div>
-    </section>
-
-    <div class="fg-settings-widgets"></div>
+    </div>
   </main>
   <script src="/static/settings.js"></script>
 </body>

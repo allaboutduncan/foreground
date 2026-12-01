@@ -72,12 +72,16 @@ Set `TZ` in `docker-compose.yml` to your time zone, for example `America/Chicago
 
 ## The settings page
 
-Open `http://<server-ip>:8080/settings`. Every installed widget has a card.
+Open `http://<server-ip>:8080/settings`. The page lists **Look** (theme and appearance), **Grid** (columns and rows) and each widget in use, with where it shows. Pick a row to open it. On a wide screen it opens beside the list; on a phone it takes the list's place, and **Back** returns.
 
-- **Where it shows.** *On the grid* gives it a card on the display, *Full screen only* keeps it off the grid but lets it take the screen, and *Off* switches it off and keeps its settings for later.
-- **Position.** Column, row, width and height, in grid cells. The small picture at the top shows the layout, and marks widgets that overlap or fall outside the grid.
+A widget's panel has:
+
+- **Where it shows.** *On the grid* gives it a card on the display, and *Full screen only* keeps it off the grid but lets it take the screen.
+- **Position.** Column, row, width and height, in grid cells. The small picture shows the layout, and marks widgets that overlap or fall outside the grid; so does the list. Click a widget in the picture to open it.
 - **Its settings.** For example the clock's time zone and 12 or 24-hour time, the weather's ZIP code, the address of your status-pi, and the address a web page widget shows.
-- **Add another** appears under widgets that make sense more than once, such as Web page and Weather.
+- **Remove** takes the widget out of use and keeps its settings for later.
+
+**Add widget**, at the end of the list, offers every installed widget that is not in use, and another of those that make sense more than once, such as Web page and Weather. A widget you removed comes back with its settings, where it was.
 
 **Save** checks everything first. If something is wrong nothing is saved and the problems are listed. Otherwise `foreground.yaml` is rewritten and open display and control pages update by themselves. No restart is needed.
 

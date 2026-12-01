@@ -56,7 +56,9 @@
 
 .fg-control { --fg-gap: 14px; --fg-radius: 20px; }
 .fg-control-header h1 { font-size: 1.75rem; font-weight: 600; letter-spacing: -0.01em; }
-.fg-control-row, .fg-settings-card { border: 0; background: var(--fg-surface); }
+.fg-control-row, .fg-settings-card, .fg-settings-item { border: 0; background: var(--fg-surface); }
+.fg-settings-item[aria-current="true"] { background: var(--fg-surface-raised); outline: 2px solid var(--fg-accent); }
+.fg-settings-item[data-clash] { box-shadow: inset 5px 0 0 var(--fg-bad); }
 .fg-control-row[data-state="holding"] { background: var(--fg-surface-raised); outline: 2px solid var(--fg-accent); }
 .fg-control-row[data-state="failed"] { background: color-mix(in srgb, var(--fg-bad) 14%, var(--fg-surface)); }
 .fg-control-row[data-state="claiming"] .fg-control-detail,

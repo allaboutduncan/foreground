@@ -139,10 +139,13 @@ def test_spotify_out_of_reach_says_so(page, live_sp):
 
 def test_the_settings_page_links_each_placement_to_its_connect_page(page, live_sp):
     page.goto(live_sp.url + "/settings")
-    links = page.locator('.fg-settings-card[data-widget="spotify"] a.fg-settings-setup')
-    expect(links).to_have_count(3)
-    expect(links.nth(1)).to_have_text("Connect to Spotify")
-    expect(links.nth(1)).to_have_attribute("href", CONNECT + "spotify-2")
+    rows = page.locator('.fg-settings-item[data-widget="spotify"]')
+    expect(rows).to_have_count(3)
+    rows.nth(1).click()
+    link = page.locator('.fg-settings-card[data-widget="spotify"] a.fg-settings-setup')
+    expect(link).to_have_count(1)
+    expect(link).to_have_text("Connect to Spotify")
+    expect(link).to_have_attribute("href", CONNECT + "spotify-2")
 
 
 def test_connecting_by_pasting_the_address_back(page, context, live_sp):

@@ -173,7 +173,11 @@ To show the header strip in another theme, add to `custom.css`:
 | `.fg-btn` | Any button |
 | `.fg-btn--show` | A widget's Show button |
 | `.fg-btn--dismiss` | The Dismiss button |
-| `.fg-settings-card` | One section of the settings page |
+| `.fg-settings-list` | The settings page's list: Look, Grid, each widget in use, Add widget |
+| `.fg-settings-item` | One row of that list. A widget's row has `data-widget` and `data-mode` (`grid` or `fullscreen`); the open one has `aria-current="true"`; one that overlaps another or leaves the grid has `data-clash` |
+| `.fg-settings-item-name`, `.fg-settings-item-detail` | A row's name, and where the widget shows |
+| `.fg-settings-detail` | Holds the panel of the row that is open |
+| `.fg-settings-card` | One panel of the settings page |
 | `.fg-settings-setup` | A widget's link to its own setup page, inside its card |
 | `.fg-theme-option` | One theme in the picker, with `data-theme` and `aria-pressed` |
 | `.fg-theme-swatch`, `.fg-theme-name`, `.fg-theme-description`, `.fg-theme-inuse` | Parts of a theme option |

@@ -1,4 +1,80 @@
-/* Settings page: builds on control.css. One card per widget, sized for a phone. */
+/* Settings page: builds on control.css. A list of what is in use and the picked item's panel:
+   side by side on a wide screen, one at a time on a phone. */
+
+.fg-settings--wide { max-width: 960px; }
+
+.fg-settings-detail { min-width: 0; max-width: 640px; }
+
+.fg-settings-back { margin-bottom: var(--fg-gap); }
+
+.fg-settings-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fg-gap);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  margin: 0 0 calc(var(--fg-gap) / 2);
+  padding: calc(var(--fg-gap) / 1.5) var(--fg-gap);
+  font: inherit;
+  text-align: left;
+  color: var(--fg-text);
+  background: var(--fg-surface);
+  border: 1px solid var(--fg-border);
+  border-left-width: 4px;
+  border-radius: var(--fg-radius);
+  cursor: pointer;
+}
+
+/* Look and Grid, then the widgets, then Add widget. */
+.fg-settings-item[data-item="grid"] { margin-bottom: var(--fg-gap); }
+.fg-settings-item[data-item="add"] { margin-top: calc(var(--fg-gap) / 2); }
+
+.fg-settings-item[data-mode="grid"] { border-left-color: var(--fg-accent); }
+.fg-settings-item[data-mode="fullscreen"] { border-left-color: var(--fg-warn); }
+.fg-settings-item[aria-current="true"] { background: var(--fg-surface-raised); border-color: var(--fg-accent); }
+.fg-settings-item[data-clash] { border-color: var(--fg-bad); }
+
+.fg-settings-item-name {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.fg-settings-item-detail {
+  flex: none;
+  color: var(--fg-text-muted);
+  font-size: 0.8rem;
+}
+
+.fg-settings-item[data-clash] .fg-settings-item-detail { color: var(--fg-bad); }
+
+@media (max-width: 799px) {
+  .fg-settings[data-pane="list"] .fg-settings-detail,
+  .fg-settings[data-pane="detail"] .fg-settings-list { display: none; }
+}
+
+@media (min-width: 800px) {
+  .fg-settings-layout {
+    display: grid;
+    grid-template-columns: 280px minmax(0, 1fr);
+    gap: var(--fg-gap);
+    align-items: start;
+  }
+
+  /* The list stays put while a long panel scrolls. The padding keeps a theme's outline in view. */
+  .fg-settings-list {
+    position: sticky;
+    top: var(--fg-gap);
+    box-sizing: border-box;
+    max-height: calc(100vh - 2 * var(--fg-gap));
+    overflow-y: auto;
+    padding: 2px;
+  }
+
+  .fg-settings-back { display: none; }
+}
 
 .fg-settings-message {
   min-height: 1.2em;
@@ -28,7 +104,6 @@
 
 .fg-settings-card[data-mode="grid"] { border-left-color: var(--fg-accent); }
 .fg-settings-card[data-mode="fullscreen"] { border-left-color: var(--fg-warn); }
-.fg-settings-card[data-mode="off"] > :not(.fg-settings-head):not(.fg-btn--remove) { display: none; }
 
 .fg-settings-card h2 {
   margin: 0;
@@ -51,6 +126,9 @@
 }
 
 .fg-settings-row[hidden] { display: none; }
+
+/* Column, row, width and height stay on one line, also on a phone. */
+.fg-settings-position { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 
 .fg-settings label,
 .fg-settings-field {
@@ -111,10 +189,12 @@
   accent-color: var(--fg-accent);
 }
 
-.fg-settings-actions {
-  display: flex;
-  justify-content: flex-end;
-  margin: calc(var(--fg-gap) * -0.25) 0 var(--fg-gap);
+/* The widgets on offer, one button each. */
+.fg-settings-add .fg-btn--add {
+  display: block;
+  width: 100%;
+  margin-top: calc(var(--fg-gap) / 2);
+  text-align: left;
 }
 
 .fg-settings-card .fg-btn--remove {
@@ -134,7 +214,10 @@
   padding: 4px;
 }
 
+.fg-settings-map[hidden] { display: none; }
+
 .fg-settings-map div {
+  cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -152,6 +235,12 @@
 .fg-settings-map div[data-clash] {
   border-color: var(--fg-bad);
   color: var(--fg-bad);
+}
+
+/* The open widget's tile. It stays see-through so a tile it overlaps still shows. */
+.fg-settings-map div[data-selected] {
+  background: var(--fg-accent);
+  color: var(--fg-on-status);
 }
 
 /* ---- theme and appearance pickers ---- */

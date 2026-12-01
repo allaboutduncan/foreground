@@ -7,8 +7,10 @@ from foreground import PACKAGE_DIR
 
 BUILTIN_WIDGETS = PACKAGE_DIR / "widgets"
 
+ITEM = '.fg-settings-item[data-widget="%s"]'
 CARD = '.fg-settings-card[data-widget="%s"]'
 FIELD = ' [data-setting="%s"] input'
+ADD_ITEM = '.fg-settings-item[data-item="add"]'
 
 CONFIG = """
 widgets:
@@ -23,7 +25,14 @@ def saved(live):
 
 def open_settings(page, live):
     page.goto(live.url + "/settings")
-    expect(page.locator(CARD % "clock")).to_have_count(1)
+    expect(page.locator(ITEM % "clock")).to_have_count(1)
+
+
+def pick(page, widget_id, nth=0):
+    """Open one placement's panel from the list."""
+    page.locator(ITEM % widget_id).nth(nth).click()
+    expect(page.locator(CARD % widget_id)).to_be_visible()
+    return page.locator(CARD % widget_id)
 
 
 def save(page):
@@ -35,24 +44,41 @@ def builtin(make_live):
     return make_live(config_text=CONFIG, widget_dirs=[BUILTIN_WIDGETS])
 
 
-def test_every_widget_has_a_card_showing_where_it_is(page, make_live):
+def test_every_widget_in_use_has_a_row_showing_where_it_is(page, make_live):
     live = builtin(make_live)
     open_settings(page, live)
-    expect(page.locator(CARD % "clock")).to_have_attribute("data-mode", "grid")
-    expect(page.locator(CARD % "now-playing")).to_have_attribute("data-mode", "fullscreen")
+    expect(page.locator(ITEM % "clock")).to_have_attribute("data-mode", "grid")
+    expect(page.locator(ITEM % "clock" + " .fg-settings-item-detail")).to_have_text("1,1")
+    expect(page.locator(ITEM % "now-playing")).to_have_attribute("data-mode", "fullscreen")
+    expect(page.locator(ITEM % "now-playing" + " .fg-settings-item-detail")).to_have_text("Full screen only")
+    expect(page.locator('.fg-settings-item[data-item="grid"] .fg-settings-item-detail')).to_have_text("4 × 3")
+    # Only the picked placement's panel is on the page.
+    expect(page.locator(".fg-settings-card[data-widget]")).to_have_count(0)
+    clock = pick(page, "clock")
+    expect(page.locator(ITEM % "clock")).to_have_attribute("aria-current", "true")
     expect(page.locator(".fg-settings-map div")).to_have_count(2)
-    expect(page.locator(CARD % "clock" + FIELD % "hour12")).to_be_checked()
-    expect(page.locator(CARD % "clock")).to_contain_text("Time zone")
+    expect(page.locator(".fg-settings-map")).to_be_visible()
+    expect(clock.locator(FIELD % "hour12")).to_be_checked()
+    expect(clock).to_contain_text("Time zone")
+
+
+def test_a_widget_that_is_switched_off_has_no_row(page, make_live):
+    live = make_live(config_text=CONFIG + "  - {id: weather, enabled: false}\n", widget_dirs=[BUILTIN_WIDGETS])
+    open_settings(page, live)
+    expect(page.locator(ITEM % "weather")).to_have_count(0)
+    page.locator(ADD_ITEM).click()
+    expect(page.locator('.fg-btn--add[data-widget="weather"]')).to_have_text("Weather")
 
 
 def test_clock_settings_are_saved_and_reach_the_widget(page, make_live):
     live = builtin(make_live)
     open_settings(page, live)
-    clock = page.locator(CARD % "clock")
+    clock = pick(page, "clock")
     clock.locator(FIELD % "hour12").uncheck()
     clock.locator(FIELD % "timezone").fill("Asia/Tokyo")
     save(page)
     assert saved(live)["widgets"][0]["settings"]["timezone"] == "Asia/Tokyo"
+    expect(page.locator(CARD % "clock")).to_be_visible()  # the same panel is still open after a save
 
     page.goto(live.url + "/widgets/clock/?instance=clock")
     expect(page.locator(".clock-time")).to_have_text(re.compile(r"^\d\d:\d\d$"))
@@ -61,7 +87,7 @@ def test_clock_settings_are_saved_and_reach_the_widget(page, make_live):
     assert shown[:2] == tokyo[:2]
 
 
-def test_switching_a_widget_off_removes_it_from_the_open_display(page, context, make_live):
+def test_removing_a_widget_takes_it_off_the_open_display(page, context, make_live):
     live = builtin(make_live)
     display = context.new_page()
     display.goto(live.url + "/")
@@ -69,21 +95,47 @@ def test_switching_a_widget_off_removes_it_from_the_open_display(page, context, 
     display.wait_for_function("() => window.fgStreamOpen === true")
 
     open_settings(page, live)
-    page.locator(CARD % "clock" + " .fg-settings-mode").select_option("off")
+    pick(page, "clock").locator(".fg-btn--remove").click()
+    expect(page.locator(ITEM % "clock")).to_have_count(0)
     save(page)
     expect(display.locator('.fg-card[data-instance="clock"]')).to_have_count(0)
     expect(display.locator('.fg-card[data-instance="iframe"]')).to_have_count(1)
     assert saved(live)["widgets"][0]["enabled"] is False
 
 
+def test_a_removed_widget_can_be_added_back_with_its_settings(page, make_live):
+    live = builtin(make_live)
+    open_settings(page, live)
+    clock = pick(page, "clock")
+    clock.locator(FIELD % "timezone").fill("Asia/Tokyo")
+    clock.locator(".fg-btn--remove").click()
+    save(page)
+
+    page.reload()
+    expect(page.locator(ITEM % "iframe")).to_have_count(1)
+    expect(page.locator(ITEM % "clock")).to_have_count(0)
+    page.locator(ADD_ITEM).click()
+    page.locator('.fg-btn--add[data-widget="clock"]').click()
+    clock = page.locator(CARD % "clock")
+    expect(clock).to_be_visible()  # adding opens the new placement's panel
+    expect(clock.locator(FIELD % "timezone")).to_have_value("Asia/Tokyo")
+    expect(clock.locator('[data-field="col"]')).to_have_value("1")  # where it was
+    save(page)
+    assert "enabled" not in saved(live)["widgets"][0]
+
+
 def test_a_second_web_page_can_be_added(page, make_live):
     live = builtin(make_live)
     open_settings(page, live)
+    page.locator(ADD_ITEM).click()
+    expect(page.locator('.fg-btn--add[data-widget="iframe"]')).to_contain_text("Another")
+    expect(page.locator('.fg-btn--add[data-widget="clock"]')).to_have_count(0)  # in use, and takes one placement
     page.locator('.fg-btn--add[data-widget="iframe"]').click()
-    cards = page.locator(CARD % "iframe")
-    expect(cards).to_have_count(2)
-    expect(cards.nth(1).locator('[data-field="col"]')).to_have_value("3")  # the first free cell
-    cards.nth(1).locator(FIELD % "url").fill(live.url + "/api/state")
+    expect(page.locator(ITEM % "iframe")).to_have_count(2)
+    expect(page.locator(ITEM % "iframe").nth(1)).to_have_attribute("aria-current", "true")
+    card = page.locator(CARD % "iframe")
+    expect(card.locator('[data-field="col"]')).to_have_value("3")  # the first free cell
+    card.locator(FIELD % "url").fill(live.url + "/api/state")
     save(page)
     page.goto(live.url + "/")
     expect(page.locator('.fg-card[data-instance="iframe-2"]')).to_have_count(1)
@@ -93,22 +145,74 @@ def test_a_save_with_problems_is_refused_and_explained(page, make_live):
     live = builtin(make_live)
     before = (live.config_dir / "foreground.yaml").read_text()
     open_settings(page, live)
-    page.locator(CARD % "iframe" + ' [data-field="col"]').fill("1")  # on top of the clock
+    pick(page, "iframe").locator('[data-field="col"]').fill("1")  # on top of the clock
     expect(page.locator(".fg-settings-map div[data-clash]")).to_have_count(2)
+    expect(page.locator(".fg-settings-item[data-clash]")).to_have_count(2)  # seen from the list too
+    expect(page.locator(ITEM % "iframe" + " .fg-settings-item-detail")).to_have_text("1,1")
     page.locator(".fg-btn--save").click()
     expect(page.locator(".fg-settings-message")).to_have_attribute("data-kind", "bad")
     expect(page.locator(".fg-control-problems")).to_contain_text("overlaps")
     assert (live.config_dir / "foreground.yaml").read_text() == before
 
 
+def test_clicking_a_tile_on_the_map_opens_that_widget(page, make_live):
+    live = builtin(make_live)
+    open_settings(page, live)
+    pick(page, "clock")
+    expect(page.locator(".fg-settings-map div[data-selected]")).to_have_count(1)
+    page.locator(".fg-settings-map div:not([data-selected])").click()
+    expect(page.locator(CARD % "iframe")).to_be_visible()
+    expect(page.locator(CARD % "clock")).to_have_count(0)
+
+
+def test_a_full_screen_only_widget_shows_no_position_or_map(page, make_live):
+    live = builtin(make_live)
+    open_settings(page, live)
+    card = pick(page, "now-playing")
+    expect(card.locator(".fg-settings-position")).to_be_hidden()
+    expect(page.locator(".fg-settings-map")).to_be_hidden()
+    expect(card.locator(".fg-settings-mode option")).to_have_count(2)  # Off is the Remove button now
+    card.locator(".fg-settings-mode").select_option("grid")
+    expect(page.locator(ITEM % "now-playing")).to_have_attribute("data-mode", "grid")
+    expect(page.locator(".fg-settings-map")).to_be_visible()
+    expect(page.locator(".fg-settings-map div")).to_have_count(3)
+
+
+def test_on_a_wide_screen_the_list_and_the_panel_sit_side_by_side(page, make_live):
+    live = builtin(make_live)
+    page.set_viewport_size({"width": 1280, "height": 800})
+    open_settings(page, live)
+    expect(page.locator(".fg-settings-list")).to_be_visible()
+    expect(page.locator(".fg-settings-look")).to_be_visible()  # Look is open to begin with
+    expect(page.locator(".fg-settings-back")).to_be_hidden()
+    pick(page, "clock")
+    expect(page.locator(".fg-settings-look")).to_be_hidden()
+    listing = page.locator(".fg-settings-list").bounding_box()
+    panel = page.locator(CARD % "clock").bounding_box()
+    assert listing["x"] + listing["width"] <= panel["x"]
+
+
+def test_on_a_phone_the_list_is_the_page_and_a_row_opens_its_panel(page, make_live):
+    live = builtin(make_live)
+    page.set_viewport_size({"width": 390, "height": 800})
+    open_settings(page, live)
+    expect(page.locator(".fg-settings-list")).to_be_visible()
+    expect(page.locator(".fg-settings-detail")).to_be_hidden()
+    pick(page, "clock")
+    expect(page.locator(".fg-settings-list")).to_be_hidden()
+    page.locator(".fg-settings-back").click()
+    expect(page.locator(".fg-settings-list")).to_be_visible()
+    expect(page.locator(".fg-settings-detail")).to_be_hidden()
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")  # nothing runs off the side
+
+
 def test_a_widget_with_a_setup_page_links_to_it_from_each_saved_placement(page, make_live):
     live = make_live()  # the fixture widgets: good-backend names a setup page, scheduled does not
     page.goto(live.url + "/settings")
-    link = page.locator(CARD % "good-backend" + " a.fg-settings-setup")
+    link = pick(page, "good-backend").locator("a.fg-settings-setup")
     expect(link).to_have_count(1)
     expect(link).to_have_text("Set up")
     expect(link).to_have_attribute("href", "/api/widgets/good-backend/setup?instance=good-backend")
     expect(link).to_have_attribute("target", "_blank")
     expect(link).to_have_attribute("rel", "noopener")
-    expect(page.locator(CARD % "scheduled")).to_have_count(1)
-    expect(page.locator(CARD % "scheduled" + " a.fg-settings-setup")).to_have_count(0)
+    expect(pick(page, "scheduled").locator("a.fg-settings-setup")).to_have_count(0)

@@ -1,10 +1,17 @@
-/* Settings page: switch widgets on and off, place them on the grid, and fill in their settings.
+/* Settings page: add and remove widgets, place them on the grid, and fill in their settings.
+   A list shows what is in use; the picked item's panel sits beside it, or in its place on a phone.
    The forms are built from each widget's widget.yaml. Save writes foreground.yaml and applies it at once. */
 (function () {
   "use strict";
 
-  var MODE_TEXT = { grid: "On the grid", fullscreen: "Full screen only", off: "Off" };
+  // "off" is a mode too, but not one to pick: Remove sets it, and Add widget undoes it.
+  var MODE_TEXT = { grid: "On the grid", fullscreen: "Full screen only" };
 
+  var page = document.querySelector(".fg-settings");
+  var list = document.querySelector(".fg-settings-list");
+  var backButton = document.querySelector(".fg-settings-back");
+  var lookCard = document.querySelector(".fg-settings-look");
+  var gridCard = document.querySelector(".fg-settings-grid");
   var container = document.querySelector(".fg-settings-widgets");
   var problems = document.querySelector(".fg-control-problems");
   var message = document.querySelector(".fg-settings-message");
@@ -24,7 +31,8 @@
   var appearances = [];
 
   var widgets = [];   // from /api/settings: what each widget is and which settings it takes
-  var entries = [];   // the working copy: one per card, in the order they are saved
+  var entries = [];   // the working copy: one per placement, in the order they are saved
+  var selected = "look";   // the open panel: "look", "grid", "add" or one of the entries
 
   function resolveTheme(configured) {
     if (configured === "auto") {
@@ -105,8 +113,16 @@
       appearanceOptions.appendChild(button);
     });
 
+    var row = list.querySelector('[data-item="look"] .fg-settings-item-detail');
+    if (row) { row.textContent = themeName(); }
+
     var changed = look.theme !== saved.theme || look.appearance !== saved.appearance;
     lookNote.textContent = changed ? "This page is previewing your choice. Save to apply it to the display." : "";
+  }
+
+  function themeName() {
+    var theme = themes.filter(function (t) { return t.id === look.theme; })[0];
+    return theme ? theme.name : "";
   }
 
   function gridSize() {
@@ -169,25 +185,92 @@
 
   // -- the small picture of the grid ---------------------------------------
 
+  function placed() {
+    return entries.filter(function (entry) { return entry.mode === "grid" && entry.col >= 1 && entry.row >= 1; });
+  }
+
+  /* The placements that overlap another or reach outside the grid. Saving would be refused. */
+  function clashing() {
+    var size = gridSize();
+    var owners = {};
+    placed().forEach(function (entry) {
+      cellsOf(entry).forEach(function (cell) { owners[cell] = (owners[cell] || 0) + 1; });
+    });
+    return placed().filter(function (entry) {
+      var outside = entry.col + entry.width - 1 > size.columns || entry.row + entry.height - 1 > size.rows;
+      return outside || cellsOf(entry).some(function (cell) { return owners[cell] > 1; });
+    });
+  }
+
+  function widgetOf(entry) {
+    return widgets.filter(function (w) { return w.id === entry.widget_id; })[0];
+  }
+
   function drawMap() {
     var size = gridSize();
+    var clashes = clashing();
     map.textContent = "";
     map.style.gridTemplateColumns = "repeat(" + size.columns + ", 1fr)";
     map.style.gridTemplateRows = "repeat(" + size.rows + ", 1fr)";
-    var owners = {};
-    var onGrid = entries.filter(function (entry) { return entry.mode === "grid" && entry.col >= 1 && entry.row >= 1; });
-    onGrid.forEach(function (entry) {
-      cellsOf(entry).forEach(function (cell) { owners[cell] = (owners[cell] || 0) + 1; });
-    });
-    onGrid.forEach(function (entry) {
-      var widget = widgets.filter(function (w) { return w.id === entry.widget_id; })[0];
-      var box = make("div", "", titleOf(widget, entry));
+    placed().forEach(function (entry) {
+      var box = make("div", "", titleOf(widgetOf(entry), entry));
       box.style.gridColumn = entry.col + " / span " + entry.width;
       box.style.gridRow = entry.row + " / span " + entry.height;
-      var outside = entry.col + entry.width - 1 > size.columns || entry.row + entry.height - 1 > size.rows;
-      if (outside || cellsOf(entry).some(function (cell) { return owners[cell] > 1; })) { box.dataset.clash = "true"; }
+      if (clashes.indexOf(entry) !== -1) { box.dataset.clash = "true"; }
+      if (entry === selected) { box.dataset.selected = "true"; }
+      box.addEventListener("click", function () { select(entry); });
       map.appendChild(box);
     });
+  }
+
+  // -- the list of what is in use ------------------------------------------
+
+  function inUse(entry) { return entry.mode !== "off"; }
+
+  function whereText(entry) {
+    if (entry.mode !== "grid") { return MODE_TEXT.fullscreen; }
+    var text = entry.col + "," + entry.row;
+    if (entry.width > 1 || entry.height > 1) { text += " · " + entry.width + "×" + entry.height; }
+    return text;
+  }
+
+  function buildItem(name, detail, target) {
+    var item = make("button", "fg-settings-item");
+    item.type = "button";
+    item.appendChild(make("span", "fg-settings-item-name", name));
+    item.appendChild(make("span", "fg-settings-item-detail", detail));
+    if (target === selected) { item.setAttribute("aria-current", "true"); }
+    item.addEventListener("click", function () { select(target); });
+    return item;
+  }
+
+  function renderList() {
+    var size = gridSize();
+    var clashes = clashing();
+    list.textContent = "";
+    [["look", "Look", themeName()], ["grid", "Grid", size.columns + " × " + size.rows], ["add", "+ Add widget", ""]].forEach(function (part) {
+      var item = buildItem(part[1], part[2], part[0]);
+      item.dataset.item = part[0];
+      list.appendChild(item);
+    });
+    var addItem = list.lastChild;
+    widgets.forEach(function (widget) {
+      entriesOf(widget).filter(inUse).forEach(function (entry) {
+        var item = buildItem(titleOf(widget, entry), whereText(entry), entry);
+        item.dataset.widget = widget.id;
+        item.dataset.mode = entry.mode;
+        if (clashes.indexOf(entry) !== -1) { item.dataset.clash = "true"; }
+        list.insertBefore(item, addItem);
+      });
+    });
+  }
+
+  /* Open a panel. On a phone the panel takes the place of the list until Back. */
+  function select(target) {
+    selected = target;
+    page.dataset.pane = "detail";
+    render();
+    window.scrollTo(0, 0);
   }
 
   // -- one setting field ---------------------------------------------------
@@ -275,7 +358,7 @@
     }
   }
 
-  // -- one card per entry --------------------------------------------------
+  // -- the open panel ------------------------------------------------------
 
   function buildCard(widget, entry) {
     var card = make("section", "fg-settings-card");
@@ -302,29 +385,23 @@
       input.type = "number";
       input.min = "1";
       input.dataset.field = pair[0];
+      input.value = entry[pair[0]] === null ? "" : entry[pair[0]];
       input.addEventListener("input", function () {
         var number = Math.floor(Number(input.value));
-        if (number >= 1) { entry[pair[0]] = number; drawMap(); }
+        if (number >= 1) { entry[pair[0]] = number; renderList(); drawMap(); }
       });
       label.appendChild(input);
       position.appendChild(label);
     });
+    position.hidden = entry.mode !== "grid";
     card.appendChild(position);
-
-    function showPosition() {
-      position.hidden = entry.mode !== "grid";
-      Array.prototype.forEach.call(position.querySelectorAll("input"), function (input) {
-        input.value = entry[input.dataset.field] === null ? "" : entry[input.dataset.field];
-      });
-    }
-    showPosition();
+    if (entry.mode === "grid") { card.appendChild(map); }   // the picture, next to the numbers it shows
 
     mode.addEventListener("change", function () {
       entry.mode = mode.value;
       if (entry.mode === "grid") { putOnGrid(entry); }
-      card.dataset.mode = entry.mode;
-      showPosition();
-      drawMap();
+      render();
+      container.querySelector(".fg-settings-mode").focus();
     });
 
     widget.settings.forEach(function (spec) { card.appendChild(buildField(entry, spec)); });
@@ -339,40 +416,63 @@
       card.appendChild(setup);
     }
 
-    if (entriesOf(widget).indexOf(entry) > 0) {
-      var remove = make("button", "fg-btn fg-btn--remove", "Remove");
-      remove.type = "button";
-      remove.addEventListener("click", function () {
+    var remove = make("button", "fg-btn fg-btn--remove", "Remove");
+    remove.type = "button";
+    remove.addEventListener("click", function () {
+      if (entriesOf(widget).length === 1) {
+        entry.mode = "off";   // kept in the file, switched off, so its settings are there if it is added back
+      } else {
         entries.splice(entries.indexOf(entry), 1);
-        render();
-      });
-      card.appendChild(remove);
+      }
+      select("add");
+    });
+    card.appendChild(remove);
+    return card;
+  }
+
+  /* Put a widget into use and open its panel. */
+  function addWidget(widget) {
+    var mine = entriesOf(widget);
+    var entry = mine.filter(function (candidate) { return !inUse(candidate); })[0];
+    if (entry) {
+      entry.mode = "grid";   // removed earlier: it comes back with its settings, where it was
+      putOnGrid(entry);
+    } else {
+      entry = newEntry(widget, "grid");
+      // Keep a widget's entries together: the file order decides which is "<id>-2".
+      var at = mine.length ? entries.indexOf(mine[mine.length - 1]) + 1 : entries.length;
+      entries.splice(at, 0, entry);
     }
+    select(entry);
+  }
+
+  function buildAddCard() {
+    var card = make("section", "fg-settings-card fg-settings-add");
+    card.appendChild(make("h2", "", "Add widget"));
+    var offered = 0;
+    widgets.forEach(function (widget) {
+      var used = entriesOf(widget).some(inUse);
+      if (used && !widget.multiple) { return; }
+      var add = make("button", "fg-btn fg-btn--add", used ? "Another " + widget.name : widget.name);
+      add.type = "button";
+      add.dataset.widget = widget.id;
+      add.addEventListener("click", function () { addWidget(widget); });
+      card.appendChild(add);
+      offered += 1;
+    });
+    if (!offered) { card.appendChild(make("p", "fg-settings-help", "Every installed widget is in use.")); }
     return card;
   }
 
   function render() {
-    container.textContent = "";
-    widgets.forEach(function (widget) {
-      entriesOf(widget).forEach(function (entry) { container.appendChild(buildCard(widget, entry)); });
-      if (widget.multiple) {
-        var actions = make("div", "fg-settings-actions");
-        var add = make("button", "fg-btn fg-btn--add", "Add another " + widget.name);
-        add.type = "button";
-        add.dataset.widget = widget.id;
-        add.addEventListener("click", function () {
-          var mine = entriesOf(widget);
-          var entry = newEntry(widget, "grid");
-          // Keep a widget's entries together: the file order decides which is "<id>-2".
-          entries.splice(entries.indexOf(mine[mine.length - 1]) + 1, 0, entry);
-          render();
-          var cards = container.querySelectorAll('.fg-settings-card[data-widget="' + widget.id + '"]');
-          cards[cards.length - 1].scrollIntoView({ block: "center" });
-        });
-        actions.appendChild(add);
-        container.appendChild(actions);
-      }
-    });
+    if (typeof selected === "object" && (entries.indexOf(selected) === -1 || !inUse(selected))) { selected = "add"; }
+    renderList();
+    lookCard.hidden = selected !== "look";
+    gridCard.hidden = selected !== "grid";
+    container.textContent = "";   // this lets go of the map too, if a widget's panel held it
+    if (selected === "grid") { gridCard.appendChild(map); }
+    if (selected === "add") { container.appendChild(buildAddCard()); }
+    if (typeof selected === "object") { container.appendChild(buildCard(widgetOf(selected), selected)); }
     drawMap();
   }
 
@@ -383,10 +483,14 @@
     look = { theme: view.theme, appearance: view.appearance };
     previewLook();
     renderLook();
+    // The entries are about to be replaced (a save answers with the file as it now stands):
+    // remember which placement is open by its widget and its place among that widget's entries.
+    var open = typeof selected === "object" ? { id: selected.widget_id, index: entriesOf({ id: selected.widget_id }).indexOf(selected) } : null;
     widgets = view.widgets;
     columnsInput.value = view.grid.columns;
     rowsInput.value = view.grid.rows;
     entries = view.entries.map(function (entry) { return JSON.parse(JSON.stringify(entry)); });
+    if (open) { selected = entriesOf(open)[open.index] || "add"; }
     widgets.forEach(function (widget) {
       if (entriesOf(widget).length === 0) {
         // Not in the file yet. Today such a widget can still take the full screen, unless it is
@@ -433,8 +537,14 @@
   }
 
   saveButton.addEventListener("click", save);
-  columnsInput.addEventListener("input", drawMap);
-  rowsInput.addEventListener("input", drawMap);
+  [columnsInput, rowsInput].forEach(function (input) {
+    input.addEventListener("input", function () { renderList(); drawMap(); });
+  });
+  backButton.addEventListener("click", function () {
+    page.dataset.pane = "list";
+    var current = list.querySelector('[aria-current="true"]');
+    if (current) { current.focus(); }
+  });
 
   function start() {
     fetch("/api/settings", { cache: "no-store" })
