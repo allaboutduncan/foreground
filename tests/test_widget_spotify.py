@@ -156,6 +156,7 @@ def spotify_app(make_builtin_app, tmp_path, settings=SETTINGS, connected=True, m
     module.opener = Spotify()
     now = [10_000.0]
     module.clock = lambda: now[0]
+    module.app_client = app.test_client()  # a second client, for a request made while another is under way
     return app.test_client(), module, now
 
 
@@ -647,7 +648,8 @@ def test_nothing_is_fetched_without_a_client_id_and_secret(make_builtin_app, tmp
     c, module, now = spotify_app(make_builtin_app, tmp_path, {"client_id": "cid"}, connected=False)
     module.poll()
     assert module.opener.calls == []
-    assert state(c) == {"configured": False, "connected": False, "playing": False, "track": None, "recent": [], "now": 10_000.0, "stale": False, "error": None}
+    assert state(c) == {"configured": False, "connected": False, "playing": False, "track": None, "recent": [], "now": 10_000.0,
+                        "stale": False, "error": None, "forbidden": False}
 
 
 def test_nothing_is_fetched_until_someone_signs_in(fresh):
@@ -870,3 +872,126 @@ def test_each_theme_styles_spotify_as_it_styles_jellyfin(theme):
     assert jellyfin, "the theme styles jellyfin"
     for line in jellyfin:
         assert line.replace('data-widget="jellyfin"', 'data-widget="spotify"').replace(".jf-", ".sp-").replace("jf-", "sp-") in css, line
+
+
+# ---- found in review ----
+
+def test_a_sign_in_that_cannot_be_saved_is_refused_with_a_message(fresh, tmp_path, monkeypatch):
+    c, module, now = fresh
+    monkeypatch.setattr(module.os, "replace", lambda *a: (_ for _ in ()).throw(OSError("read-only file system")))
+    state = state_of(start(c).get_json()["url"])
+    response = finish(c, f"{LOOPBACK}?code=good-code&state={state}")
+    assert response.status_code == 400 and "could not be saved" in response.get_json()["error"]
+    assert status(c)["connected"] is False and stored(tmp_path) is None
+
+
+def test_a_callback_whose_sign_in_cannot_be_saved_says_so(fresh, monkeypatch):
+    c, module, now = fresh
+    monkeypatch.setattr(module.os, "replace", lambda *a: (_ for _ in ()).throw(OSError("disk full")))
+    state = state_of(start(c, redirect=HTTPS_REDIRECT).get_json()["url"])
+    response = c.get(f"{ROOT}/callback?code=good-code&state={state}")
+    assert response.status_code == 302 and response.headers["Location"].endswith("result=unsaved")
+
+
+def test_a_new_refresh_token_that_cannot_be_saved_is_still_used(sp, monkeypatch):
+    c, module, now = sp
+    module.opener.rotate = True
+    monkeypatch.setattr(module.os, "replace", lambda *a: (_ for _ in ()).throw(OSError("disk full")))
+    module.opener.playing = now_playing(track())
+    module.poll()
+    now[0] += 10
+    module.poll()
+    assert state(c)["playing"] is True and state(c)["error"] is None and len(module.opener.to(TOKEN_URL)) == 1
+    now[0] += 4000
+    module.poll()
+    assert state(c)["playing"] is True and len(module.opener.to(TOKEN_URL)) == 2
+
+
+def _in_time(fn, seconds=3):
+    import threading
+    box = {}
+    thread = threading.Thread(target=lambda: box.update(result=fn()), daemon=True)
+    thread.start()
+    thread.join(seconds)
+    return box.get("result")
+
+
+def test_pages_are_answered_while_spotify_is_slow_to_answer_a_poll(sp):
+    import threading
+    c, module, now = sp
+    module.opener.playing = now_playing(track())
+    module.poll()
+    entered, release, real = threading.Event(), threading.Event(), Spotify.__call__
+
+    class Slow(Spotify):
+        def __call__(self, request, timeout=None):
+            entered.set()
+            release.wait(10)
+            return real(self, request, timeout)
+
+    module.opener.__class__ = Slow
+    now[0] += 4000  # the access token is due too, so the poll is stuck in the refresh
+    poller = threading.Thread(target=module.poll, daemon=True)
+    poller.start()
+    assert entered.wait(3)
+    try:
+        answer = _in_time(lambda: c.get(URL).get_json())
+        connect = _in_time(lambda: c.get(ROOT + "/connect/status?instance=spotify").get_json())
+    finally:
+        release.set()
+        poller.join(5)
+    assert answer is not None and connect == {"configured": True, "connected": True, "name": "Phillip"}
+
+
+def test_pages_are_answered_while_a_sign_in_is_being_exchanged(fresh):
+    import threading
+    c, module, now = fresh
+    state = state_of(start(c).get_json()["url"])
+    entered, release, real = threading.Event(), threading.Event(), Spotify.__call__
+
+    class Slow(Spotify):
+        def __call__(self, request, timeout=None):
+            entered.set()
+            release.wait(10)
+            return real(self, request, timeout)
+
+    module.opener.__class__ = Slow
+    finisher = threading.Thread(target=lambda: finish(c, f"{LOOPBACK}?code=good-code&state={state}"), daemon=True)
+    finisher.start()
+    assert entered.wait(3)
+    try:
+        answer = _in_time(lambda: module.app_client.get(ROOT + "/connect/status?instance=spotify").get_json())
+    finally:
+        release.set()
+        finisher.join(5)
+    assert answer == {"configured": True, "connected": False, "name": ""}
+    assert status(c)["connected"] is True
+
+
+def test_an_account_spotify_will_not_serve_is_explained(sp):
+    c, module, now = sp
+    module.opener.status = 403
+    module.poll()
+    result = state(c)
+    assert result["forbidden"] is True and "User Management" in result["error"] and "Premium" in result["error"]
+    module.opener.status = None
+    now[0] += 10
+    module.poll()
+    assert state(c)["forbidden"] is False and state(c)["error"] is None
+
+
+def test_an_error_raised_with_a_token_in_its_text_is_not_repeated(sp, caplog):
+    c, module, now = sp
+    real = Spotify.__call__
+
+    class Leaky(Spotify):
+        def __call__(self, request, timeout=None):
+            if request.full_url.startswith(API):
+                raise ValueError("Invalid header value b'Bearer access-token-1'")
+            return real(self, request, timeout)
+
+    module.opener.__class__ = Leaky
+    with caplog.at_level("DEBUG"):
+        module.poll()
+    text = c.get(URL).get_data(as_text=True)
+    assert state(c)["error"] and not any(secret in text + caplog.text for secret in SECRETS)

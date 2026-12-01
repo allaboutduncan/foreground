@@ -62,6 +62,18 @@ def _str(value) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
+class Problem(Exception):
+    """Something this backend found wrong. Its text is ours, so it is safe to show and to log."""
+
+
+class Forbidden(Problem):
+    """Spotify answered 403: it knows the account and will not serve it."""
+
+    def __init__(self):
+        super().__init__("Spotify will not serve this account (403). Add the account under User Management in your "
+                         "Spotify app, and check that the app's owner has Spotify Premium.")
+
+
 class SlowDown(Exception):
     """Spotify answered 429. `seconds` is how long it asked us to wait, or None when it did not say."""
 
@@ -156,11 +168,17 @@ def setup(ctx):
 
     store = {}      # instance_id -> what was last learned for it
     changed = []    # instance ids whose frontends need telling
+    # Three locks, so that no page waits on Spotify. `lock` guards the dictionaries below and is never
+    # held across a request. `refresh_lock` makes token renewal one at a time, and `poll_lock` does the
+    # same for polls; both are held across requests, and no route takes either.
     lock = threading.RLock()
+    refresh_lock = threading.Lock()
+    poll_lock = threading.Lock()
     tokens_path = ctx.data_dir / "tokens.json"
     tokens = {}     # token key -> {"refresh_token", "name"}; mirrors the file
     access = {}     # token key -> {"token", "expires_at"}
     pending = {}    # state -> {"instance", "redirect_uri", "expires_at"}
+    unsaved = []    # non-empty once a failed save has been logged, so it is said once
 
     def load_tokens() -> None:
         try:
@@ -171,15 +189,24 @@ def setup(ctx):
             if isinstance(entry, dict) and _str(entry.get("refresh_token")):
                 tokens[key] = {"refresh_token": entry["refresh_token"], "name": _str(entry.get("name"))}
 
-    def save_tokens() -> None:
-        scratch = tokens_path.with_suffix(".tmp")
-        scratch.write_text(json.dumps(tokens), encoding="utf-8")
-        os.replace(scratch, tokens_path)
+    def save_tokens() -> bool:
+        """Write the sign-ins to disk. False when the data folder cannot be written."""
+        try:
+            scratch = tokens_path.with_suffix(".tmp")
+            scratch.write_text(json.dumps(tokens), encoding="utf-8")
+            os.replace(scratch, tokens_path)
+        except OSError as exc:
+            if not unsaved:
+                ctx.log.warning("spotify sign-ins could not be saved to %s: %s", tokens_path.name, type(exc).__name__)
+                unsaved.append(True)
+            return False
+        del unsaved[:]
+        return True
 
     load_tokens()
 
     def token_call(settings: dict, **form) -> dict:
-        """Ask the accounts service for tokens. Raises Refused, ValueError or a network error."""
+        """Ask the accounts service for tokens. Raises Refused, Problem or a network error."""
         basic = base64.b64encode(f"{_str(settings.get('client_id'))}:{_str(settings.get('client_secret'))}".encode()).decode()
         req = urllib.request.Request(TOKEN_URL, data=urllib.parse.urlencode(form).encode(), method="POST", headers={
             "Authorization": f"Basic {basic}", "Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"})
@@ -191,7 +218,7 @@ def setup(ctx):
         if isinstance(answer, dict) and _str(answer.get("error")):
             raise Refused(answer["error"][:60])
         if status != 200 or not isinstance(answer, dict) or not _str(answer.get("access_token")):
-            raise ValueError(f"Spotify's sign-in service gave an answer that makes no sense (status {status})")
+            raise Problem(f"Spotify's sign-in service gave an answer that makes no sense (status {status})")
         return answer
 
     def remember_access(key: str, answer: dict, now: float) -> str:
@@ -204,26 +231,32 @@ def setup(ctx):
     def _access_token(settings: dict, now: float) -> str | None:
         """A working access token for this placement, or None when nobody has signed in."""
         key = token_key(settings)
-        with lock:  # one refresh at a time, so placements sharing a sign-in share the result
-            if key is None or key not in tokens:
-                return None
-            held = access.get(key)
-            if held and held["expires_at"] - now >= EXPIRY_MARGIN_SECONDS:
-                return held["token"]
+        with refresh_lock:  # one renewal at a time, so placements sharing a sign-in share the result
+            with lock:
+                if key is None or key not in tokens:
+                    return None
+                held = access.get(key)
+                if held and held["expires_at"] - now >= EXPIRY_MARGIN_SECONDS:
+                    return held["token"]
+                refresh_token = tokens[key]["refresh_token"]
             try:
-                answer = token_call(settings, grant_type="refresh_token", refresh_token=tokens[key]["refresh_token"])
+                answer = token_call(settings, grant_type="refresh_token", refresh_token=refresh_token)
             except Refused as exc:
                 if exc.error != "invalid_grant":
                     raise
                 ctx.log.warning("spotify sign-in for '%s' is no longer accepted; connect again", key.split("|", 1)[1] or "default")
-                tokens.pop(key, None)
-                access.pop(key, None)
-                save_tokens()
+                with lock:
+                    tokens.pop(key, None)
+                    access.pop(key, None)
+                    save_tokens()
                 return None
-            if _str(answer.get("refresh_token")) and answer["refresh_token"] != tokens[key]["refresh_token"]:
-                tokens[key]["refresh_token"] = answer["refresh_token"]
-                save_tokens()
-            return remember_access(key, answer, now)
+            with lock:
+                if key not in tokens:
+                    return None
+                if _str(answer.get("refresh_token")) and answer["refresh_token"] != tokens[key]["refresh_token"]:
+                    tokens[key]["refresh_token"] = answer["refresh_token"]
+                    save_tokens()  # if it cannot be written, the new token still serves until a restart
+                return remember_access(key, answer, now)
 
     def _forget_access(settings: dict) -> None:
         with lock:
@@ -246,27 +279,36 @@ def setup(ctx):
             for old in [s for s, entry in pending.items() if entry["expires_at"] <= now]:
                 del pending[old]
             entry = pending.pop(state, None) if state else None
-            if entry is None:
-                return None, "expired", "That sign-in has expired. Press Connect to Spotify and try again."
-            instance_id = entry["instance"]
-            settings = ctx.settings(instance_id)
-            key = token_key(settings)
-            if key is None:
-                return instance_id, "setup", "Save the Spotify client ID and secret in Settings first."
-            try:
-                answer = token_call(settings, grant_type="authorization_code", code=code, redirect_uri=entry["redirect_uri"])
-                if not _str(answer.get("refresh_token")):
-                    raise ValueError("Spotify's sign-in service gave no refresh token")
-            except Refused as exc:
-                ctx.log.warning("spotify sign-in for %s was refused: %s", instance_id, exc.error)
-                return instance_id, "refused", f"Spotify refused the sign-in ({exc.error}). Check the client ID and secret, then try again."
-            except Exception as exc:
-                ctx.log.warning("spotify sign-in for %s failed: %s", instance_id, type(exc).__name__)
-                return instance_id, "failed", "Spotify could not be reached, or gave an answer that makes no sense. Try again."
-            name = display_name(remember_access(key, answer, now))
+        if entry is None:
+            return None, "expired", "That sign-in has expired. Press Connect to Spotify and try again."
+        instance_id = entry["instance"]
+        settings = ctx.settings(instance_id)
+        key = token_key(settings)
+        if key is None:
+            return instance_id, "setup", "Save the Spotify client ID and secret in Settings first."
+        try:
+            answer = token_call(settings, grant_type="authorization_code", code=code, redirect_uri=entry["redirect_uri"])
+            if not _str(answer.get("refresh_token")):
+                raise Problem("Spotify's sign-in service gave no refresh token")
+        except Refused as exc:
+            ctx.log.warning("spotify sign-in for %s was refused: %s", instance_id, exc.error)
+            return instance_id, "refused", f"Spotify refused the sign-in ({exc.error}). Check the client ID and secret, then try again."
+        except Exception as exc:
+            ctx.log.warning("spotify sign-in for %s failed: %s", instance_id, type(exc).__name__)
+            return instance_id, "failed", "Spotify could not be reached, or gave an answer that makes no sense. Try again."
+        name = display_name(answer["access_token"])
+        with lock:
+            previous = tokens.get(key)
             tokens[key] = {"refresh_token": answer["refresh_token"], "name": name}
-            save_tokens()
-            return instance_id, "ok", name
+            if not save_tokens():  # a sign-in that would vanish at the next restart is not a sign-in
+                if previous is None:
+                    del tokens[key]
+                else:
+                    tokens[key] = previous
+                return instance_id, "unsaved", ("The sign-in worked but could not be saved on the server. "
+                                                "Check that Foreground can write to its data folder, then try again.")
+            remember_access(key, answer, now)
+        return instance_id, "ok", name
 
     def refuse(message: str):
         return jsonify({"error": message}), 400
@@ -362,27 +404,29 @@ def setup(ctx):
             except (TypeError, ValueError):
                 wait = None
             raise SlowDown(min(wait, 3600) if wait and wait > 0 else None)
+        if status == 403:
+            raise Forbidden()
         if status >= 400:
-            raise ValueError(f"Spotify answered with status {status}")
+            raise Problem(f"Spotify answered with status {status}")
         if status == 204 or not body.strip():
             return None
         try:
             return json.loads(body.decode("utf-8"))
         except ValueError:
-            raise ValueError("Spotify's answer is not JSON") from None
+            raise Problem("Spotify's answer is not JSON") from None
 
     def playing_now(entry: dict, settings: dict, now: float) -> dict | None:
         answer = ask(settings, now, "/me/player/currently-playing", additional_types="episode")
         if answer is None:
             return None
         if not isinstance(answer, dict):
-            raise ValueError("Spotify's answer is not what is playing")
+            raise Problem("Spotify's answer is not what is playing")
         item = answer.get("item")
         if item is None:
             return None  # nothing, or an advert
         track = describe(item)
         if track is None:
-            raise ValueError("Spotify's answer has no item that can be shown")
+            raise Problem("Spotify's answer has no item that can be shown")
         position, paused = _seconds(answer.get("progress_ms")), answer.get("is_playing") is not True
         key = (track["title"], track["artist"], track["album"])
         if not paused:
@@ -399,7 +443,7 @@ def setup(ctx):
         answer = ask(settings, now, "/me/player/recently-played", limit=count)
         items = answer.get("items") if isinstance(answer, dict) else None
         if not isinstance(items, list):
-            raise ValueError("Spotify's answer has no list of tracks")
+            raise Problem("Spotify's answer has no list of tracks")
         recent = []
         for item in items:
             described = describe(item.get("track")) if isinstance(item, dict) else None
@@ -422,16 +466,22 @@ def setup(ctx):
         count = _number(settings, "recent_count", 5, 0, MAX_RECENT)
         try:
             track = playing_now(entry, settings, now)
-            entry.update(track=track, fetched_at=now, error=None)
+            entry.update(track=track, fetched_at=now, error=None, forbidden=False)
             due = entry["recent_at"] is None or now - entry["recent_at"] >= RECENT_EVERY_SECONDS
             if not track and count and due:
                 entry.update(recent=recent_tracks(settings, now, count), recent_at=now)
         except LookupError:  # the sign-in is gone; the page says to connect again
-            entry.update(track=None, recent=[], fetched_at=None, error=None, recent_at=None)
+            entry.update(track=None, recent=[], fetched_at=None, error=None, recent_at=None, forbidden=False)
         except Exception as exc:  # unreachable, told to slow down, nonsense
             if isinstance(exc, SlowDown):
                 entry["next_at"] = now + (exc.seconds or wait)
-            error = str(exc) if isinstance(exc, (ValueError, SlowDown, Refused)) else f"{type(exc).__name__}: {exc}"
+            if isinstance(exc, (Problem, SlowDown, Refused)):
+                error = str(exc)
+            elif isinstance(exc, OSError):  # the network; its text names an address, never a credential
+                error = f"{type(exc).__name__}: {exc}"
+            else:  # text this backend did not write is not repeated: it could quote a request header
+                error = f"Spotify could not be asked ({type(exc).__name__})"
+            entry["forbidden"] = isinstance(exc, Forbidden)
             if error != entry["error"]:  # say it once, not every few seconds
                 ctx.log.warning("spotify fetch failed for %s: %s", instance_id, error)
             entry["error"] = error
@@ -455,6 +505,7 @@ def setup(ctx):
             "now": now,
             "stale": bool(connected and fetched_at is not None and entry.get("error")),
             "error": entry.get("error") if connected else None,
+            "forbidden": bool(connected and entry.get("forbidden")),
         }
 
     def differs(before: dict | None, after: dict) -> bool:
@@ -474,11 +525,12 @@ def setup(ctx):
         """Ask Spotify for every placement that is due. force asks now, whatever poll_seconds says."""
         for instance_id in ctx.instances():
             settings = ctx.settings(instance_id)
-            with lock:
+            with poll_lock:  # across the requests; pages do not wait on this one
                 try:
                     update(instance_id, settings, clock(), force)
                 except Exception as exc:  # one placement must not stop the others
                     ctx.log.error("spotify update failed for %s: %s", instance_id, type(exc).__name__)
+            with lock:
                 current = view(instance_id)
                 entry = store.get(instance_id) or {}
                 rolling = current["playing"] and not current["track"]["paused"]

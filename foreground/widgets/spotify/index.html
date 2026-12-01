@@ -224,6 +224,7 @@
         }
         return;
       }
+      if (result.forbidden) { say("error", "Spotify will not serve this account. Check the user list of your Spotify app"); return; }
       say(result.error ? "error" : "idle", result.error ? "Spotify is unavailable" : "Nothing playing");
     }
 

@@ -288,6 +288,7 @@ Things to know:
 
 - **The sign-in lapses after about 6 months.** Spotify does not extend it. The card then reads "Connect to Spotify in Settings"; connect again the same way.
 - **More than one account:** add another Spotify widget, give each one a different **Account name** (`account`), and connect each. Placements with the same client ID and account name share one sign-in.
+- **"Spotify will not serve this account"** on the card means Spotify answered 403: the account is not under the app's User Management, or the app's owner has no Premium.
 - The screen's browser loads covers from Spotify's image servers, so it needs internet access.
 
 ### Planned companions

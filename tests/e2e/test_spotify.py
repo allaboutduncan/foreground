@@ -212,3 +212,11 @@ def test_the_connect_page_wears_the_chosen_theme(page, make_sp, theme):
     expect(page.locator("html")).to_have_attribute("data-theme", "light")
     expect(page.locator("body")).to_have_css("background-color", wanted[0])
     expect(page.locator("body")).to_have_css("color", wanted[1])
+
+
+def test_an_account_spotify_will_not_serve_is_named_on_the_card(page, live_sp):
+    live_sp.sp.status = 403
+    live_sp.module.poll(force=True)
+    page.goto(live_sp.url)
+    expect(frame(page).locator("html")).to_have_attribute("data-sp-state", "error")
+    expect(frame(page).locator(".sp-empty")).to_have_text("Spotify will not serve this account. Check the user list of your Spotify app")

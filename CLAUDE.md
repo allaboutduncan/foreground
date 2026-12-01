@@ -143,6 +143,15 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - `"meeting": {}` is not treated as a meeting.
 - The status widget's silence check uses wall-clock time, not a monotonic clock.
 
+- A LAN user can fill the Spotify sign-in's pending list: `connect/start` has no cap (entries last 10 minutes).
+- A Spotify sign-in is bound to an instance id between Connect and Finish; rearranging placements in
+  between can store it under another placement's `account` name.
+- A failed https Spotify callback with an unknown state returns to the connect page without an
+  instance; that page then shows the first placement and its Connect button is refused.
+- The manifest `setup` path check accepts a trailing newline (a dead link, nothing worse).
+- Double-clicking Finish on the Spotify connect page can show "Connected" beside "expired".
+- A second Spotify poll waits for the first; with Spotify slow, a forced poll can queue behind the timer's.
+
 ## Never verified
 
 - The weather widget has only run against a hand-written sample response.
