@@ -1,7 +1,6 @@
 import io
 import json
 import re
-import sys
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -13,33 +12,47 @@ from foreground import PACKAGE_DIR
 BUILTIN_WIDGETS = PACKAGE_DIR / "widgets"
 
 CONFIG = """
+connections:
+  home_assistant: {url: ha.local, token: abc}
 widgets:
-  - {id: calendar, col: 1, row: 1, settings: {address: 10.0.0.5, max_events: 2, title: Work}}
+  - {id: calendar, col: 1, row: 1, settings: {calendars: [calendar.work, calendar.family], max_events: 2, title: Work}}
   - {id: calendar, col: 2, row: 1}
+  - {id: calendar, col: 3, row: 1, settings: {calendars: [calendar.family]}}
 """
 
 
-def pi_state():
+def ha_events():
+    """What Home Assistant answers for each calendar, by its entity id."""
     now = datetime.now(timezone.utc).astimezone()
-    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    tomorrow = (now + timedelta(days=1)).date()
 
-    def event(title, start, end, all_day=False):
-        return {"title": title, "start": start.isoformat(), "end": end.isoformat(), "all_day": all_day}
+    def event(title, start, end):
+        return {"summary": title, "start": {"dateTime": start.isoformat()}, "end": {"dateTime": end.isoformat()}}
 
-    return {"now": now.isoformat(), "events": [
-        event("Design review", now - timedelta(minutes=20), now + timedelta(minutes=20)),
-        event("<b>Standup</b>", now + timedelta(minutes=40), now + timedelta(minutes=55)),
-        event("Planning", now + timedelta(minutes=70), now + timedelta(minutes=100)),
-        event("Offsite", midnight + timedelta(days=1), midnight + timedelta(days=2), all_day=True),
-    ]}
+    return {
+        "calendar.work": [
+            event("Design review", now - timedelta(minutes=20), now + timedelta(minutes=20)),
+            event("Planning", now + timedelta(minutes=70), now + timedelta(minutes=100)),
+        ],
+        "calendar.family": [
+            event("<b>Standup</b>", now + timedelta(minutes=40), now + timedelta(minutes=55)),
+            {"summary": "Offsite", "start": {"date": tomorrow.isoformat()}, "end": {"date": (tomorrow + timedelta(days=1)).isoformat()}},
+        ],
+    }
 
 
 @pytest.fixture
-def live_calendar(make_live):
+def live_calendar(make_live, monkeypatch):
+    from foreground import connections
+
     live = make_live(config_text=CONFIG, widget_dirs=[BUILTIN_WIDGETS])
-    module = sys.modules["foreground_widget_calendar"]
-    live.payload = pi_state()
-    module.opener = lambda request, timeout=None: io.BytesIO(json.dumps(live.payload).encode())
+    live.payload = ha_events()
+
+    def opener(request, timeout=None):
+        entity = request.full_url.split("/api/calendars/")[1].split("?")[0]
+        return io.BytesIO(json.dumps(live.payload[entity]).encode())
+
+    monkeypatch.setattr(connections, "opener", opener)
     return live
 
 
@@ -79,25 +92,52 @@ def test_fullscreen_shows_every_event_the_next_one_large_and_day_headings(page, 
     expect(f.locator('.cal-event[data-all-day="true"] .cal-time')).to_have_text("All day")
 
 
-def test_card_without_an_address_says_where_to_set_it(page, live_calendar):
+def test_card_without_calendars_says_where_to_choose_them(page, live_calendar):
     page.goto(live_calendar.url)
     f = frame(page, "calendar-2")
     expect(f.locator(".cal-title")).to_have_text("Calendar")
-    expect(f.locator(".cal-empty")).to_have_text("Add your status-pi address in Settings")
+    expect(f.locator(".cal-empty")).to_have_text("Choose calendars in Settings")
     expect(f.locator(".cal-event")).to_have_count(0)
 
 
+def test_card_without_the_connection_says_where_to_set_it_up(page, make_live):
+    live = make_live(config_text="widgets:\n  - {id: calendar, col: 1, row: 1, settings: {calendars: [calendar.work]}}\n",
+                     widget_dirs=[BUILTIN_WIDGETS])
+    page.goto(live.url)
+    expect(frame(page, "calendar").locator(".cal-empty")).to_have_text("Connect Home Assistant in Settings")
+
+
+def test_rows_say_which_calendar_they_came_from_when_there_is_more_than_one(page, live_calendar):
+    page.goto(live_calendar.url)
+    f = frame(page, "calendar")
+    rows = f.locator(".cal-event")
+    expect(rows).to_have_count(4)
+    expect(f.locator("html")).to_have_attribute("data-calendars", "many")
+    expect(rows.nth(0)).to_have_attribute("data-calendar", "1")   # Design review, from calendar.work
+    expect(rows.nth(1)).to_have_attribute("data-calendar", "2")   # Standup, from calendar.family
+    expect(rows.nth(0).locator(".cal-mark")).to_be_visible()
+    first = rows.nth(0).locator(".cal-mark").evaluate("e => getComputedStyle(e).backgroundColor")
+    second = rows.nth(1).locator(".cal-mark").evaluate("e => getComputedStyle(e).backgroundColor")
+    assert first != second
+    # One calendar: nothing to tell apart, so no markers.
+    single = frame(page, "calendar-3")
+    expect(single.locator(".cal-event")).to_have_count(2)
+    expect(single.locator("html")).to_have_attribute("data-calendars", "one")
+    expect(single.locator(".cal-mark").first).to_be_hidden()
+
+
 def test_empty_calendar_says_nothing_is_coming_up(page, live_calendar):
-    live_calendar.payload["events"] = []
+    live_calendar.payload = {"calendar.work": [], "calendar.family": []}
     page.goto(live_calendar.url)
     expect(frame(page, "calendar").locator(".cal-empty")).to_have_text("Nothing coming up")
 
 
 def test_rows_that_do_not_fit_are_left_out_rather_than_cut_off(page, live_calendar):
     now = datetime.now(timezone.utc).astimezone()
-    live_calendar.payload["events"] = [
-        {"title": f"Meeting {n}", "start": (now + timedelta(minutes=10 * n)).isoformat(),
-         "end": (now + timedelta(minutes=10 * n + 5)).isoformat(), "all_day": False}
+    live_calendar.payload["calendar.family"] = []
+    live_calendar.payload["calendar.work"] = [
+        {"summary": f"Meeting {n}", "start": {"dateTime": (now + timedelta(minutes=10 * n)).isoformat()},
+         "end": {"dateTime": (now + timedelta(minutes=10 * n + 5)).isoformat()}}
         for n in range(1, 11)
     ]
     page.goto(live_calendar.url)

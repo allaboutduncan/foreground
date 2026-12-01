@@ -1,42 +1,22 @@
-"""Calendar widget backend: the events a status-pi (https://github.com/allaboutduncan/status-pi) already has.
+"""Calendar widget backend: what is coming up on one or more Home Assistant calendars.
 
-A status-pi reads one calendar, from Home Assistant or an ICS address, and lists its coming events
-in GET /api/state. This widget asks for that list, so Foreground needs no Home Assistant token and
-always shows the calendar chosen on the status-pi. How far ahead it sees is the status-pi's
-"lookahead_hours".
+The calendars are named in the "calendars" setting (calendar.work, calendar.family) and read through
+the Home Assistant connection set up on the settings page. Their events are merged into one agenda;
+each event carries the number of the calendar it came from, counted from 1 in the order of the setting.
 """
-import json
 import threading
 import time
-import urllib.parse
-import urllib.request
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from flask import abort, jsonify, request
 
-# Module level so tests can replace them.
+# Module level so tests can replace it.
 clock = time.time
-opener = urllib.request.urlopen
 
-TIMEOUT_SECONDS = 5
-STATUS_PI_PORT = 8080
 MAX_EVENTS = 50
 UNTITLED = "Busy"
-
-
-def state_url(address: str) -> str | None:
-    """Where a status-pi serves its state. None for an empty address; raises ValueError for a bad one."""
-    address = (address or "").strip().rstrip("/")
-    if not address:
-        return None
-    bare = "://" not in address
-    parts = urllib.parse.urlsplit("http://" + address if bare else address)
-    if parts.scheme not in ("http", "https") or not parts.hostname:
-        raise ValueError(f"'{address}' is not an address")
-    host = parts.netloc
-    if bare and parts.port is None:
-        host += f":{STATUS_PI_PORT}"
-    return f"{parts.scheme}://{host}/api/state"
+DEFAULT_DAYS = 2
+MAX_DAYS = 60
 
 
 def _when(value):
@@ -47,15 +27,10 @@ def _when(value):
     return moment if moment.tzinfo else None
 
 
-def agenda(payload: object, show_all_day: bool) -> dict:
-    """Reduce a status-pi answer to the events still to come, soonest first. Raises ValueError when it is not one."""
-    if not isinstance(payload, dict) or not isinstance(payload.get("events"), list):
-        raise ValueError("the answer has no list of events; is this address a status-pi?")
-    now = _when(payload.get("now"))
-    if now is None:
-        raise ValueError("the answer has no time; is this address a status-pi?")
+def agenda(events: object, now: datetime, show_all_day: bool) -> dict:
+    """The events still to come, soonest first. Anything that cannot be read is left out."""
     found = []
-    for event in payload["events"]:
+    for event in events if isinstance(events, list) else []:
         if not isinstance(event, dict):
             continue
         start, end = _when(event.get("start")), _when(event.get("end"))
@@ -65,25 +40,35 @@ def agenda(payload: object, show_all_day: bool) -> dict:
         title = event.get("title")
         found.append((start, not all_day, {
             "title": title.strip() if isinstance(title, str) and title.strip() else UNTITLED,
-            "start": event["start"], "end": event["end"], "all_day": all_day,
+            "start": event["start"], "end": event["end"], "all_day": all_day, "calendar": event.get("calendar"),
         }))
     found.sort(key=lambda item: item[:2])
-    return {"now": payload["now"], "events": [item[2] for item in found[:MAX_EVENTS]]}
+    return {"now": now.isoformat(), "events": [item[2] for item in found[:MAX_EVENTS]]}
 
 
 def setup(ctx):
-    cache = {}  # instance_id -> {"payload", "fetched_at", "source"}
+    cache = {}  # instance_id -> {"source", "fetched_at", "good_at", "events": {calendar: [event]}, "error", "failed"}
     lock = threading.Lock()
 
-    def fetch(url: str, token: str) -> dict:
-        ask = urllib.request.Request(url, headers={"X-Auth-Token": token} if token else {})
-        with opener(ask, timeout=TIMEOUT_SECONDS) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-        agenda(payload, True)  # refuse an answer that is not a status-pi before it is cached
-        return payload
+    def answer(data, missing=None, stale=False, fetched_at=None, error=None, calendars=0):
+        return jsonify({
+            "data": data, "configured": missing is None, "missing": missing, "stale": stale,
+            "fetched_at": fetched_at, "error": error, "calendars": calendars,
+        })
 
-    def answer(data, configured=True, stale=False, fetched_at=None, error=None):
-        return jsonify({"data": data, "configured": configured, "stale": stale, "fetched_at": fetched_at, "error": error})
+    def read(ha, calendars: list, now: datetime, days: int, entry: dict) -> None:
+        """Ask for each calendar. One that fails keeps what it gave before; the others are still shown."""
+        errors = []
+        for number, calendar in enumerate(calendars, start=1):
+            try:
+                events = ha.calendar_events(calendar, now, now + timedelta(days=days))
+            except Exception as exc:  # unreachable, wrong token, no such calendar
+                ctx.log.warning("calendar %s could not be read: %s", calendar, exc)
+                errors.append(f"{calendar}: {type(exc).__name__}: {exc}")
+                continue
+            entry["events"][calendar] = [dict(event, calendar=number) for event in events]
+        entry["error"] = "; ".join(errors) or None
+        entry["failed"] = len(errors)
 
     @ctx.blueprint.get("/events")
     def events():
@@ -92,30 +77,42 @@ def setup(ctx):
             abort(404)
         settings = ctx.settings(instance_id)
         show_all_day = settings.get("show_all_day") is not False
-        token = str(settings.get("token") or "")
-        try:
-            url = state_url(str(settings.get("address") or ""))
-        except ValueError as exc:
-            return answer(None, error=str(exc))
-        if url is None:
-            return answer(None, configured=False)
+        calendars = settings.get("calendars")
+        calendars = [c.strip() for c in calendars if isinstance(c, str) and c.strip()] if isinstance(calendars, list) else []
+        calendars = list(dict.fromkeys(calendars))  # a calendar named twice is read once
+        ha = ctx.connection("home_assistant")
+        if ha is None:
+            return answer(None, missing="connection")
+        if not calendars:
+            return answer(None, missing="calendars")
         try:
             max_age = max(10, int(settings.get("refresh_seconds") or 60))
         except (TypeError, ValueError):
             max_age = 60
+        try:
+            days = min(MAX_DAYS, max(1, int(settings.get("days_ahead") or DEFAULT_DAYS)))
+        except (TypeError, ValueError):
+            days = DEFAULT_DAYS
+        source = (ha.url, ha.token, tuple(calendars), days)
+        moment = clock()
+        now = datetime.fromtimestamp(moment, timezone.utc).astimezone()
         with lock:
             entry = cache.get(instance_id)
-            if entry and entry["source"] != (url, token):
-                entry = None  # the address or token was changed on the settings page
-            now = clock()
-            if not entry or now - entry["fetched_at"] >= max_age:
-                try:
-                    entry = {"payload": fetch(url, token), "fetched_at": now, "source": (url, token)}
-                    cache[instance_id] = entry
-                except Exception as exc:  # unreachable, wrong token, not a status-pi
-                    ctx.log.warning("calendar fetch failed for %s: %s", instance_id, exc)
-                    error = f"{type(exc).__name__}: {exc}"
-                    if not entry:
-                        return answer(None, error=error)
-                    return answer(agenda(entry["payload"], show_all_day), stale=True, fetched_at=entry["fetched_at"], error=error)
-            return answer(agenda(entry["payload"], show_all_day), fetched_at=entry["fetched_at"])
+            if entry and entry["source"] != source:
+                entry = None  # the connection or the calendars were changed on the settings page
+            if not entry or moment - entry["fetched_at"] >= max_age:
+                before = entry or {"events": {}, "good_at": None}
+                # "fetched_at" is when Home Assistant was last asked, "good_at" when it last answered.
+                entry = {"source": source, "fetched_at": moment, "events": dict(before["events"]), "good_at": before["good_at"]}
+                read(ha, calendars, now, days, entry)
+                if entry["failed"] < len(calendars):
+                    entry["good_at"] = moment
+                cache[instance_id] = entry
+            if not entry["events"]:
+                return answer(None, error=entry["error"], calendars=len(calendars))
+            merged = [event for calendar in calendars for event in entry["events"].get(calendar, [])]
+            return answer(
+                agenda(merged, now, show_all_day),
+                stale=entry["failed"] == len(calendars),  # nothing could be read this time: this is the last answer
+                fetched_at=entry["good_at"], error=entry["error"], calendars=len(calendars),
+            )
