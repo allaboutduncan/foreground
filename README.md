@@ -6,7 +6,7 @@ It runs as one Docker container. Widgets are folders, so you can add your own.
 
 - **Display page** at `/`, for the TV or monitor.
 - **Control page** at `/control`, for a phone or computer on the same network.
-- **Seven built-in widgets:** clock, weather, calendar, now playing, status, web page (iframe) and slideshow.
+- **Eight built-in widgets:** clock, weather, calendar, Last.fm, now playing, status, web page (iframe) and slideshow.
 - **Three themes** (Dusk, Instrument, Marquee), each in dark and light, plus a `custom.css` for your own styling.
 
 ## Quick start
@@ -128,6 +128,7 @@ widgets:
 | `clock` | Time and date | `hour12` (false for 24-hour time), `timezone` (such as `America/Chicago`; empty uses the display's own), `show_seconds`, `show_date`, `locale` |
 | `weather` | Current conditions, today's range, 5-day forecast when fullscreen. Data from Open-Meteo, no API key. | `zip` (in quotes) and `country`, or `latitude` and `longitude`; `label`, `units` (`imperial` or `metric`), `refresh_minutes` |
 | `calendar` | What is coming up on the calendar your [status-pi](https://github.com/allaboutduncan/status-pi) reads. The next few events on the card, the full agenda when fullscreen. | `address` and `token` of your status-pi, `title`, `max_events`, `show_all_day`, `hour12`, `refresh_seconds` |
+| `lastfm` | What a [Last.fm](https://www.last.fm) account is playing: title, artist, album, cover and progress over a blurred copy of the cover. With nothing playing it steps through the last few tracks. Can take the screen while a song plays. See [Last.fm](#lastfm). | `username`, `api_key`, `recent_count`, `carousel_seconds`, `take_screen`, `poll_seconds` |
 | `now-playing` | The last recognized track. Goes fullscreen when audio is detected and returns after 5 minutes of silence. | `history_size`, `unconfirmed_after` |
 | `status` | Busy, in a meeting, focus, or free. Goes fullscreen for a live microphone, a meeting, or focus time. | `address` and `token` of your [status-pi](https://github.com/allaboutduncan/status-pi), `focus_keywords`, `lost_contact_seconds` |
 | `iframe` | Any http or https page | `url` (required), `refresh`, `title` |
@@ -225,6 +226,23 @@ If you run [status-pi](https://github.com/allaboutduncan/status-pi), you do not 
 **What counts as busy is decided on the status-pi.** Its Home Assistant settings name a camera or microphone entity and a rule, "Busy when the state is" one of a list, or anything except a list. Foreground reads the outcome of that rule, not the entity, so the status widget takes the screen exactly when the status-pi itself shows busy. Change the rule there and Foreground follows within 10 seconds.
 
 **The calendar comes the same way.** The `calendar` widget lists the events of the calendar chosen on the status-pi (a Home Assistant calendar entity or an ICS address). Enter the same address, and token if you use one, in the calendar widget's settings. Foreground needs no Home Assistant address or token of its own. The widget sees as far ahead as the status-pi's `lookahead_hours` (12 by default) and picks up calendar changes as often as the status-pi refreshes (`refresh_seconds`, 5 minutes by default).
+
+### Last.fm
+
+The `lastfm` widget shows what a Last.fm account is playing. It needs two things in its settings:
+
+- **Username:** the account to follow. Its recent tracks must be public (Last.fm → Settings → Privacy → leave "Hide recent listening information" off).
+- **API key:** free from [last.fm/api/account/create](https://www.last.fm/api/account/create). Any application name will do, and only the API key is used. It stays on the server and is never sent to the screen.
+
+What it does:
+
+- **A track is playing:** title, artist, album, cover and a progress bar, over a blurred copy of the cover.
+- **Nothing is playing:** it steps through the last `recent_count` tracks, `carousel_seconds` each. Set `recent_count` to 0 to show "Nothing playing" instead.
+- **Take the screen while a song plays** (`take_screen`) is off by default. When on, the widget goes fullscreen at priority 40, below status and the record player, and gives the screen back when the music stops.
+
+**Progress is worked out, not reported.** Last.fm says which track is playing but not how far through it is. The widget times a track from the moment it first sees it (within `poll_seconds`, 10 by default), and switches to the exact start time once Last.fm records the scrobble, usually halfway through. A track already playing when Foreground starts shows a moving band instead of a position until then, and so does a track whose length Last.fm does not know. Pausing is invisible to Last.fm, so the bar keeps moving through a pause.
+
+The screen's browser loads covers from Last.fm's image servers, so it needs internet access.
 
 ### Planned companions
 

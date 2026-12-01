@@ -1,0 +1,13 @@
+id: lastfm
+name: Last.fm
+version: 0.1.0
+author: Foreground
+priority: 40
+multiple: true
+settings:
+  username: {type: str, default: "", label: Last.fm username, help: The account whose listening is shown. Its recent tracks must be public.}
+  api_key: {type: str, default: "", secret: true, label: Last.fm API key, help: "Free from https://www.last.fm/api/account/create. Only the API key is needed, not the shared secret."}
+  recent_count: {type: int, default: 5, label: Recent tracks to cycle through, help: "When nothing is playing, the widget steps through this many of the last tracks played. 0 shows nothing."}
+  carousel_seconds: {type: int, default: 12, label: Seconds per recent track}
+  take_screen: {type: bool, default: false, label: Take the screen while a song plays}
+  poll_seconds: {type: int, default: 10, label: Ask Last.fm every (seconds)}

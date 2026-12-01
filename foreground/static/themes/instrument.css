@@ -150,6 +150,16 @@ html[data-widget="calendar"][data-view="fullscreen"] .cal-day { font-size: 2.5vh
 html[data-widget="calendar"][data-view="fullscreen"] .cal-event { font-size: 4.2vh; border-bottom: 1px solid var(--fg-border); }
 html[data-widget="calendar"][data-view="fullscreen"] .cal-event:last-child { border-bottom: 0; }
 
+/* ---- last.fm ---- */
+
+html[data-widget="lastfm"] .lfm-art { border: 1px solid var(--fg-border); border-radius: 2px; }
+html[data-widget="lastfm"] .lfm-label { font-family: var(--fg-font-mono); font-size: min(5vh, 2.8vw); letter-spacing: 0.1em; text-transform: uppercase; }
+html[data-widget="lastfm"] .lfm-album, html[data-widget="lastfm"] .lfm-times { font-family: var(--fg-font-mono); }
+html[data-widget="lastfm"] .lfm-bar { height: max(2px, 0.6vmin); }
+html[data-widget="lastfm"] .lfm-dot { border-radius: 0; }
+html[data-widget="lastfm"][data-view="fullscreen"] .lfm-label { font-size: 2.5vh; }
+html[data-widget="lastfm"][data-view="fullscreen"] .lfm-bar { height: 0.5vh; }
+
 /* ---- now playing ---- */
 
 html[data-widget="now-playing"] body { gap: 3.5vw; padding: 5.5vh 2.5vw; }

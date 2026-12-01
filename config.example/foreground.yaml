@@ -71,3 +71,13 @@ widgets:
   #   settings:
   #     address: 192.168.1.50   # your status-pi, the same address as the status widget
   #     max_events: 4
+
+  # - id: lastfm             # what a Last.fm account is playing
+  #   col: 2
+  #   row: 3
+  #   width: 2
+  #   settings:
+  #     username: your-lastfm-name
+  #     api_key: ""             # free from https://www.last.fm/api/account/create
+  #     recent_count: 5         # tracks to step through when nothing is playing; 0 for none
+  #     take_screen: false      # true: go fullscreen while a song plays

@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en" data-lfm-state="loading">
+<head>
+<meta charset="utf-8">
+<title>Last.fm</title>
+<style>
+  /* Layout and motion only. Fonts, weights, colours and per-theme details come from the theme stylesheet. */
+  body { position: relative; overflow: hidden; }
+
+  /* The cover, blurred, fills the card. Two layers so one track can fade into the next. */
+  .lfm-bg, .lfm-shade { position: absolute; inset: 0; }
+  .lfm-bg-layer {
+    position: absolute; inset: -12%; background-size: cover; background-position: center;
+    filter: blur(8vmin) saturate(1.3); opacity: 0; transition: opacity 1.4s ease;
+    animation: lfm-drift 48s ease-in-out infinite alternate;
+  }
+  .lfm-bg-layer[data-on="true"] { opacity: 1; }
+  .lfm-shade { background: var(--fg-bg); opacity: 0.66; }
+
+  .lfm-body { position: absolute; inset: 0; display: flex; align-items: center; gap: 6vmin; padding: 7vmin; }
+  .lfm-art { position: relative; flex: none; height: 100%; max-width: 42%; aspect-ratio: 1; overflow: hidden; background: var(--fg-surface-raised); }
+  .lfm-art-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .lfm-art-none { position: absolute; inset: 30%; border-radius: 50%; border: 1.4vmin solid var(--fg-text-muted); opacity: 0.5; }
+  .lfm-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1.6vmin; }
+  .lfm-label { display: flex; align-items: center; gap: 0.6em; font-size: min(6.5vh, 3.6vw); color: var(--fg-accent); }
+  .lfm-title { font-size: min(14vh, 6.4vw); font-weight: 600; line-height: 1.1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+  .lfm-artist { font-size: min(9vh, 4.4vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lfm-album { font-size: min(7vh, 3.6vw); color: var(--fg-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lfm-album:empty { display: none; }
+
+  /* Equaliser bars beside the label while a track plays. */
+  .lfm-eq { display: none; align-items: flex-end; gap: 0.14em; height: 0.8em; }
+  .lfm-eq i { width: 0.16em; height: 100%; background: currentColor; transform-origin: bottom; animation: lfm-bounce 1.1s ease-in-out infinite; }
+  .lfm-eq i:nth-child(2) { animation-duration: 0.8s; animation-delay: -0.3s; }
+  .lfm-eq i:nth-child(3) { animation-duration: 1.3s; animation-delay: -0.6s; }
+  .lfm-eq i:nth-child(4) { animation-duration: 0.95s; animation-delay: -0.15s; }
+  html[data-lfm-state="playing"] .lfm-eq { display: flex; }
+
+  .lfm-progress { display: none; flex-direction: column; gap: 1.2vmin; margin-top: 2vmin; }
+  html[data-lfm-state="playing"] .lfm-progress { display: flex; }
+  .lfm-bar { position: relative; height: max(4px, 1.2vmin); overflow: hidden; }
+  .lfm-bar::before { content: ""; position: absolute; inset: 0; background: var(--fg-text); opacity: 0.22; }
+  .lfm-fill { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--fg-accent); transition: width 1s linear; }
+  /* Last.fm has not said where the track has got to: a band sweeps along the bar instead. */
+  .lfm-progress[data-progress="unknown"] .lfm-fill { width: 30% !important; transition: none; animation: lfm-sweep 2.4s ease-in-out infinite; }
+  .lfm-times { display: flex; justify-content: space-between; font-size: min(5.5vh, 2.8vw); color: var(--fg-text-muted); font-variant-numeric: tabular-nums; }
+
+  .lfm-dots { display: none; gap: 1.4vmin; margin-top: 2vmin; }
+  html[data-lfm-state="recent"] .lfm-dots { display: flex; }
+  .lfm-dot { width: 1.6vmin; height: 1.6vmin; border-radius: 50%; background: var(--fg-text); opacity: 0.3; transition: opacity 0.4s ease, transform 0.4s ease; }
+  .lfm-dot[data-on="true"] { opacity: 1; transform: scale(1.3); }
+
+  .lfm-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 8vmin; text-align: center; font-size: min(8vh, 5vw); color: var(--fg-text-muted); }
+  html:not([data-lfm-state="playing"]):not([data-lfm-state="recent"]) .lfm-body { display: none; }
+
+  /* A new track: the cover and each line of text ease in, one after the other. */
+  .lfm-in .lfm-art { animation: lfm-pop 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  .lfm-in .lfm-info > * { animation: lfm-rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  .lfm-in .lfm-info > :nth-child(2) { animation-delay: 0.07s; }
+  .lfm-in .lfm-info > :nth-child(3) { animation-delay: 0.14s; }
+  .lfm-in .lfm-info > :nth-child(4) { animation-delay: 0.21s; }
+  .lfm-in .lfm-info > :nth-child(n+5) { animation-delay: 0.28s; }
+
+  html[data-view="fullscreen"] .lfm-body { gap: 5vw; padding: 9vh 6vw; }
+  html[data-view="fullscreen"] .lfm-art { height: auto; width: min(64vh, 38vw); max-width: none; }
+  html[data-view="fullscreen"] .lfm-info { gap: 1.8vh; }
+  html[data-view="fullscreen"] .lfm-label { font-size: 3.4vh; }
+  html[data-view="fullscreen"] .lfm-title { font-size: min(9.5vh, 5vw); -webkit-line-clamp: 3; }
+  html[data-view="fullscreen"] .lfm-artist { font-size: 5.4vh; }
+  html[data-view="fullscreen"] .lfm-album { font-size: 3.8vh; }
+  html[data-view="fullscreen"] .lfm-progress { margin-top: 4vh; gap: 1.4vh; }
+  html[data-view="fullscreen"] .lfm-bar { height: 1vh; }
+  html[data-view="fullscreen"] .lfm-times { font-size: 3vh; }
+  html[data-view="fullscreen"] .lfm-dots { margin-top: 4vh; gap: 1.4vh; }
+  html[data-view="fullscreen"] .lfm-dot { width: 1.4vh; height: 1.4vh; }
+  html[data-view="fullscreen"] .lfm-empty { font-size: 5vh; }
+
+  @keyframes lfm-drift { from { transform: scale(1) translate(-2%, -1%); } to { transform: scale(1.12) translate(2%, 2%); } }
+  @keyframes lfm-bounce { 0%, 100% { transform: scaleY(0.25); } 50% { transform: scaleY(1); } }
+  @keyframes lfm-sweep { from { transform: translateX(-100%); } to { transform: translateX(334%); } }
+  @keyframes lfm-pop { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: none; } }
+  @keyframes lfm-rise { from { opacity: 0; transform: translateY(0.5em); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    .lfm-bg-layer, .lfm-eq i, .lfm-in .lfm-art, .lfm-in .lfm-info > * { animation: none !important; }
+    .lfm-progress[data-progress="unknown"] .lfm-fill { animation: none !important; width: 0 !important; }
+  }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="lfm-bg"><div class="lfm-bg-layer"></div><div class="lfm-bg-layer"></div></div>
+<div class="lfm-shade"></div>
+<div class="lfm-body">
+  <div class="lfm-art"><div class="lfm-art-none"></div><img class="lfm-art-img" alt="" hidden></div>
+  <div class="lfm-info">
+    <div class="lfm-label"><span class="lfm-eq"><i></i><i></i><i></i><i></i></span><span class="lfm-label-text"></span></div>
+    <div class="lfm-title"></div>
+    <div class="lfm-artist"></div>
+    <div class="lfm-album"></div>
+    <div class="lfm-progress" data-progress="unknown">
+      <div class="lfm-bar"><div class="lfm-fill"></div></div>
+      <div class="lfm-times"><span class="lfm-elapsed"></span><span class="lfm-duration"></span></div>
+    </div>
+    <div class="lfm-dots"></div>
+  </div>
+</div>
+<div class="lfm-empty" hidden></div>
+<script src="/static/sdk.js"></script>
+<script>
+  Foreground.ready(function (info) {
+    var el = function (name) { return document.querySelector(name); };
+    var root = document.documentElement;
+    var settings = info.settings || {};
+    var SAFETY_POLL_MS = 15 * 1000;   // the backend says when something changes; this is the fallback
+    var turnMs = Math.max(3, Number(settings.carousel_seconds) || 12) * 1000;
+    var last = null;        // the latest answer from the backend
+    var skew = 0;           // server seconds minus this screen's seconds
+    var shown = null;       // identity of the track on screen
+    var artWanted = null;   // the image the newest track asked for
+    var turn = 0;           // which recent track is showing
+    var turnTimer = null;
+    var layers = document.querySelectorAll(".lfm-bg-layer");
+    var front = 0;
+
+    function clockText(seconds) {
+      seconds = Math.max(0, Math.floor(seconds));
+      return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+    }
+
+    function ago(playedAt) {
+      if (!playedAt) return "Recently played";
+      var minutes = Math.floor((Date.now() / 1000 + skew - playedAt) / 60);
+      if (minutes < 1) return "Played just now";
+      if (minutes < 60) return "Played " + minutes + " min ago";
+      if (minutes < 24 * 60) return "Played " + Math.floor(minutes / 60) + " hr ago";
+      if (minutes < 48 * 60) return "Played yesterday";
+      return "Played " + Math.floor(minutes / (24 * 60)) + " days ago";
+    }
+
+    /* Last.fm hands out 300px covers. A larger one usually exists at the same address; use it when it loads. */
+    function loadArt(url, done) {
+      if (!url || !/^https:\/\//i.test(url)) { done(null); return; }
+      var larger = url.replace("/300x300/", "/770x0/");
+      var attempt = function (address, fallback) {
+        var probe = new Image();
+        probe.onload = function () { done(address); };
+        probe.onerror = function () { if (fallback) attempt(fallback, null); else done(null); };
+        probe.src = address;
+      };
+      attempt(larger, larger === url ? null : url);
+    }
+
+    function showArt(url) {
+      artWanted = url;
+      loadArt(url, function (address) {
+        if (artWanted !== url) return;  // a newer track arrived while this one loaded
+        var img = el(".lfm-art-img");
+        img.hidden = !address;
+        if (address) img.src = address; else img.removeAttribute("src");
+        var next = layers[1 - front];
+        next.style.backgroundImage = address ? "url(" + JSON.stringify(address) + ")" : "";
+        next.dataset.on = String(!!address);
+        layers[front].dataset.on = "false";
+        front = 1 - front;
+      });
+    }
+
+    function showTrack(track, label) {
+      var identity = [track.title, track.artist, track.album, track.played_at].join("\n");
+      el(".lfm-label-text").textContent = label;
+      if (identity === shown) return;
+      shown = identity;
+      el(".lfm-title").textContent = track.title;
+      el(".lfm-artist").textContent = track.artist;
+      el(".lfm-album").textContent = track.album;
+      showArt(track.image);
+      var body = el(".lfm-body");
+      body.classList.remove("lfm-in");
+      void body.offsetWidth;  // restart the entrance animation
+      body.classList.add("lfm-in");
+    }
+
+    function progress() {
+      if (!last || !last.playing) return;
+      var track = last.track;
+      var known = typeof track.started_at === "number";
+      var elapsed = known ? Math.max(0, Date.now() / 1000 + skew - track.started_at) : null;
+      if (known && track.duration) elapsed = Math.min(elapsed, track.duration);
+      el(".lfm-progress").dataset.progress = known && track.duration ? "known" : "unknown";
+      el(".lfm-elapsed").textContent = known ? clockText(elapsed) : "";
+      el(".lfm-duration").textContent = track.duration ? clockText(track.duration) : "";
+      el(".lfm-fill").style.width = known && track.duration ? (100 * elapsed / track.duration).toFixed(2) + "%" : "";
+    }
+
+    function dots(count) {
+      var holder = el(".lfm-dots");
+      while (holder.children.length > count) holder.removeChild(holder.lastChild);
+      while (holder.children.length < count) holder.appendChild(document.createElement("span")).className = "lfm-dot";
+      Array.prototype.forEach.call(holder.children, function (dot, index) { dot.dataset.on = String(index === turn); });
+    }
+
+    function say(state, message) {
+      root.dataset.lfmState = state;
+      el(".lfm-empty").textContent = message || "";
+      el(".lfm-empty").hidden = !message;
+      if (message) { shown = null; showArt(null); }
+    }
+
+    function draw() {
+      var result = last || {};
+      var recent = result.recent || [];
+      if (result.playing || !recent.length) { clearInterval(turnTimer); turnTimer = null; turn = 0; }
+      if (result.configured === false) { say("setup", "Add your Last.fm username and API key in Settings"); return; }
+      if (result.playing) {
+        say("playing");
+        showTrack(result.track, "Now playing");
+        progress();
+        return;
+      }
+      if (recent.length) {
+        turn = turn % recent.length;
+        say("recent");
+        showTrack(recent[turn], ago(recent[turn].played_at));
+        dots(recent.length);
+        if (!turnTimer && recent.length > 1) {
+          turnTimer = setInterval(function () { turn += 1; draw(); }, turnMs);
+        }
+        return;
+      }
+      say(result.error ? "error" : "idle", result.error ? "Last.fm is unavailable" : "Nothing playing");
+    }
+
+    function refresh() {
+      Foreground.api("state").then(function (result) {
+        last = result;
+        skew = result.now - Date.now() / 1000;
+        draw();
+      }).catch(function () {
+        if (!last) { last = { error: "unreachable" }; draw(); }
+      });
+    }
+
+    Foreground.on("changed", function (data) {
+      if (!data || data.instance === info.instanceId) refresh();
+    });
+    refresh();
+    setInterval(refresh, SAFETY_POLL_MS);
+    setInterval(progress, 1000);
+  });
+</script>
+</body>
+</html>

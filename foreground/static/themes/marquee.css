@@ -145,6 +145,18 @@ html[data-widget="calendar"][data-view="fullscreen"] .cal-day { font-size: 3.6vh
 html[data-widget="calendar"][data-view="fullscreen"] .cal-event { background: var(--fg-surface); padding: 1.6vh 2.8vw; font-size: 6.4vh; line-height: 1; }
 html[data-widget="calendar"][data-view="fullscreen"] .cal-end { font-size: 0.6em; font-weight: 600; }
 
+/* ---- last.fm ---- */
+
+html[data-widget="lastfm"] .lfm-shade { opacity: 0.74; }
+html[data-widget="lastfm"] .lfm-label, html[data-widget="lastfm"] .lfm-title, html[data-widget="lastfm"] .lfm-times { font-family: var(--fg-font-display); font-weight: 700; text-transform: uppercase; }
+html[data-widget="lastfm"] .lfm-label { letter-spacing: 0.08em; }
+html[data-widget="lastfm"] .lfm-title { font-size: min(19vh, 8.4vw); line-height: 0.92; }
+html[data-widget="lastfm"] .lfm-artist { font-weight: 500; }
+html[data-widget="lastfm"] .lfm-dot { border-radius: 0; }
+html[data-widget="lastfm"][data-view="fullscreen"] .lfm-label { font-size: 4.2vh; }
+html[data-widget="lastfm"][data-view="fullscreen"] .lfm-title { font-size: min(16vh, 7.4vw); line-height: 0.9; }
+html[data-widget="lastfm"][data-view="fullscreen"] .lfm-times { font-size: 4vh; }
+
 /* ---- now playing ---- */
 
 html[data-widget="now-playing"] body { gap: 0; padding: 0; align-items: stretch; }
