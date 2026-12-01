@@ -75,7 +75,8 @@ def test_fullscreen_shows_every_event_the_next_one_large_and_day_headings(page, 
     expect(f.locator(".cal-next-name")).to_have_text("Design review")
     expect(f.locator(".cal-next-time")).to_have_text(re.compile(r"^Until \d{1,2}:\d{2} [AP]M$"))
     expect(f.locator(".cal-day")).to_have_text(["Today", "Tomorrow"])
-    expect(f.locator(".cal-event").nth(3).locator(".cal-time")).to_have_text("All day")
+    # Found by its attribute, not its place: late in the evening the timed events fall on tomorrow too.
+    expect(f.locator('.cal-event[data-all-day="true"] .cal-time')).to_have_text("All day")
 
 
 def test_card_without_an_address_says_where_to_set_it(page, live_calendar):
