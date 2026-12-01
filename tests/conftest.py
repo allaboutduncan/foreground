@@ -1,3 +1,6 @@
+import io
+import json
+import urllib.error
 from pathlib import Path
 
 import pytest
@@ -183,3 +186,34 @@ def builtin_app(make_builtin_app):
 @pytest.fixture
 def builtin_client(builtin_app):
     return builtin_app.test_client()
+
+
+class HaOpener:
+    """Stands in for Home Assistant: answers by path and records what was asked."""
+
+    def __init__(self, answers=None):
+        self.answers = answers or {}
+        self.requests = []
+
+    def __call__(self, request, timeout=None):
+        self.requests.append(request)
+        path = "/" + request.full_url.split("://", 1)[1].split("/", 1)[1].split("?")[0]
+        answer = self.answers.get(path)
+        if answer is None:
+            raise urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, io.BytesIO(b""))
+        if isinstance(answer, Exception):
+            raise answer
+        return io.BytesIO(json.dumps(answer).encode())
+
+    def paths(self):
+        return ["/" + r.full_url.split("://", 1)[1].split("/", 1)[1].split("?")[0] for r in self.requests]
+
+
+@pytest.fixture
+def ha(monkeypatch):
+    """Home Assistant as every widget and the settings page reach it."""
+    from foreground import connections
+
+    opener = HaOpener()
+    monkeypatch.setattr(connections, "opener", opener)
+    return opener

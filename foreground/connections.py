@@ -6,15 +6,13 @@ Its secret fields are never sent to a page.
 from __future__ import annotations
 
 import json
-import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-# Module level so tests can replace them.
-clock = time.time
+# Module level so tests can replace it.
 opener = urllib.request.urlopen
 
 TIMEOUT_SECONDS = 5

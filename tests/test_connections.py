@@ -14,31 +14,6 @@ from foreground.connections import HomeAssistant
 HA = "connections:\n  home_assistant: {url: 'http://ha.local:8123', token: abc}\n"
 
 
-class HaOpener:
-    """Stands in for Home Assistant: answers by path and records what was asked."""
-
-    def __init__(self, answers=None):
-        self.answers = answers or {}
-        self.requests = []
-
-    def __call__(self, request, timeout=None):
-        self.requests.append(request)
-        path = request.full_url.split("://", 1)[1].split("/", 1)[1].split("?")[0]
-        answer = self.answers.get("/" + path)
-        if answer is None:
-            raise urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, io.BytesIO(b""))
-        if isinstance(answer, Exception):
-            raise answer
-        return io.BytesIO(json.dumps(answer).encode())
-
-
-@pytest.fixture
-def ha(monkeypatch):
-    opener = HaOpener()
-    monkeypatch.setattr(connections, "opener", opener)
-    return opener
-
-
 # -- the address ---------------------------------------------------------------
 
 
