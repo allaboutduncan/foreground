@@ -1,0 +1,15 @@
+id: spotify
+name: Spotify
+version: 0.1.0
+author: Foreground
+priority: 40
+multiple: true
+setup: {label: Connect to Spotify, path: connect}
+settings:
+  client_id: {type: str, default: "", label: Spotify client ID, help: "From your app at developer.spotify.com. The account that owns the app needs Spotify Premium."}
+  client_secret: {type: str, default: "", secret: true, label: Spotify client secret, help: "From the same app. Save both, then use Connect to Spotify below to sign in."}
+  account: {type: str, default: "", label: Account name, help: "Only needed to follow more than one Spotify account: give each placement its own name, then connect each one."}
+  recent_count: {type: int, default: 5, label: Recent tracks to cycle through, help: "When nothing is playing, the widget steps through this many of the last tracks played. 0 shows nothing."}
+  carousel_seconds: {type: int, default: 12, label: Seconds per recent track}
+  take_screen: {type: bool, default: false, label: Take the screen while something plays}
+  poll_seconds: {type: int, default: 10, label: Ask Spotify every (seconds)}
