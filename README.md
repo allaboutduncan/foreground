@@ -6,7 +6,7 @@ It runs as one Docker container. Widgets are folders, so you can add your own.
 
 - **Display page** at `/`, for the TV or monitor.
 - **Control page** at `/control`, for a phone or computer on the same network.
-- **Eight built-in widgets:** clock, weather, calendar, Last.fm, now playing, status, web page (iframe) and slideshow.
+- **Nine built-in widgets:** clock, weather, calendar, Last.fm, Jellyfin, now playing, status, web page (iframe) and slideshow.
 - **Three themes** (Dusk, Instrument, Marquee), each in dark and light, plus a `custom.css` for your own styling.
 
 ## Quick start
@@ -129,6 +129,7 @@ widgets:
 | `weather` | Current conditions, today's range, 5-day forecast when fullscreen. Data from Open-Meteo, no API key. | `zip` (in quotes) and `country`, or `latitude` and `longitude`; `label`, `units` (`imperial` or `metric`), `refresh_minutes` |
 | `calendar` | What is coming up on the calendar your [status-pi](https://github.com/allaboutduncan/status-pi) reads. The next few events on the card, the full agenda when fullscreen. | `address` and `token` of your status-pi, `title`, `max_events`, `show_all_day`, `hour12`, `refresh_seconds` |
 | `lastfm` | What a [Last.fm](https://www.last.fm) account is playing: title, artist, album, cover and progress over a blurred copy of the cover. With nothing playing it steps through the last few tracks. Can take the screen while a song plays. See [Last.fm](#lastfm). | `username`, `api_key`, `recent_count`, `carousel_seconds`, `take_screen`, `poll_seconds` |
+| `jellyfin` | What a [Jellyfin](https://jellyfin.org) server is playing, music or video: title, details, cover and progress over a blurred copy of the cover. With nothing playing it steps through the last few items played. Can take the screen while something plays. See [Jellyfin](#jellyfin). | `address`, `api_key`, `username`, `recent_count`, `carousel_seconds`, `take_screen`, `poll_seconds` |
 | `now-playing` | The last recognized track. Goes fullscreen when audio is detected and returns after 5 minutes of silence. | `history_size`, `unconfirmed_after` |
 | `status` | Busy, in a meeting, focus, or free. Goes fullscreen for a live microphone, a meeting, or focus time. | `address` and `token` of your [status-pi](https://github.com/allaboutduncan/status-pi), `focus_keywords`, `lost_contact_seconds` |
 | `iframe` | Any http or https page | `url` (required), `refresh`, `title` |
@@ -243,6 +244,23 @@ What it does:
 **Progress is worked out, not reported.** Last.fm says which track is playing but not how far through it is. The widget times a track from the moment it first sees it (within `poll_seconds`, 10 by default), and switches to the exact start time once Last.fm records the scrobble, usually halfway through. A track already playing when Foreground starts shows a moving band instead of a position until then, and so does a track whose length Last.fm does not know. Pausing is invisible to Last.fm, so the bar keeps moving through a pause.
 
 The screen's browser loads covers from Last.fm's image servers, so it needs internet access.
+
+### Jellyfin
+
+The `jellyfin` widget looks and behaves like the Last.fm one, fed by your Jellyfin server. Its settings:
+
+- **Address:** your server, such as `192.168.1.20` (port 8096 is assumed) or `https://jellyfin.example.com`.
+- **API key:** create one in Jellyfin under Dashboard → API Keys. It stays on the Foreground server and is never sent to the screen.
+- **User** (optional): show only this user's playback and recent items. Left empty, the widget shows whatever is playing on the server, and recent items come from the first user Jellyfin lists.
+
+What it does:
+
+- **Something is playing:** songs show title, artist and album; episodes show title, series and season and episode numbers; films show title and year. Progress is the real position reported by the player, and a pause shows as "Paused" with the bar stopped.
+- **Nothing is playing:** it steps through the last `recent_count` items played, `carousel_seconds` each. Set `recent_count` to 0 to show "Nothing playing" instead.
+- **Take the screen while something plays** (`take_screen`) is off by default. When on, the widget goes fullscreen at priority 40 while playback is running, and gives the screen back on pause or stop.
+- **Several players at once:** one that is playing wins over one that is paused, then the most recently active.
+
+The screen's browser loads covers straight from the Jellyfin address, so that address must be reachable from the screen as well as from the Foreground server.
 
 ### Planned companions
 

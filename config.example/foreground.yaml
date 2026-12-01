@@ -81,3 +81,14 @@ widgets:
   #     api_key: ""             # free from https://www.last.fm/api/account/create
   #     recent_count: 5         # tracks to step through when nothing is playing; 0 for none
   #     take_screen: false      # true: go fullscreen while a song plays
+
+  # - id: jellyfin           # what your Jellyfin server is playing
+  #   col: 2
+  #   row: 3
+  #   width: 2
+  #   settings:
+  #     address: 192.168.1.20   # port 8096 is assumed
+  #     api_key: ""             # Jellyfin: Dashboard, API Keys
+  #     username: ""            # optional: only this user's playback
+  #     recent_count: 5         # items to step through when nothing is playing; 0 for none
+  #     take_screen: false      # true: go fullscreen while something plays

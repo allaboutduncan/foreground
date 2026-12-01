@@ -1,0 +1,14 @@
+id: jellyfin
+name: Jellyfin
+version: 0.1.0
+author: Foreground
+priority: 40
+multiple: true
+settings:
+  address: {type: str, default: "", label: Jellyfin address, help: "The address of your Jellyfin server, such as 192.168.1.20 or https://jellyfin.example.com. Port 8096 is assumed when none is given. The screen's browser loads cover art from this address, so it must be reachable from the screen too."}
+  api_key: {type: str, default: "", secret: true, label: Jellyfin API key, help: "Create one in Jellyfin under Dashboard, API Keys."}
+  username: {type: str, default: "", label: Jellyfin user, help: "Show only this user's playback and recent items. Leave empty to show whatever is playing on the server."}
+  recent_count: {type: int, default: 5, label: Recent items to cycle through, help: "When nothing is playing, the widget steps through this many of the last items played. 0 shows nothing."}
+  carousel_seconds: {type: int, default: 12, label: Seconds per recent item}
+  take_screen: {type: bool, default: false, label: Take the screen while something plays}
+  poll_seconds: {type: int, default: 10, label: Ask Jellyfin every (seconds)}

@@ -112,6 +112,15 @@ html[data-widget="lastfm"] .lfm-artist { font-weight: 500; }
 html[data-widget="lastfm"] .lfm-bar, html[data-widget="lastfm"] .lfm-fill { border-radius: 999px; }
 html[data-widget="lastfm"][data-view="fullscreen"] .lfm-art { border-radius: 40px; }
 
+/* ---- jellyfin (same look as last.fm) ---- */
+
+html[data-widget="jellyfin"] .jf-art { border-radius: var(--fg-radius); box-shadow: var(--fg-shadow); }
+html[data-widget="jellyfin"] .jf-label { font-weight: 600; }
+html[data-widget="jellyfin"] .jf-title { letter-spacing: -0.02em; }
+html[data-widget="jellyfin"] .jf-artist { font-weight: 500; }
+html[data-widget="jellyfin"] .jf-bar, html[data-widget="jellyfin"] .jf-fill { border-radius: 999px; }
+html[data-widget="jellyfin"][data-view="fullscreen"] .jf-art { border-radius: 40px; }
+
 /* ---- now playing ---- */
 
 html[data-widget="now-playing"] .np-cover { border-radius: var(--fg-radius); }

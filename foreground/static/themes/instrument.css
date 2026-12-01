@@ -160,6 +160,16 @@ html[data-widget="lastfm"] .lfm-dot { border-radius: 0; }
 html[data-widget="lastfm"][data-view="fullscreen"] .lfm-label { font-size: 2.5vh; }
 html[data-widget="lastfm"][data-view="fullscreen"] .lfm-bar { height: 0.5vh; }
 
+/* ---- jellyfin (same look as last.fm) ---- */
+
+html[data-widget="jellyfin"] .jf-art { border: 1px solid var(--fg-border); border-radius: 2px; }
+html[data-widget="jellyfin"] .jf-label { font-family: var(--fg-font-mono); font-size: min(5vh, 2.8vw); letter-spacing: 0.1em; text-transform: uppercase; }
+html[data-widget="jellyfin"] .jf-album, html[data-widget="jellyfin"] .jf-times { font-family: var(--fg-font-mono); }
+html[data-widget="jellyfin"] .jf-bar { height: max(2px, 0.6vmin); }
+html[data-widget="jellyfin"] .jf-dot { border-radius: 0; }
+html[data-widget="jellyfin"][data-view="fullscreen"] .jf-label { font-size: 2.5vh; }
+html[data-widget="jellyfin"][data-view="fullscreen"] .jf-bar { height: 0.5vh; }
+
 /* ---- now playing ---- */
 
 html[data-widget="now-playing"] body { gap: 3.5vw; padding: 5.5vh 2.5vw; }

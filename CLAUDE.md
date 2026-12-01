@@ -44,7 +44,7 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 | `foreground/static/` | `theme.css` (base tokens), `sdk.js` (widget SDK), display, control and settings page JS and CSS |
 | `foreground/static/themes/` | One stylesheet per theme: `dusk.css`, `instrument.css`, `marquee.css` |
 | `foreground/static/fonts/` | Bundled theme fonts (OFL) and their `LICENSES.md` |
-| `foreground/widgets/` | Built-in widgets: clock, iframe, weather, calendar, lastfm, now-playing, status, slideshow |
+| `foreground/widgets/` | Built-in widgets: clock, iframe, weather, calendar, lastfm, jellyfin, now-playing, status, slideshow |
 | `tests/fixtures/widgets/` | Test widgets, including two that fail on purpose |
 
 ## Rules that must hold
@@ -98,7 +98,7 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - Focus: highest priority active claim holds the screen, ties go to the most recent claim,
   Show pins above everything, Dismiss suppresses a claim until it ends and a new one starts.
 - Event order: backend handlers, then frontends, then manifest event triggers.
-- Priorities: status 80, now-playing 50, lastfm 40 (claims only when `take_screen` is on), others 0.
+- Priorities: status 80, now-playing 50, lastfm and jellyfin 40 (they claim only when `take_screen` is on), others 0.
 - `/api/state` carries `boot_id`. Pages reload themselves when it changes after a reconnect.
 - Schedule triggers run in the container's `TZ`.
 - `status` and `calendar` both read a status-pi's `GET /api/state`. Busy is its `home_assistant.mic_on`
@@ -107,6 +107,9 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - `lastfm` polls Last.fm from the backend (the API key never reaches a page) and emits `changed`;
   the frontend then asks for `/state`. Last.fm gives no playback position: the start time is the
   scrobble's once one exists for this play, otherwise when the track was first seen, otherwise unknown.
+- `jellyfin` is the same design as `lastfm` with `jf-` classes; its page was derived from the Last.fm
+  page, so a change to one usually belongs in both, and each theme styles both. It reads `/Sessions`
+  (real position and pause) and `/Items` for recent plays; covers load in the browser from the server.
 - Adding a theme: add `static/themes/<name>.css`, then add the name to `THEMES`, `THEME_INFO`
   and `THEME_SWATCHES` in `config.py`. `tests/test_themes.py` checks palettes and fonts.
 - Old configs with `theme: dark|light|auto` are read as the appearance; keep that working.
@@ -137,5 +140,7 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - The Last.fm widget has only run against answers shaped like Last.fm's documentation, never against
   the live API. Its larger-cover address (`/770x0/` in place of `/300x300/`) is undocumented; the page
   falls back to the 300px cover when it does not load.
+- The Jellyfin widget has only run against answers shaped like Jellyfin's API documentation, never
+  against a running server.
 - The calendar widget and the status poll have only run against payloads shaped like the status-pi
   source code says, never against a running status-pi.
