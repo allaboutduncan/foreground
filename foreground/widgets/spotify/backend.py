@@ -21,8 +21,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
+from pathlib import Path
 
-from flask import abort, jsonify, redirect, request
+from flask import abort, jsonify, redirect, request, send_from_directory
 
 # Module level so tests can replace them.
 clock = time.time
@@ -322,6 +323,14 @@ def setup(ctx):
             instance_id, result, _ = complete(code, state)
         target = {"instance": instance_id, "result": result} if instance_id else {"result": result}
         return redirect(f"{CONNECT_PATH}?{urllib.parse.urlencode(target)}", code=302)
+
+    @ctx.blueprint.get("/connect")
+    def connect_page():
+        """The sign-in page. It holds nothing of its own: it asks the routes above."""
+        instance_id = request.args.get("instance") or ctx.instances()[0]
+        if not ctx.has_instance(instance_id):
+            abort(404)
+        return send_from_directory(Path(__file__).parent, "connect.html", mimetype="text/html", max_age=0)
 
     @ctx.blueprint.get("/connect/status")
     def connect_status():

@@ -839,3 +839,34 @@ def test_frontends_are_told_when_something_changes_but_not_for_the_position_movi
     module.opener.playing = now_playing(track("Next"), position=1)
     module.poll(force=True)
     assert len(sent) == 4
+
+
+# ---- the connect page, and theme styles ----
+
+def test_the_connect_page_is_served_for_a_placement_and_carries_no_secret(sp):
+    c, module, now = sp
+    response = c.get(ROOT + "/connect?instance=spotify")
+    html = response.get_data(as_text=True)
+    assert response.status_code == 200 and response.mimetype == "text/html" and "sp-connect-paste" in html
+    assert not any(secret in html for secret in SECRETS + ("cid",))
+    assert c.get(ROOT + "/connect?instance=nope").status_code == 404
+    assert c.get(ROOT + "/connect").status_code == 200  # the first placement
+
+
+def test_the_connect_page_uses_theme_tokens_and_text_only(sp):
+    import re
+    from pathlib import Path
+    html = (Path(sp[1].__file__).parent / "connect.html").read_text(encoding="utf-8")
+    assert not re.search(r"#[0-9a-fA-F]{3,8}\b|rgba?\(", html), "use theme tokens, not literal colours"
+    assert "innerHTML" not in html and "document.write" not in html
+
+
+@pytest.mark.parametrize("theme", ["dusk", "instrument", "marquee"])
+def test_each_theme_styles_spotify_as_it_styles_jellyfin(theme):
+    from pathlib import Path
+    import foreground
+    css = (Path(foreground.__file__).parent / "static" / "themes" / f"{theme}.css").read_text(encoding="utf-8")
+    jellyfin = [line for line in css.splitlines() if 'data-widget="jellyfin"' in line or ".jf-" in line]
+    assert jellyfin, "the theme styles jellyfin"
+    for line in jellyfin:
+        assert line.replace('data-widget="jellyfin"', 'data-widget="spotify"').replace(".jf-", ".sp-").replace("jf-", "sp-") in css, line

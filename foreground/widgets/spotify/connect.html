@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-style="dusk" data-sp-connect="loading">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect to Spotify</title>
+<link rel="stylesheet" href="/static/theme.css">
+<link rel="stylesheet" href="/static/control.css">
+<link rel="stylesheet" href="/static/settings.css">
+<style>
+  /* Layout only. Colours, fonts and radii come from the theme. */
+  .sp-connect-steps { margin: 0; padding-left: 1.4em; display: grid; gap: var(--fg-gap); }
+  .sp-connect-redirect { display: block; margin-top: 6px; padding: 8px 10px; overflow-wrap: anywhere; user-select: all;
+    font-family: var(--fg-font-mono); font-size: 0.9rem; background: var(--fg-surface-raised); border: 1px solid var(--fg-border); border-radius: var(--fg-radius); }
+  .sp-connect-status { font-weight: 600; }
+  .sp-connect-status[data-connected="true"] { color: var(--fg-good); }
+  .sp-connect-message { min-height: 1.2em; color: var(--fg-bad); }
+  .sp-connect-paste { width: 100%; margin: 6px 0; }
+  .sp-connect-note { color: var(--fg-text-muted); font-size: 0.9rem; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main class="fg-control fg-settings">
+  <header class="fg-control-header">
+    <h1>Connect to Spotify</h1>
+    <a class="fg-control-link" href="/settings">Settings</a>
+  </header>
+  <section class="fg-settings-card">
+    <p class="sp-connect-status" aria-live="polite"></p>
+    <p class="sp-connect-message" aria-live="polite"></p>
+    <ol class="sp-connect-steps" hidden>
+      <li>
+        In your app at developer.spotify.com, add this as a Redirect URI, exactly as written, and add your Spotify account under User Management:
+        <code class="sp-connect-redirect"></code>
+      </li>
+      <li>
+        <button type="button" class="fg-btn fg-btn--show sp-connect-link">Connect to Spotify</button>
+        <div class="sp-connect-note sp-connect-direct-note">Spotify opens in a new tab. Approve it there and you are brought back here.</div>
+        <div class="sp-connect-note sp-connect-paste-note">Spotify opens in a new tab. Approve it there. The tab then goes to an address starting with http://127.0.0.1 that does not load. That is expected.</div>
+      </li>
+      <li class="sp-connect-paste-step">
+        <label>Copy that whole address from the tab's address bar and paste it here:
+          <input type="text" class="sp-connect-paste" autocomplete="off" spellcheck="false">
+        </label>
+        <button type="button" class="fg-btn sp-connect-finish">Finish</button>
+      </li>
+    </ol>
+  </section>
+</main>
+<script>
+  (function () {
+    "use strict";
+    var ROOT = "/api/widgets/spotify";
+    var LOOPBACK = "http://127.0.0.1:8080" + ROOT + "/callback";
+    var RESULTS = {
+      denied: "Spotify did not grant access. Press Connect to Spotify and approve it.",
+      expired: "That sign-in has expired. Press Connect to Spotify and try again.",
+      refused: "Spotify refused the sign-in. Check the client ID and secret in Settings, then try again.",
+      failed: "Spotify could not be reached, or gave an answer that makes no sense. Try again.",
+      setup: "Save the Spotify client ID and secret in Settings first."
+    };
+    var params = new URLSearchParams(window.location.search);
+    var instance = params.get("instance") || "";
+    var root = document.documentElement;
+    var el = function (name) { return document.querySelector(name); };
+    var redirectUri = LOOPBACK;
+
+    /* The look: the same theme and appearance as every other page. */
+    function addStylesheet(href) {
+      var link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = href;
+      document.head.appendChild(link);
+    }
+    fetch("/api/state", { cache: "no-store" }).then(function (r) { return r.json(); }).catch(function () { return {}; }).then(function (state) {
+      var style = /^[a-z0-9-]+$/.test(state.theme || "") ? state.theme : "dusk";
+      var light = state.appearance === "light" ||
+        (state.appearance === "auto" && window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches);
+      root.dataset.style = style;
+      root.dataset.theme = light ? "light" : "dark";
+      addStylesheet("/static/themes/" + style + ".css");
+      addStylesheet("/custom.css");
+    });
+
+    /* Spotify redirects only to https addresses or to 127.0.0.1. Over https this page's own server can take the answer. */
+    function redirectFor(protocol, origin) {
+      return protocol === "https:" ? origin + ROOT + "/callback" : LOOPBACK;
+    }
+
+    function show(protocol, origin) {
+      redirectUri = redirectFor(protocol, origin);
+      var direct = redirectUri !== LOOPBACK;
+      root.dataset.spConnect = direct ? "direct" : "paste";
+      el(".sp-connect-redirect").textContent = redirectUri;
+      el(".sp-connect-paste-step").hidden = !direct ? false : true;
+      el(".sp-connect-paste-note").hidden = direct;
+      el(".sp-connect-direct-note").hidden = !direct;
+    }
+
+    function say(message) { el(".sp-connect-message").textContent = message || ""; }
+
+    function status(answer) {
+      var line = el(".sp-connect-status");
+      line.dataset.connected = String(!!answer.connected);
+      if (!answer.configured) {
+        line.textContent = "Save the Spotify client ID and secret in Settings first, then open this page again.";
+      } else if (answer.connected) {
+        line.textContent = answer.name ? "Connected as " + answer.name : "Connected";
+      } else {
+        line.textContent = "Not connected";
+      }
+      el(".sp-connect-steps").hidden = !answer.configured;
+    }
+
+    function refresh() {
+      return fetch(ROOT + "/connect/status?instance=" + encodeURIComponent(instance), { cache: "no-store" })
+        .then(function (r) { if (!r.ok) { throw new Error("status"); } return r.json(); })
+        .then(status)
+        .catch(function () { say("This page could not reach Foreground. Reload it."); });
+    }
+
+    function post(path, body) {
+      return fetch(ROOT + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+        .then(function (r) { return r.json().then(function (answer) { return { ok: r.ok, answer: answer }; }); });
+    }
+
+    el(".sp-connect-link").addEventListener("click", function () {
+      say("");
+      var tab = window.open("", "_blank");  // opened now, while the click still counts, and pointed at Spotify below
+      post("/connect/start", { instance: instance, redirect_uri: redirectUri }).then(function (result) {
+        var url = result.ok && typeof result.answer.url === "string" ? result.answer.url : "";
+        if (url.indexOf("https://accounts.spotify.com/") !== 0) {
+          if (tab) { tab.close(); }
+          say((result.answer && result.answer.error) || "Could not start the sign-in. Try again.");
+          return;
+        }
+        if (tab) { tab.opener = null; tab.location.href = url; } else { window.location.href = url; }
+      }).catch(function () {
+        if (tab) { tab.close(); }
+        say("Could not start the sign-in. Try again.");
+      });
+    });
+
+    el(".sp-connect-finish").addEventListener("click", function () {
+      say("");
+      post("/connect/finish", { pasted: el(".sp-connect-paste").value }).then(function (result) {
+        if (!result.ok) { say((result.answer && result.answer.error) || "That did not work. Try again."); return; }
+        el(".sp-connect-paste").value = "";
+        return refresh();
+      }).catch(function () { say("That did not work. Try again."); });
+    });
+
+    // Coming back from Spotify over https: the other tab finished the sign-in; this one hears about it when looked at again.
+    window.addEventListener("focus", refresh);
+
+    window.SpotifyConnect = { redirectFor: redirectFor, show: show };
+    show(window.location.protocol, window.location.origin);
+    var result = params.get("result");
+    if (result && result !== "ok") { say(RESULTS[result] || RESULTS.failed); }
+    refresh();
+  })();
+</script>
+</body>
+</html>

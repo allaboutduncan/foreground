@@ -121,6 +121,15 @@ html[data-widget="jellyfin"] .jf-artist { font-weight: 500; }
 html[data-widget="jellyfin"] .jf-bar, html[data-widget="jellyfin"] .jf-fill { border-radius: 999px; }
 html[data-widget="jellyfin"][data-view="fullscreen"] .jf-art { border-radius: 40px; }
 
+/* ---- spotify (same look as last.fm and jellyfin) ---- */
+
+html[data-widget="spotify"] .sp-art { border-radius: var(--fg-radius); box-shadow: var(--fg-shadow); }
+html[data-widget="spotify"] .sp-label { font-weight: 600; }
+html[data-widget="spotify"] .sp-title { letter-spacing: -0.02em; }
+html[data-widget="spotify"] .sp-artist { font-weight: 500; }
+html[data-widget="spotify"] .sp-bar, html[data-widget="spotify"] .sp-fill { border-radius: 999px; }
+html[data-widget="spotify"][data-view="fullscreen"] .sp-art { border-radius: 40px; }
+
 /* ---- now playing ---- */
 
 html[data-widget="now-playing"] .np-cover { border-radius: var(--fg-radius); }
