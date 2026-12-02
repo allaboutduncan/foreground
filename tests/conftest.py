@@ -1,6 +1,7 @@
 import io
 import json
 import urllib.error
+import urllib.parse
 from pathlib import Path
 
 import pytest
@@ -217,3 +218,42 @@ def ha(monkeypatch):
     opener = HaOpener()
     monkeypatch.setattr(connections, "opener", opener)
     return opener
+
+
+YAHOO_NOT_FOUND = {"chart": {"result": None, "error": {"code": "Not Found", "description": "No data found, symbol may be delisted"}}}
+
+
+class YahooOpener:
+    """Stands in for Yahoo Finance's chart endpoint: answers by the symbol in the path."""
+
+    def __init__(self):
+        self.quotes = {}      # symbol -> {"price", "previous", "name", "currency", "type"}
+        self.failing = set()  # symbols that cannot be reached; "*" fails every symbol
+        self.raw = {}         # symbol -> a whole payload to answer with as it is
+        self.requests = []
+
+    @staticmethod
+    def _symbol(request):
+        return urllib.parse.unquote(request.full_url.split("/chart/", 1)[1].split("?")[0])
+
+    def __call__(self, request, timeout=None):
+        self.requests.append(request)
+        symbol = self._symbol(request)
+        if "*" in self.failing or symbol in self.failing:
+            raise urllib.error.URLError("network is down")
+        if symbol in self.raw:
+            return io.BytesIO(json.dumps(self.raw[symbol]).encode())
+        quote = self.quotes.get(symbol)
+        if quote is None:
+            body = io.BytesIO(json.dumps(YAHOO_NOT_FOUND).encode())
+            raise urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, body)
+        name = quote.get("name", symbol)
+        meta = {
+            "symbol": symbol, "shortName": name, "longName": name,
+            "currency": quote.get("currency", "USD"), "instrumentType": quote.get("type", "EQUITY"),
+            "regularMarketPrice": quote["price"], "chartPreviousClose": quote["previous"],
+        }
+        return io.BytesIO(json.dumps({"chart": {"result": [{"meta": meta}], "error": None}}).encode())
+
+    def symbols(self):
+        return [self._symbol(r) for r in self.requests]

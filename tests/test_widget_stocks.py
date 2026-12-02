@@ -1,0 +1,219 @@
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+import foreground
+from tests.conftest import YAHOO_NOT_FOUND, YahooOpener
+
+ROOT = Path(__file__).parent.parent
+STATIC = Path(foreground.__file__).parent / "static"
+URL = "/api/widgets/stocks/quotes?instance=stocks"
+AAPL = {"price": 351.19, "previous": 354.0, "name": "Apple Inc."}
+MSFT = {"price": 420.5, "previous": 415.0, "name": "Microsoft Corporation"}
+KEYS = {"symbol", "name", "price", "change", "percent", "currency", "stale", "error"}
+
+
+def chart(symbol, price, previous, **meta):
+    base = {"symbol": symbol, "shortName": symbol, "longName": symbol, "currency": "USD", "instrumentType": "EQUITY",
+            "regularMarketPrice": price, "chartPreviousClose": previous}
+    base.update(meta)
+    return {"chart": {"result": [{"meta": {k: v for k, v in base.items() if v is not ...}}], "error": None}}
+
+
+@pytest.fixture
+def stocks_app(make_builtin_app):
+    def make(settings, placements=1):
+        rows = "".join(
+            f"  - {{id: stocks, col: {n + 1}, row: 1, settings: {json.dumps(settings)}}}\n" for n in range(placements))
+        app = make_builtin_app("widgets:\n" + rows)
+        module = sys.modules["foreground_widget_stocks"]
+        yahoo = YahooOpener()
+        yahoo.quotes = {"AAPL": dict(AAPL), "MSFT": dict(MSFT)}
+        module.opener = yahoo
+        module.clock = lambda: 1000.0
+        return app.test_client(), module, yahoo
+
+    return make
+
+
+@pytest.fixture
+def mod(stocks_app):
+    return stocks_app({})[1]
+
+
+def by_symbol(client, url=URL):
+    return {e["symbol"]: e for e in client.get(url).get_json()["quotes"]}
+
+
+def test_parse_symbols(mod):
+    assert mod.parse_symbols("aapl, msft  voo") == ["AAPL", "MSFT", "VOO"]
+    assert mod.parse_symbols("AAPL,aapl,AAPL") == ["AAPL"]
+    assert mod.parse_symbols("A,B,C,D,E,F,G") == ["A", "B", "C", "D", "E"]
+    assert mod.parse_symbols("BRK-B ^GSPC EURUSD=X VOD.L") == ["BRK-B", "^GSPC", "EURUSD=X", "VOD.L"]
+    assert mod.parse_symbols("AAPL, ../x, A?B, <b>, TOOLONGSYMBOL1, MSFT") == ["AAPL", "MSFT"]
+    assert mod.parse_symbols(["aapl", "msft"]) == ["AAPL", "MSFT"]
+    assert mod.parse_symbols(None) == [] and mod.parse_symbols("") == [] and mod.parse_symbols(7) == ["7"]
+
+
+def test_build_url_quotes_the_symbol(mod):
+    assert mod.build_url("^GSPC") == "https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?interval=1d&range=1d"
+
+
+def test_normalize(mod):
+    q = mod.normalize(chart("AAPL", 351.19, 354.0, shortName="Apple Inc."))
+    assert q == {"symbol": "AAPL", "name": "Apple Inc.", "price": 351.19,
+                 "change": pytest.approx(-2.81), "percent": pytest.approx(-0.7938, abs=1e-4), "currency": "USD"}
+
+
+def test_normalize_name_falls_back(mod):
+    assert mod.normalize(chart("AAPL", 1.0, 2.0, shortName=..., longName="Apple Long"))["name"] == "Apple Long"
+    assert mod.normalize(chart("AAPL", 1.0, 2.0, shortName="", longName=...))["name"] == "AAPL"
+
+
+def test_normalize_gives_an_index_no_currency(mod):
+    assert mod.normalize(chart("^GSPC", 7404.2, 7344.73, instrumentType="INDEX"))["currency"] is None
+
+
+def test_normalize_raises_not_found(mod):
+    with pytest.raises(mod.NotFound):
+        mod.normalize(YAHOO_NOT_FOUND)
+
+
+@pytest.mark.parametrize("meta", [
+    {"regularMarketPrice": None}, {"chartPreviousClose": 0}, {"chartPreviousClose": None},
+    {"regularMarketPrice": "abc"}, {"regularMarketPrice": True}, {"regularMarketPrice": float("nan")},
+])
+def test_normalize_raises_on_a_malformed_answer(mod, meta):
+    with pytest.raises(ValueError):
+        mod.normalize(chart("AAPL", 351.19, 354.0, **meta))
+
+
+@pytest.mark.parametrize("payload", [{}, {"chart": {"result": []}}, {"chart": None}, [], None])
+def test_normalize_raises_on_an_answer_of_the_wrong_shape(mod, payload):
+    with pytest.raises(ValueError):
+        mod.normalize(payload)
+
+
+def test_quotes_follow_the_setting_order(stocks_app):
+    client, _, _ = stocks_app({"symbols": "msft, aapl"})
+    answer = client.get(URL).get_json()
+    assert answer["configured"] is True and answer["now"] == 1000.0
+    assert [e["symbol"] for e in answer["quotes"]] == ["MSFT", "AAPL"]
+    for e in answer["quotes"]:
+        assert set(e) == KEYS and e["stale"] is False and e["error"] is None
+    assert answer["quotes"][1]["name"] == "Apple Inc." and answer["quotes"][1]["price"] == 351.19
+
+
+def test_request_carries_a_browser_user_agent(stocks_app):
+    client, module, yahoo = stocks_app({"symbols": "AAPL"})
+    client.get(URL)
+    assert yahoo.requests[0].get_header("User-agent").startswith("Mozilla/5.0")
+    assert yahoo.requests[0].full_url == module.build_url("AAPL")
+
+
+def test_quote_is_cached_for_refresh_minutes(stocks_app):
+    client, module, yahoo = stocks_app({"symbols": "AAPL"})
+    client.get(URL)
+    module.clock = lambda: 1000.0 + 4 * 60
+    client.get(URL)
+    assert len(yahoo.requests) == 1
+    module.clock = lambda: 1000.0 + 6 * 60
+    client.get(URL)
+    assert len(yahoo.requests) == 2
+
+
+@pytest.mark.parametrize("minutes", [0, -3])
+def test_refresh_minutes_below_one_counts_as_one(stocks_app, minutes):
+    client, module, yahoo = stocks_app({"symbols": "AAPL", "refresh_minutes": minutes})
+    client.get(URL)
+    module.clock = lambda: 1030.0
+    client.get(URL)
+    assert len(yahoo.requests) == 1
+    module.clock = lambda: 1061.0
+    client.get(URL)
+    assert len(yahoo.requests) == 2
+
+
+def test_failure_after_success_serves_the_last_quote_marked_stale(stocks_app):
+    client, module, yahoo = stocks_app({"symbols": "AAPL"})
+    client.get(URL)
+    module.clock = lambda: 5000.0
+    yahoo.failing = {"*"}
+    e = by_symbol(client)["AAPL"]
+    assert (e["price"], e["name"], e["stale"], e["error"]) == (351.19, "Apple Inc.", True, "unavailable")
+
+
+def test_failure_with_no_quote_is_unavailable_and_is_retried(stocks_app):
+    client, _, yahoo = stocks_app({"symbols": "AAPL, MSFT"})
+    yahoo.failing = {"AAPL"}
+    quotes = by_symbol(client)
+    assert quotes["AAPL"] == {"symbol": "AAPL", "name": None, "price": None, "change": None, "percent": None,
+                              "currency": None, "stale": False, "error": "unavailable"}
+    assert quotes["MSFT"]["price"] == 420.5
+    client.get(URL)
+    assert yahoo.symbols() == ["AAPL", "MSFT", "AAPL"]
+
+
+def test_unknown_symbol_is_not_found_and_cached(stocks_app):
+    client, _, yahoo = stocks_app({"symbols": "NOPE"})
+    e = by_symbol(client)["NOPE"]
+    assert (e["error"], e["price"], e["stale"]) == ("not_found", None, False)
+    client.get(URL)
+    assert len(yahoo.requests) == 1
+
+
+def test_not_found_in_a_200_answer_is_not_found(stocks_app):
+    client, _, yahoo = stocks_app({"symbols": "NOPE"})
+    yahoo.raw["NOPE"] = YAHOO_NOT_FOUND
+    assert by_symbol(client)["NOPE"]["error"] == "not_found"
+
+
+@pytest.mark.parametrize("raw", [chart("AAPL", None, 354.0), chart("AAPL", 351.19, 0), {"chart": {"result": []}}, [1, 2]])
+def test_malformed_answer_is_unavailable_not_a_500(stocks_app, raw):
+    client, _, yahoo = stocks_app({"symbols": "AAPL, MSFT"})
+    yahoo.raw["AAPL"] = raw
+    response = client.get(URL)
+    assert response.status_code == 200
+    quotes = {e["symbol"]: e for e in response.get_json()["quotes"]}
+    assert quotes["AAPL"]["error"] == "unavailable" and quotes["AAPL"]["price"] is None
+    assert quotes["MSFT"]["price"] == 420.5
+
+
+@pytest.mark.parametrize("settings", [{}, {"symbols": " , "}, {"symbols": "<script>"}])
+def test_no_symbols_is_not_configured(stocks_app, settings):
+    client, _, yahoo = stocks_app(settings)
+    assert client.get(URL).get_json() == {"configured": False, "quotes": [], "now": 1000.0}
+    assert yahoo.requests == []
+
+
+def test_symbols_as_a_yaml_list_is_a_config_problem_not_a_crash(make_builtin_app):
+    app = make_builtin_app("widgets:\n  - {id: stocks, col: 1, row: 1, settings: {symbols: [aapl, msft]}}\n")
+    sys.modules["foreground_widget_stocks"].opener = YahooOpener()
+    client = app.test_client()
+    state = client.get("/api/state")
+    assert state.status_code == 200
+    assert any("symbols" in problem for problem in state.get_json()["problems"])
+    assert client.get(URL).status_code in (200, 404)
+
+
+def test_two_placements_share_the_cache(stocks_app):
+    client, _, yahoo = stocks_app({"symbols": "AAPL"}, placements=2)
+    first = by_symbol(client)["AAPL"]
+    second = by_symbol(client, URL + "-2")["AAPL"]
+    assert first == second and len(yahoo.requests) == 1
+
+
+def test_removed_symbol_leaves_the_answer(stocks_app):
+    from tests.test_settings import entry, put
+
+    client, _, _ = stocks_app({"symbols": "AAPL, MSFT"})
+    assert list(by_symbol(client)) == ["AAPL", "MSFT"]
+    assert put(client, [entry("stocks", settings={"symbols": "MSFT"})]).status_code == 200
+    assert list(by_symbol(client)) == ["MSFT"]
+
+
+def test_unknown_instance_is_404(stocks_app):
+    client, _, _ = stocks_app({"symbols": "AAPL"})
+    assert client.get("/api/widgets/stocks/quotes?instance=nope").status_code == 404

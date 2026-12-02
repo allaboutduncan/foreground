@@ -1,0 +1,9 @@
+id: stocks
+name: Stocks
+version: 0.1.0
+author: Foreground
+multiple: true
+settings:
+  symbols: {type: str, default: "", label: Stock symbols, help: "Up to 5, separated by commas, such as AAPL, MSFT, VOO. Use the symbols Yahoo Finance uses; the first five are shown."}
+  carousel_seconds: {type: int, default: 12, label: Seconds per stock}
+  refresh_minutes: {type: int, default: 5, label: Refresh every (minutes), help: "Prices come from Yahoo Finance, which is unofficial and may be delayed."}
