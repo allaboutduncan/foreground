@@ -194,3 +194,24 @@ def test_every_theme_keeps_the_direction_colour_and_fits(page, make_stocks, them
     assert f.locator("html").evaluate(FITS)
     shown, bad = f.locator(".stk-change").evaluate(COLOURS % "--fg-bad")
     assert shown == bad
+
+
+def test_a_small_price_keeps_the_digits_that_show_its_change(page, make_stocks):
+    # A currency pair moves in the third and fourth decimal: to the cent it would read as unchanged.
+    live = make_stocks(symbols="EURUSD=X", quotes={"EURUSD=X": {"price": 1.0543, "previous": 1.0506}})
+    page.goto(live.url)
+    f = frame(page)
+    expect(f.locator(".stk-price")).to_have_text("$1.0543")
+    expect(f.locator(".stk-body")).to_have_attribute("data-direction", "up")
+    expect(f.locator(".stk-arrow")).to_have_text("▲")
+    expect(f.locator(".stk-amount")).to_have_text("0.0037")
+    expect(f.locator(".stk-percent")).to_have_text("(0.35%)")
+
+
+def test_a_small_price_with_a_whole_cent_change_stays_short(page, make_stocks):
+    live = make_stocks(symbols="AAPL", quotes={"AAPL": {"price": 5.25, "previous": 5.5}})
+    page.goto(live.url)
+    f = frame(page)
+    expect(f.locator(".stk-price")).to_have_text("$5.25")
+    expect(f.locator(".stk-amount")).to_have_text("0.25")
+    expect(f.locator(".stk-body")).to_have_attribute("data-direction", "down")

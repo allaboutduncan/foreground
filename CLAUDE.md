@@ -142,10 +142,13 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
   A track paused for 5 minutes counts as nothing playing.
 - `stocks` asks Yahoo Finance's chart endpoint from the backend, one request per symbol (the batch quote
   endpoint answers 401) and with the `User-Agent` `Mozilla/5.0` (Yahoo answers 429 to urllib's own and to a full Chrome one sent from Python). Quotes are
-  cached per symbol for `refresh_minutes` and shared by placements; a failure keeps the last quote, marked
+  cached per symbol for `refresh_minutes` and shared by placements; a failure is remembered for 60 seconds
+  (so an outage is not retried by every request) and keeps the last quote, marked
   stale, and an unknown symbol (404) is remembered as such. The day's change is the price against
   `chartPreviousClose`. The page shows a currency only for a code of three capitals: an index has none,
-  and Yahoo writes pence as `GBp`, which a browser would read as pounds. Classes are `stk-`.
+  and Yahoo writes pence as `GBp`, which a browser would read as pounds. A price under 10 keeps up to four
+  decimals, so a currency pair's move shows. Yahoo is asked outside the shared lock, one request per
+  symbol at a time. Classes are `stk-`.
 - Adding a theme: add `static/themes/<name>.css`, then add the name to `THEMES`, `THEME_INFO`
   and `THEME_SWATCHES` in `config.py`. `tests/test_themes.py` checks palettes and fonts.
 - Old configs with `theme: dark|light|auto` are read as the appearance; keep that working.
@@ -183,6 +186,9 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - A failed https Spotify callback with an unknown state returns to the connect page without an
   instance; that page then shows the first placement and its Connect button is refused.
 - The manifest `setup` path check accepts a trailing newline (a dead link, nothing worse).
+- A stocks symbol Yahoo answers 404 for is "No quote" for `refresh_minutes`, even if it had a price before.
+- The stocks page's own once-a-minute refresh has no browser test (the stale test reloads the page).
+- A Yahoo answer without `meta.symbol` counts as unavailable, though the configured symbol would do.
 - Double-clicking Finish on the Spotify connect page can show "Connected" beside "expired".
 - A second Spotify poll waits for the first; with Spotify slow, a forced poll can queue behind the timer's.
 

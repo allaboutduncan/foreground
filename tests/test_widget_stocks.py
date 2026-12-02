@@ -1,5 +1,6 @@
 import json
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -145,16 +146,28 @@ def test_failure_after_success_serves_the_last_quote_marked_stale(stocks_app):
     yahoo.failing = {"*"}
     e = by_symbol(client)["AAPL"]
     assert (e["price"], e["name"], e["stale"], e["error"]) == (351.19, "Apple Inc.", True, "unavailable")
+    module.clock = lambda: 5030.0
+    assert by_symbol(client)["AAPL"] == e
+    assert len(yahoo.requests) == 2  # not asked again while the failure is fresh
+    module.clock = lambda: 5061.0
+    yahoo.failing = set()
+    e = by_symbol(client)["AAPL"]
+    assert (e["price"], e["stale"], e["error"]) == (351.19, False, None)
 
 
-def test_failure_with_no_quote_is_unavailable_and_is_retried(stocks_app):
-    client, _, yahoo = stocks_app({"symbols": "AAPL, MSFT"})
+def test_failure_with_no_quote_is_unavailable_and_is_retried_after_a_minute(stocks_app):
+    client, module, yahoo = stocks_app({"symbols": "AAPL, MSFT"})
     yahoo.failing = {"AAPL"}
     quotes = by_symbol(client)
     assert quotes["AAPL"] == {"symbol": "AAPL", "name": None, "price": None, "change": None, "percent": None,
                               "currency": None, "stale": False, "error": "unavailable"}
     assert quotes["MSFT"]["price"] == 420.5
-    client.get(URL)
+    module.clock = lambda: 1059.0
+    assert by_symbol(client)["AAPL"]["error"] == "unavailable"
+    assert yahoo.symbols() == ["AAPL", "MSFT"]  # a failure is remembered for a minute
+    module.clock = lambda: 1061.0
+    yahoo.failing = set()
+    assert by_symbol(client)["AAPL"]["price"] == 351.19
     assert yahoo.symbols() == ["AAPL", "MSFT", "AAPL"]
 
 
@@ -197,7 +210,7 @@ def test_symbols_as_a_yaml_list_is_a_config_problem_not_a_crash(make_builtin_app
     state = client.get("/api/state")
     assert state.status_code == 200
     assert any("symbols" in problem for problem in state.get_json()["problems"])
-    assert client.get(URL).status_code in (200, 404)
+    assert client.get(URL).get_json()["configured"] is False
 
 
 def test_two_placements_share_the_cache(stocks_app):
@@ -242,3 +255,62 @@ def test_stocks_is_documented():
                  ".stk-percent", ".stk-dots", ".stk-dot", ".stk-empty", "stk-in", "data-stk-state", "data-direction", "data-stale"):
         assert hook in theming, hook
     assert "`stocks`" in (ROOT / "CLAUDE.md").read_text()
+
+
+class SlowYahoo(YahooOpener):
+    """Holds every request for SLOW until `release` is set."""
+
+    def __init__(self):
+        super().__init__()
+        self.quotes = {"SLOW": {"price": 1.0, "previous": 2.0}, "AAPL": dict(AAPL)}
+        self.asked, self.release = threading.Event(), threading.Event()
+
+    def __call__(self, request, timeout=None):
+        if self._symbol(request) == "SLOW":
+            self.asked.set()
+            assert self.release.wait(10)
+        return super().__call__(request, timeout=timeout)
+
+
+@pytest.fixture
+def slow_app(make_builtin_app):
+    app = make_builtin_app(
+        "widgets:\n  - {id: stocks, col: 1, row: 1, settings: {symbols: SLOW}}\n"
+        "  - {id: stocks, col: 2, row: 1, settings: {symbols: AAPL}}\n")
+    module = sys.modules["foreground_widget_stocks"]
+    yahoo = module.opener = SlowYahoo()
+    module.clock = lambda: 1000.0
+    yield app, yahoo
+    yahoo.release.set()
+
+
+def get_in_thread(app, url, results):
+    thread = threading.Thread(target=lambda: results.append(app.test_client().get(url).get_json()), daemon=True)
+    thread.start()
+    return thread
+
+
+def test_a_slow_symbol_does_not_hold_up_another_placement(slow_app):
+    app, yahoo = slow_app
+    slow, other = [], []
+    waiting = get_in_thread(app, URL, slow)
+    assert yahoo.asked.wait(5)
+    get_in_thread(app, URL + "-2", other).join(5)
+    assert other and other[0]["quotes"][0]["price"] == 351.19, "the second placement answered while the first still waited"
+    assert slow == []
+    yahoo.release.set()
+    waiting.join(5)
+    assert slow[0]["quotes"][0]["price"] == 1.0
+
+
+def test_two_requests_for_one_slow_symbol_ask_yahoo_once(slow_app):
+    app, yahoo = slow_app
+    results = []
+    first = get_in_thread(app, URL, results)
+    assert yahoo.asked.wait(5)
+    second = get_in_thread(app, URL, results)
+    second.join(0.3)
+    yahoo.release.set()
+    first.join(5), second.join(5)
+    assert [r["quotes"][0]["price"] for r in results] == [1.0, 1.0]
+    assert yahoo.symbols() == ["SLOW"]

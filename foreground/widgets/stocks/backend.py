@@ -22,6 +22,7 @@ API_URL = "https://query1.finance.yahoo.com/v8/finance/chart/"
 USER_AGENT = "Mozilla/5.0"
 MAX_SYMBOLS = 5
 TIMEOUT_SECONDS = 10
+FAILURE_SECONDS = 60  # how long a failed fetch is remembered, so an outage is not asked about by every request
 SYMBOL = re.compile(r"^[A-Z0-9.^=-]{1,12}$")
 NO_QUOTE = {"name": None, "price": None, "change": None, "percent": None, "currency": None}
 
@@ -84,8 +85,10 @@ def normalize(payload) -> dict:
 
 
 def setup(ctx):
-    cache = {}  # symbol -> {"quote": dict or None, "error": None or "not_found", "fetched_at": float}; shared by placements
-    lock = threading.Lock()
+    # symbol -> {"quote": dict or None, "error": None, "not_found" or "unavailable", "checked_at": float}; shared by placements
+    cache = {}
+    gates = {}  # symbol -> the lock held while Yahoo is asked about it
+    guard = threading.Lock()  # for the two dicts only; never held while Yahoo is asked
 
     def fetch(symbol: str) -> dict:
         asked = urllib.request.Request(build_url(symbol), headers={"User-Agent": USER_AGENT})
@@ -97,19 +100,38 @@ def setup(ctx):
                 raise NotFound() from exc
             raise
 
-    def entry_for(symbol: str, max_age: float) -> dict:
-        now = clock()
+    def current(symbol: str, max_age: float):
+        """The cache entry, if it is young enough to answer with. A failure is asked about again sooner."""
         cached = cache.get(symbol)
-        if cached is None or now - cached["fetched_at"] >= max_age:
-            try:
-                cached = cache[symbol] = {"quote": fetch(symbol), "error": None, "fetched_at": now}
-            except NotFound:
-                cached = cache[symbol] = {"quote": None, "error": "not_found", "fetched_at": now}
-            except Exception as exc:  # network down, Yahoo refusing, an answer of another shape
-                ctx.log.warning("quote fetch failed for %s: %s: %s", symbol, type(exc).__name__, exc)
-                last = cached["quote"] if cached else None
-                return {**NO_QUOTE, **(last or {}), "symbol": symbol, "stale": last is not None, "error": "unavailable"}
-        return {**NO_QUOTE, **(cached["quote"] or {}), "symbol": symbol, "stale": False, "error": cached["error"]}
+        limit = FAILURE_SECONDS if cached and cached["error"] == "unavailable" else max_age
+        return cached if cached and clock() - cached["checked_at"] < limit else None
+
+    def ask(symbol: str) -> dict:
+        with guard:
+            last = (cache.get(symbol) or {}).get("quote")
+        try:
+            return {"quote": fetch(symbol), "error": None, "checked_at": clock()}
+        except NotFound:
+            return {"quote": None, "error": "not_found", "checked_at": clock()}
+        except Exception as exc:  # network down, Yahoo refusing, an answer of another shape
+            ctx.log.warning("quote fetch failed for %s: %s: %s", symbol, type(exc).__name__, exc)
+            return {"quote": last, "error": "unavailable", "checked_at": clock()}  # the last quote stays
+
+    def entry_for(symbol: str, max_age: float) -> dict:
+        with guard:
+            cached = current(symbol, max_age)
+            gate = gates.setdefault(symbol, threading.Lock())
+        if cached is None:
+            with gate:  # one request to Yahoo per symbol at a time; other symbols and placements are not held up
+                with guard:
+                    cached = current(symbol, max_age)  # another request may have just asked
+                if cached is None:
+                    cached = ask(symbol)
+                    with guard:
+                        cache[symbol] = cached
+        quote = cached["quote"]
+        stale = cached["error"] == "unavailable" and quote is not None
+        return {**NO_QUOTE, **(quote or {}), "symbol": symbol, "stale": stale, "error": cached["error"]}
 
     @ctx.blueprint.get("/quotes")
     def quotes():
@@ -121,6 +143,5 @@ def setup(ctx):
         minutes = settings.get("refresh_minutes")
         if isinstance(minutes, bool) or not isinstance(minutes, int):
             minutes = 5
-        with lock:
-            entries = [entry_for(symbol, max(1, minutes) * 60) for symbol in symbols]
+        entries = [entry_for(symbol, max(1, minutes) * 60) for symbol in symbols]
         return jsonify({"configured": bool(symbols), "quotes": entries, "now": clock()})

@@ -76,31 +76,41 @@
     var turn = 0;          // which stock is showing
     var turnTimer = null;
 
-    function plain(number) {
-      return number.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    /* Cents hide the whole move of a small price, such as a currency pair: those keep up to four decimals. */
+    function digitsFor(quote) {
+      return Math.abs(quote.price) < 10 ? 4 : 2;
+    }
+
+    function plain(number, digits) {
+      return number.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: digits });
     }
 
     /* An index has no currency, and Yahoo writes pence as GBp, which the browser would take for pounds. */
     function priceText(quote) {
+      var digits = digitsFor(quote);
       if (/^[A-Z]{3}$/.test(quote.currency || "")) {
         try {
-          return new Intl.NumberFormat("en-US", { style: "currency", currency: quote.currency }).format(quote.price);
+          var options = { style: "currency", currency: quote.currency };
+          if (digits > 2) options.maximumFractionDigits = digits;
+          return new Intl.NumberFormat("en-US", options).format(quote.price);
         } catch (error) { /* fall through to the plain number */ }
       }
-      return plain(quote.price);
+      return plain(quote.price, digits);
     }
 
     function showQuote(quote) {
       var body = el(".stk-body");
       var priced = typeof quote.price === "number";
-      var cents = priced && typeof quote.change === "number" ? Math.round(quote.change * 100) : 0;
+      var digits = priced ? digitsFor(quote) : 2;
+      /* The direction is read from the change as it is shown, so 0.00 never has an arrow. */
+      var cents = priced && typeof quote.change === "number" ? Math.round(quote.change * Math.pow(10, digits)) : 0;
       el(".stk-symbol").textContent = quote.symbol;
       el(".stk-name").textContent = priced && quote.name ? quote.name : "";
       el(".stk-price").textContent = priced ? priceText(quote) : "No quote";
       body.dataset.direction = !priced ? "none" : cents > 0 ? "up" : cents < 0 ? "down" : "flat";
       body.dataset.stale = String(!!quote.stale);
       el(".stk-arrow").textContent = cents > 0 ? "▲" : cents < 0 ? "▼" : "";
-      el(".stk-amount").textContent = priced ? plain(Math.abs(Number(quote.change) || 0)) : "";
+      el(".stk-amount").textContent = priced ? plain(Math.abs(Number(quote.change) || 0), digits) : "";
       el(".stk-percent").textContent = priced ? "(" + Math.abs(Number(quote.percent) || 0).toFixed(2) + "%)" : "";
       if (quote.symbol === shown) return;
       shown = quote.symbol;
