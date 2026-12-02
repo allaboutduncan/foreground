@@ -1,0 +1,11 @@
+id: stream
+name: Stream
+version: 0.1.0
+author: Foreground
+multiple: true            # the settings page offers "Add another Stream"
+settings:
+  url: {type: str, required: true, label: Address, help: "The http or https address of an MJPEG stream, a camera snapshot or a video the browser can play."}
+  kind: {type: str, default: auto, choices: [auto, image, video], label: Kind, help: "image: MJPEG or a snapshot. video: MP4, WebM, or HLS where the browser plays it. auto: video when the address ends in a video extension, image otherwise."}
+  fit: {type: str, default: contain, choices: [contain, cover], label: Fit, help: "contain shows the whole picture. cover fills the card and crops the edges."}
+  refresh: {type: int, default: 0, label: Reload every (seconds), help: "For an image only. 0 for an MJPEG stream; above 0 for a camera that gives one snapshot per request."}
+  title: {type: str, default: "", label: Title, help: Read out by screen readers. Optional.}

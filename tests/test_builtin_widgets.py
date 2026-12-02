@@ -6,7 +6,7 @@ import foreground
 from foreground.manifest import load_manifest
 
 # Each widget task adds its id here.
-BUILTIN = ["clock", "iframe", "weather", "now-playing", "status", "slideshow", "calendar", "lastfm", "jellyfin", "spotify", "stocks"]
+BUILTIN = ["clock", "iframe", "weather", "now-playing", "status", "slideshow", "calendar", "lastfm", "jellyfin", "spotify", "stocks", "stream"]
 WIDGETS_DIR = Path(foreground.__file__).parent / "widgets"
 
 
@@ -32,3 +32,11 @@ def test_builtin_frontend_loads_the_sdk_and_uses_no_hard_coded_colours(widget_id
 def test_calendar_settings_are_picked_from_home_assistant():
     assert load_manifest(WIDGETS_DIR / "calendar").settings["calendars"].format == "entity:calendar"
     assert load_manifest(WIDGETS_DIR / "status").settings["meeting_calendars"].format == "entity:calendar"
+
+
+def test_stream_settings():
+    m = load_manifest(WIDGETS_DIR / "stream")
+    assert m.multiple and m.settings["url"].required
+    assert m.settings["kind"].choices == ("auto", "image", "video") and m.settings["kind"].default == "auto"
+    assert m.settings["fit"].choices == ("contain", "cover") and m.settings["fit"].default == "contain"
+    assert m.settings["refresh"].type == "int" and m.settings["refresh"].default == 0

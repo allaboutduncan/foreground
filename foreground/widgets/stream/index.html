@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stream</title>
+<style>
+  body { position: relative; }
+  .stream-media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; visibility: hidden; }
+  html[data-fit="cover"] .stream-media { object-fit: cover; }
+  html[data-stream="playing"] .stream-media { visibility: visible; }
+  .stream-error { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 4vmin; text-align: center; font-size: 6vmin; color: var(--fg-text-muted); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="stream-error" hidden></div>
+<script src="/static/sdk.js"></script>
+<script>
+  // Shows what the browser can play from an address: an MJPEG stream or a snapshot in an <img>,
+  // a video in a <video>. The browser loads the address itself; nothing passes through Foreground.
+  // The element is made once and kept, so the picture carries through the fullscreen transition.
+  var RETRY_MS = 10000;
+  var VIDEO_PATH = /\.(mp4|webm|m4v|mov|ogv|m3u8)$/;
+
+  Foreground.ready(function (info) {
+    var root = document.documentElement;
+    var error = document.querySelector(".stream-error");
+    var url = String(info.settings.url || "");
+    var refresh = Number(info.settings.refresh) || 0;
+    var retry = null;
+
+    function show(state, message) {
+      root.dataset.stream = state;
+      error.hidden = state !== "error";
+      error.textContent = message || "";
+    }
+
+    if (!/^https?:\/\//i.test(url)) {
+      show("error", "Only http and https addresses can be shown.");
+      return;
+    }
+
+    var kind = info.settings.kind;
+    if (kind !== "image" && kind !== "video") {
+      var path = "";
+      try { path = new URL(url).pathname.toLowerCase(); } catch (e) {}
+      kind = VIDEO_PATH.test(path) ? "video" : "image";
+    }
+    root.dataset.fit = info.settings.fit === "cover" ? "cover" : "contain";
+
+    var media = document.createElement(kind === "video" ? "video" : "img");
+    media.className = "stream-media";
+
+    function address() {
+      // A snapshot camera is asked again under a new address, or the browser shows its cached copy.
+      if (kind === "image" && refresh > 0) {
+        return url + (url.indexOf("?") === -1 ? "?" : "&") + "_fg=" + Date.now();
+      }
+      return url;
+    }
+
+    function load() {
+      if (kind === "video") {
+        media.src = url;
+        media.load();
+        var started = media.play();
+        if (started && started.catch) { started.catch(function () {}); }
+      } else {
+        media.removeAttribute("src");
+        media.src = address();
+      }
+    }
+
+    function playing() {
+      clearTimeout(retry);
+      retry = null;
+      show("playing");
+    }
+
+    function failed() {
+      show("error", "No signal");
+      if (retry === null) {
+        retry = setTimeout(function () { retry = null; load(); }, RETRY_MS);
+      }
+    }
+
+    if (kind === "video") {
+      media.muted = true;
+      media.autoplay = true;
+      media.loop = true;
+      media.playsInline = true;
+      media.setAttribute("aria-label", info.settings.title || "");
+      media.addEventListener("loadeddata", playing);
+      media.addEventListener("playing", playing);
+    } else {
+      media.alt = info.settings.title || "";
+      media.addEventListener("load", playing);
+    }
+    media.addEventListener("error", failed);
+
+    show("loading");
+    document.body.insertBefore(media, error);
+    load();
+
+    if (kind === "image" && refresh > 0) {
+      setInterval(function () {
+        if (retry === null) { media.src = address(); }   // while there is no signal the retry timer asks
+      }, refresh * 1000);
+    }
+  });
+</script>
+</body>
+</html>
