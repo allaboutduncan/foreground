@@ -46,6 +46,15 @@
   --fg-font-mono: "Space Mono", ui-monospace, monospace;
   --fg-shadow: none;
   --fg-transition: 400ms cubic-bezier(0.7, 0, 0.2, 1);
+  /* Sleep screens: the same in dark and light. The logo takes the dark accent, good, warn and bad. */
+  --fg-sleep-bg: #000000;
+  --fg-sleep-sky-from: #000000;
+  --fg-sleep-sky-to: #140A24;
+  --fg-sleep-star: #FFFFFF;
+  --fg-sleep-logo-1: #FF5A1F;
+  --fg-sleep-logo-2: #3DDC84;
+  --fg-sleep-logo-3: #FFD23F;
+  --fg-sleep-logo-4: #FF4D4D;
 }
 
 /* ---- display page ---- */

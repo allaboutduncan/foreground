@@ -1,4 +1,4 @@
-/* Display page: builds the grid, owns the one event stream, applies focus, guards against burn-in. */
+/* Display page: builds the grid, owns the one event stream, applies focus and sleep, guards against burn-in. */
 (function () {
   "use strict";
 
@@ -16,6 +16,12 @@
   var holder = null;
   var bootId = null;
   var RETRY_MS = 3000;
+  var sleep = { asleep: false, show: "black" };   // from /api/state and core/sleep events
+  // /?sleep=black|logo|starfield shows that sleep screen whatever the schedule and focus say.
+  var forced = (function () {
+    var kind = new URLSearchParams(window.location.search).get("sleep");
+    return window.fgSleep && window.fgSleep.kinds.indexOf(kind) >= 0 ? kind : null;
+  })();
 
   function resolveTheme(configured) {
     if (configured === "auto") {
@@ -170,6 +176,27 @@
         setState(card, "card");
       }
     });
+    applySleep();
+  }
+
+  /* The sleep layer is shown while asleep and nothing holds the screen: a takeover wins. */
+  function applySleep() {
+    if (!window.fgSleep) {
+      return;
+    }
+    if (forced) {
+      window.fgSleep.show(forced);
+    } else if (sleep.asleep && !holder) {
+      window.fgSleep.show(sleep.show);
+    } else {
+      window.fgSleep.hide();
+    }
+  }
+
+  function takeSleep(state) {
+    if (state && typeof state === "object") {
+      sleep = { asleep: state.asleep === true, show: state.show };
+    }
   }
 
   function onStreamMessage(event) {
@@ -182,6 +209,9 @@
     if (message.topic === "core") {
       if (message.event === "focus") {
         applyFocus(message.data.holder);
+      } else if (message.event === "sleep") {
+        takeSleep(message.data);
+        applySleep();
       } else if (message.event === "reload") {
         window.location.reload();  // the layout or a widget's settings were saved on the settings page
       }
@@ -207,6 +237,7 @@
             window.location.reload();  // the server restarted: layout and widgets may have changed
             return;
           }
+          takeSleep(state.sleep);
           applyFocus(state.focus.holder);
         }).catch(function () {});
       }
@@ -248,6 +279,7 @@
       bootId = state.boot_id;
       build(state);
       openStream();
+      takeSleep(state.sleep);
       applyFocus(state.focus.holder);
       startBurnInGuard();
     }).catch(function () {
@@ -255,5 +287,6 @@
     });
   }
 
+  applySleep();   // a preview shows at once, before the state arrives
   start();
 })();

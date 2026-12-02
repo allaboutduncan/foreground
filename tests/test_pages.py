@@ -1,3 +1,5 @@
+import re
+
 import pytest
 
 
@@ -34,3 +36,18 @@ def test_a_widgets_control_panel_is_served_and_only_where_one_is_declared(client
     assert r.status_code == 200 and b"panel-seen" in r.data
     assert client.get("/widgets/scheduled/control").status_code == 404
     assert client.get("/widgets/nope/control").status_code == 404
+
+
+def test_display_page_has_the_sleep_layer_and_script(client):
+    html = client.get("/").get_data(as_text=True)
+    assert 'class="fg-sleep"' in html and "fg-sleep-sky" in html and "fg-sleep-logo" in html
+    assert 0 <= html.index("/static/sleep.js") < html.index("/static/display.js")
+
+
+def test_sleep_script_holds_no_literal_colours():
+    from pathlib import Path
+
+    import foreground
+
+    script = (Path(foreground.__file__).parent / "static" / "sleep.js").read_text()
+    assert not re.search(r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(", script), "use theme tokens, not literal colours"

@@ -116,3 +116,51 @@ body.fg-display {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Sleep: one layer above the grid, the overlay and the failure strip. It fades in and out;
+   visibility flips after the fade, so nothing under it is touched while it is shown. */
+.fg-sleep {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  overflow: hidden;
+  background: var(--fg-sleep-bg);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--fg-transition), visibility var(--fg-transition);
+}
+
+html[data-sleep] .fg-sleep {
+  opacity: 1;
+  visibility: visible;
+}
+
+.fg-sleep-sky {
+  display: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+html[data-sleep="starfield"] .fg-sleep-sky {
+  display: block;
+}
+
+.fg-sleep-logo {
+  display: none;
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-family: var(--fg-font-display);
+  font-size: 8vh;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--fg-sleep-logo-1);
+  will-change: transform;
+}
+
+html[data-sleep="logo"] .fg-sleep-logo {
+  display: block;
+}

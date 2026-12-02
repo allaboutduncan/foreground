@@ -121,6 +121,19 @@ The weather widget draws a background that matches the conditions. Its colours a
 
 While the backdrop is drawn, the weather widget points `--fg-text`, `--fg-text-muted`, `--fg-accent`, `--fg-warn`, `--fg-border` and `--fg-surface` at these tokens inside its own page, and sets `--fg-shadow` to none, so every theme's weather styling stays readable on the gradient.
 
+### Sleep tokens
+
+The display's sleep screens (see "Sleep schedule" in the README) are dark in both appearances, so each theme sets these once, outside its dark and light palettes. `theme.css` holds fallbacks.
+
+| Token | Meaning |
+| --- | --- |
+| `--fg-sleep-bg` | Behind every sleep screen; all of the Black screen. Pure black in every theme. |
+| `--fg-sleep-sky-from`, `--fg-sleep-sky-to` | The Starfield's night sky, a gradient from top to bottom |
+| `--fg-sleep-star` | The Starfield's stars |
+| `--fg-sleep-logo-1`, `--fg-sleep-logo-2`, `--fg-sleep-logo-3`, `--fg-sleep-logo-4` | The Logo's colours, taken in turn at each bounce. Each theme uses its dark accent, good, warn and bad, so the Logo looks the same in the light appearance. |
+
+The starfield is drawn on a canvas, which reads its three colours once each time it is shown.
+
 The display page also uses a few internal variables that it sets itself. They are not meant to be overridden: `--fg-columns`, `--fg-rows`, `--fg-shift-x` and `--fg-shift-y`.
 
 ## Stable hooks
@@ -160,6 +173,10 @@ These class names and attributes do not change between releases, so your CSS kee
 | `.fg-card-priority` | The widget's priority, such as `Priority 50` |
 | `.fg-overlay` | Holds fullscreen cards for widgets that are not on the grid |
 | `.fg-failures` | The strip listing widgets that failed to load |
+| `.fg-sleep` | The sleep layer. It covers everything else while the screen is asleep and nothing holds it, and fades in and out. |
+| `.fg-sleep-sky` | The canvas the Starfield is drawn on, inside `.fg-sleep`. Shown only for the Starfield. |
+| `.fg-sleep-logo` | The drifting "Foreground" wordmark, inside `.fg-sleep`. Shown only for the Logo. It is moved with `transform` and coloured from the `--fg-sleep-logo-*` tokens, so style its font, not its position or colour. |
+| `data-sleep` on `<html>` | `black`, `logo` or `starfield` while a sleep screen is shown; absent when awake and during a takeover |
 
 To show the header strip in another theme, add to `custom.css`:
 

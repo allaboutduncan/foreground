@@ -180,3 +180,28 @@ def test_base_stylesheet_defines_the_new_shared_tokens():
 def test_theme_files_are_packaged():
     pyproject = (Path(foreground.__file__).parent.parent / "pyproject.toml").read_text()
     assert '"static/**/*"' in pyproject
+
+
+SLEEP_TOKENS = ["--fg-sleep-bg", "--fg-sleep-sky-from", "--fg-sleep-sky-to", "--fg-sleep-star",
+                "--fg-sleep-logo-1", "--fg-sleep-logo-2", "--fg-sleep-logo-3", "--fg-sleep-logo-4"]
+
+
+@pytest.mark.parametrize("name", ["theme.css", *[f"themes/{t}.css" for t in THEMES]])
+def test_sleep_colours_are_set_once_for_both_appearances(name):
+    css = (STATIC / name).read_text()
+    for token in SLEEP_TOKENS:
+        assert len(re.findall(r"%s\s*:" % re.escape(token), css)) == 1, f"{name}: {token}"
+    assert re.search(r"--fg-sleep-bg\s*:\s*#000000\s*;", css)
+
+
+@pytest.mark.parametrize("theme", THEMES)
+def test_sleep_logo_colours_are_the_themes_dark_status_colours(theme):
+    css = (STATIC / "themes" / f"{theme}.css").read_text()
+    dark = re.search(r':root:where\(\[data-theme="dark"\]\)\s*\{([^}]*)\}', css).group(1)
+    shared = re.search(r"(?m)^:root\s*\{([^}]*)\}", css).group(1)
+
+    def value(block, token):
+        return re.search(r"%s\s*:\s*([^;]+);" % re.escape(token), block).group(1).strip()
+
+    for n, token in enumerate(("--fg-accent", "--fg-good", "--fg-warn", "--fg-bad"), start=1):
+        assert value(shared, f"--fg-sleep-logo-{n}") == value(dark, token), f"{theme}: --fg-sleep-logo-{n}"

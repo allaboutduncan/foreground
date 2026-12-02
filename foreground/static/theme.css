@@ -65,6 +65,17 @@
   --fg-weather-flake: rgba(255, 255, 255, 0.75);
   --fg-weather-sun: #F6D55C;
   --fg-weather-moon: #F3DC8A;
+
+  /* The display's sleep screens. Sleep is dark in both appearances, so each theme sets these once,
+     outside its palettes. The four logo colours are the theme's dark accent, good, warn and bad. */
+  --fg-sleep-bg: #000000;
+  --fg-sleep-sky-from: #05070F;
+  --fg-sleep-sky-to: #0E1630;
+  --fg-sleep-star: #FFFFFF;
+  --fg-sleep-logo-1: #F2B36B;
+  --fg-sleep-logo-2: #7FD1AE;
+  --fg-sleep-logo-3: #F2C46B;
+  --fg-sleep-logo-4: #F28B82;
 }
 
 :root:where([data-theme="dark"]) { color-scheme: dark; }
