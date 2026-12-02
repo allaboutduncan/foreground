@@ -132,6 +132,12 @@ html[data-widget="spotify"] .sp-artist { font-weight: 500; }
 html[data-widget="spotify"] .sp-bar, html[data-widget="spotify"] .sp-fill { border-radius: 999px; }
 html[data-widget="spotify"][data-view="fullscreen"] .sp-art { border-radius: 40px; }
 
+/* ---- stocks ---- */
+
+html[data-widget="stocks"] .stk-symbol { font-weight: 600; letter-spacing: -0.01em; }
+html[data-widget="stocks"] .stk-price { font-weight: 600; letter-spacing: -0.02em; }
+html[data-widget="stocks"] .stk-change { font-weight: 500; }
+
 /* ---- now playing ---- */
 
 html[data-widget="now-playing"] .np-cover { border-radius: var(--fg-radius); }

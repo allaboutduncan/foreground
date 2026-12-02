@@ -184,6 +184,13 @@ html[data-widget="spotify"][data-view="fullscreen"] .sp-label { font-size: 4.2vh
 html[data-widget="spotify"][data-view="fullscreen"] .sp-title { font-size: min(16vh, 7.4vw); line-height: 0.9; }
 html[data-widget="spotify"][data-view="fullscreen"] .sp-times { font-size: 4vh; }
 
+/* ---- stocks ---- */
+
+html[data-widget="stocks"] .stk-symbol { font-family: var(--fg-font-display); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+html[data-widget="stocks"] .stk-price { font-family: var(--fg-font-display); font-weight: 700; line-height: 0.92; }
+html[data-widget="stocks"] .stk-change { font-weight: 500; }
+html[data-widget="stocks"] .stk-dot { border-radius: 0; }
+
 /* ---- now playing ---- */
 
 html[data-widget="now-playing"] body { gap: 0; padding: 0; align-items: stretch; }

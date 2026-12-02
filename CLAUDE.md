@@ -45,7 +45,7 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 | `foreground/static/` | `theme.css` (base tokens), `sdk.js` (widget SDK), display, control and settings page JS and CSS |
 | `foreground/static/themes/` | One stylesheet per theme: `dusk.css`, `instrument.css`, `marquee.css` |
 | `foreground/static/fonts/` | Bundled theme fonts (OFL) and their `LICENSES.md` |
-| `foreground/widgets/` | Built-in widgets: clock, iframe, weather, calendar, lastfm, jellyfin, spotify, now-playing, status, slideshow |
+| `foreground/widgets/` | Built-in widgets: clock, iframe, weather, stocks, calendar, lastfm, jellyfin, spotify, now-playing, status, slideshow |
 | `tests/fixtures/widgets/` | Test widgets, including two that fail on purpose |
 
 ## Rules that must hold
@@ -140,6 +140,12 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
   lives in the widget's data folder under client ID and the `account` setting, not the instance id,
   because instance ids shift. The secret and tokens never reach a page, `/state` or a log line.
   A track paused for 5 minutes counts as nothing playing.
+- `stocks` asks Yahoo Finance's chart endpoint from the backend, one request per symbol (the batch quote
+  endpoint answers 401) and with the `User-Agent` `Mozilla/5.0` (Yahoo answers 429 to urllib's own and to a full Chrome one sent from Python). Quotes are
+  cached per symbol for `refresh_minutes` and shared by placements; a failure keeps the last quote, marked
+  stale, and an unknown symbol (404) is remembered as such. The day's change is the price against
+  `chartPreviousClose`. The page shows a currency only for a code of three capitals: an index has none,
+  and Yahoo writes pence as `GBp`, which a browser would read as pounds. Classes are `stk-`.
 - Adding a theme: add `static/themes/<name>.css`, then add the name to `THEMES`, `THEME_INFO`
   and `THEME_SWATCHES` in `config.py`. `tests/test_themes.py` checks palettes and fonts.
 - Old configs with `theme: dark|light|auto` are read as the appearance; keep that working.
@@ -189,6 +195,9 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - The Spotify widget and its sign-in have only run against a stand-in shaped like Spotify's
   documentation, never against Spotify. What "nothing playing" really answers is undocumented; the
   backend takes 204, an empty body and a missing item all to mean it.
+- The stocks widget's tests run against a stand-in for Yahoo Finance. The endpoint is unofficial and
+  undocumented; the widget ran against it once, on 2026-12-01 (a US share, an index, a London share and
+  an unknown symbol), and it can change or refuse without notice.
 - The Jellyfin widget has only run against answers shaped like Jellyfin's API documentation, never
   against a running server.
 - The Home Assistant connection, the calendar widget and the status poll have only run against answers

@@ -109,7 +109,9 @@ def test_quotes_follow_the_setting_order(stocks_app):
 def test_request_carries_a_browser_user_agent(stocks_app):
     client, module, yahoo = stocks_app({"symbols": "AAPL"})
     client.get(URL)
-    assert yahoo.requests[0].get_header("User-agent").startswith("Mozilla/5.0")
+    # Checked against Yahoo on 2026-12-01: Python's own name is refused with 429, and so is a full Chrome
+    # name sent from Python. The bare token is accepted.
+    assert yahoo.requests[0].get_header("User-agent") == "Mozilla/5.0"
     assert yahoo.requests[0].full_url == module.build_url("AAPL")
 
 
@@ -217,3 +219,26 @@ def test_removed_symbol_leaves_the_answer(stocks_app):
 def test_unknown_instance_is_404(stocks_app):
     client, _, _ = stocks_app({"symbols": "AAPL"})
     assert client.get("/api/widgets/stocks/quotes?instance=nope").status_code == 404
+
+
+@pytest.mark.parametrize("theme", ["dusk", "instrument", "marquee"])
+def test_each_theme_styles_stocks(theme):
+    css = (STATIC / "themes" / f"{theme}.css").read_text()
+    for part in (".stk-symbol", ".stk-price", ".stk-change"):
+        assert f'html[data-widget="stocks"] {part}' in css, part
+    if theme != "dusk":
+        assert 'html[data-widget="stocks"] .stk-dot { border-radius: 0; }' in css
+    stocks = [line for line in css.splitlines() if 'data-widget="stocks"' in line]
+    assert not any("color:" in line and ".stk-change" in line for line in stocks), "up and down keep --fg-good and --fg-bad"
+
+
+def test_stocks_is_documented():
+    readme = (ROOT / "README.md").read_text()
+    assert "| `stocks` |" in readme and "Eleven built-in widgets" in readme and "Yahoo Finance" in readme
+    for setting in ("symbols", "carousel_seconds", "refresh_minutes"):
+        assert f"`{setting}`" in readme.split("| `stocks` |")[1].split("\n")[0]
+    theming = (ROOT / "docs" / "theming.md").read_text()
+    for hook in (".stk-body", ".stk-head", ".stk-symbol", ".stk-name", ".stk-price", ".stk-change", ".stk-arrow", ".stk-amount",
+                 ".stk-percent", ".stk-dots", ".stk-dot", ".stk-empty", "stk-in", "data-stk-state", "data-direction", "data-stale"):
+        assert hook in theming, hook
+    assert "`stocks`" in (ROOT / "CLAUDE.md").read_text()

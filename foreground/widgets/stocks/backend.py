@@ -18,7 +18,8 @@ opener = urllib.request.urlopen
 clock = time.time
 
 API_URL = "https://query1.finance.yahoo.com/v8/finance/chart/"
-USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+# Yahoo answers 429 to urllib's own User-Agent, and also to a full Chrome one sent from Python. This one it accepts.
+USER_AGENT = "Mozilla/5.0"
 MAX_SYMBOLS = 5
 TIMEOUT_SECONDS = 10
 SYMBOL = re.compile(r"^[A-Z0-9.^=-]{1,12}$")

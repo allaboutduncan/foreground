@@ -177,3 +177,20 @@ def test_long_text_stays_inside_the_card(page, make_stocks):
     assert box["x"] + box["width"] <= card["x"] + card["width"] + 0.5
     show_fullscreen(page, live)
     assert f.locator("html").evaluate(FITS)
+
+
+@pytest.mark.parametrize("theme", ["dusk", "instrument", "marquee"])
+def test_every_theme_keeps_the_direction_colour_and_fits(page, make_stocks, theme):
+    live = make_stocks(symbols="AAPL", theme=theme)
+    page.goto(live.url)
+    f = frame(page)
+    expect(f.locator("html")).to_have_attribute("data-style", theme)
+    expect(f.locator(".stk-price")).to_have_text("$351.19")
+    shown, bad = f.locator(".stk-change").evaluate(COLOURS % "--fg-bad")
+    assert shown == bad
+    assert f.locator("html").evaluate(FITS)
+    show_fullscreen(page, live)
+    expect(f.locator(".stk-price")).to_be_visible()
+    assert f.locator("html").evaluate(FITS)
+    shown, bad = f.locator(".stk-change").evaluate(COLOURS % "--fg-bad")
+    assert shown == bad
