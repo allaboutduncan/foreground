@@ -105,3 +105,16 @@ def test_yaml_value_that_makes_the_parser_raise_is_reported_not_raised(write_con
     # An impossible date makes PyYAML raise ValueError, which is not a YAMLError.
     c = load_config(write_config("installed: 2024-02-30\nwidgets:\n  - {id: clock, col: 1, row: 1}\n"), manifests, env={})
     assert c.placements == () and "foreground.yaml" in c.problems[0]
+
+
+def test_sleep_section_is_parsed_and_its_problems_do_not_stop_the_rest(write_config, manifests):
+    config = load_config(write_config(
+        "sleep:\n  show: logo\n  times:\n    - {start: 22:30, end: '07:00'}\n    - {start: nope, end: '07:00'}\n"
+        "widgets:\n  - {id: clock, col: 1, row: 1}\n"
+    ), manifests, env={})
+    assert config.sleep.show == "logo" and len(config.sleep.times) == 1 and config.sleep.times[0].start == 1350
+    assert any("sleep.times[1]" in p for p in config.problems) and len(config.placements) == 1
+
+
+def test_no_sleep_section_means_no_sleep_times(write_config, manifests):
+    assert load_config(write_config("widgets: []\n"), manifests, env={}).sleep.times == ()
