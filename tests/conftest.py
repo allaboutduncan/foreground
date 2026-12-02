@@ -263,3 +263,28 @@ class YahooOpener:
 
     def symbols(self):
         return [self._symbol(r) for r in self.requests]
+
+
+class SleepClock:
+    """Stands in for foreground.sleep.clock: local time, set by the test."""
+
+    def __init__(self, text="2026-12-04 12:00"):
+        self.set(text)
+
+    def set(self, text):
+        from datetime import datetime
+
+        self.now = datetime.strptime(text, "%Y-%m-%d %H:%M")   # 2026-12-04 is a Friday
+
+    def __call__(self):
+        return self.now
+
+
+@pytest.fixture
+def sleep_clock(monkeypatch):
+    """The sleep schedule's clock, set before the app is made. Starts at Friday 2026-12-04 12:00."""
+    from foreground import sleep
+
+    clock = SleepClock()
+    monkeypatch.setattr(sleep, "clock", clock)
+    return clock

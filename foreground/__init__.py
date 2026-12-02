@@ -28,6 +28,7 @@ def create_app(
     from .registry import Registry
     from .routes import api, pages
     from .scheduler import Scheduler
+    from .sleep import SleepState
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     logging.getLogger("apscheduler").setLevel(logging.WARNING)  # it logs every job run at INFO
@@ -54,11 +55,19 @@ def create_app(
     )
     registry.load()
     scheduler.every(1, arbiter.tick)
+    # When a sleep time starts, a Show pin left over from before is dropped; claims are left alone.
+    sleep = SleepState(
+        registry.config.sleep,
+        on_change=lambda snapshot: bus.publish("core", "sleep", snapshot),
+        on_start=arbiter.unpin,
+    )
+    scheduler.every(1, sleep.tick)
 
     app.extensions["foreground"] = SimpleNamespace(
         registry=registry,
         bus=bus,
         arbiter=arbiter,
+        sleep=sleep,
         scheduler=scheduler,
         config_dir=config_dir,
         event_token=env.get("EVENT_TOKEN") or None,

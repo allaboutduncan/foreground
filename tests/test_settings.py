@@ -138,7 +138,7 @@ def test_control_page_links_to_settings(client):
 def test_get_settings_describes_widgets_and_entries(make_app):
     c = make_app(config_text=PLACED).test_client()
     view = c.get("/api/settings").get_json()
-    assert set(view) == {"theme", "appearance", "themes", "appearances", "grid", "widgets", "entries", "connections", "problems"}
+    assert set(view) == {"theme", "appearance", "themes", "appearances", "grid", "widgets", "entries", "connections", "sleep", "problems"}
     assert [w["id"] for w in view["widgets"]] == ["good-backend", "scheduled"]  # failed widgets are left out
     spec = view["widgets"][0]["settings"][0]
     assert spec == {
@@ -344,3 +344,74 @@ def test_changing_the_zip_code_on_the_settings_page_drops_the_cached_forecast(ma
     put(c, [entry("weather", settings={"zip": "60699"})])
     r = c.get("/api/widgets/weather/forecast?instance=weather").get_json()
     assert r["data"]["place"] == "Elsewhere" and "latitude=1.0" in module.opener.urls[-1]
+
+
+# -- the sleep schedule ---------------------------------------------------------
+
+SLEEPY = "sleep:\n  show: logo\n  times:\n    - {start: '22:30', end: '07:00'}\nwidgets:\n  - {id: good-backend, col: 1, row: 1}\n"
+EVERY_DAY = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+
+
+def save(client, **extra):
+    view = client.get("/api/settings").get_json()
+    body = {"grid": view["grid"], "widgets": [dict(e) for e in view["entries"]], **extra}
+    return client.put("/api/settings", json=body)
+
+
+def test_settings_view_carries_the_schedule(make_app, sleep_clock):
+    sleep_clock.set("2026-12-04 21:14")
+    view = make_app(config_text=SLEEPY).test_client().get("/api/settings").get_json()["sleep"]
+    assert view["show"] == "logo" and view["server_time"] == "21:14"
+    assert view["times"] == [{"start": "22:30", "end": "07:00", "days": EVERY_DAY}]
+    assert [s["id"] for s in view["shows"]] == ["black", "logo", "starfield"]
+    assert all(s["name"] and s["description"] for s in view["shows"])
+
+
+def test_saving_a_schedule_writes_it_and_applies_at_once(make_app, config_dir, sleep_clock):
+    sleep_clock.set("2026-12-05 23:00")   # a Saturday
+    c = make_app(config_text=PLACED).test_client()
+    schedule = {"show": "starfield", "times": [{"start": "22:00", "end": "06:00", "days": ["sat", "sun"]}]}
+    assert save(c, sleep=schedule).status_code == 200
+    assert yaml.safe_load((config_dir / "foreground.yaml").read_text())["sleep"] == schedule
+    assert c.get("/api/state").get_json()["sleep"] == {"asleep": True, "show": "starfield", "until": "06:00"}
+
+
+def test_saving_without_a_schedule_keeps_it_and_quotes_its_times(make_app, config_dir):
+    c = make_app(config_text="sleep:\n  times:\n    - {start: 22:30, end: 07:00}\n" + PLACED).test_client()
+    before = c.get("/api/settings").get_json()["sleep"]["times"]
+    assert save(c).status_code == 200
+    text = (config_dir / "foreground.yaml").read_text()
+    # PyYAML quotes "22:30", which would read back as a number, and leaves 07:00 bare: it reads back as text.
+    assert "'22:30'" in text
+    assert {k: v for k, v in yaml.safe_load(text)["sleep"]["times"][0].items() if k != "days"} == {"start": "22:30", "end": "07:00"}
+    assert c.get("/api/settings").get_json()["sleep"]["times"] == before == [{"start": "22:30", "end": "07:00", "days": EVERY_DAY}]
+
+
+def test_saving_without_a_schedule_adds_no_section(make_app, config_dir):
+    c = make_app(config_text=PLACED).test_client()
+    assert save(c).status_code == 200
+    assert "sleep" not in yaml.safe_load((config_dir / "foreground.yaml").read_text())
+
+
+@pytest.mark.parametrize("schedule, needle", [
+    ([], '"sleep" must be a JSON object'),
+    ({"show": "disco", "times": []}, None),
+    ({"show": "black", "times": [{"start": "22:00", "end": "22:00"}]}, None),
+])
+def test_a_bad_schedule_is_refused_and_changes_nothing(make_app, config_dir, schedule, needle):
+    c = make_app(config_text=SLEEPY).test_client()
+    r = save(c, sleep=schedule)
+    assert r.status_code == 400
+    if needle:
+        assert needle in r.get_json()["error"]
+    else:
+        assert r.get_json()["error"] == "not saved" and any(p.startswith("sleep") for p in r.get_json()["problems"])
+    assert (config_dir / "foreground.yaml").read_text() == SLEEPY
+
+
+def test_removing_every_sleep_time_stops_sleep(make_app, sleep_clock):
+    sleep_clock.set("2026-12-04 23:00")
+    c = make_app(config_text=SLEEPY).test_client()
+    assert c.get("/api/state").get_json()["sleep"]["asleep"] is True
+    assert save(c, sleep={"show": "logo", "times": []}).status_code == 200
+    assert c.get("/api/state").get_json()["sleep"]["asleep"] is False

@@ -10,6 +10,7 @@ import uuid
 from flask import Blueprint, Response, current_app, jsonify, request
 
 from .. import connections as connection_kinds
+from .. import sleep as sleep_times
 from ..config import APPEARANCE_INFO, APPEARANCES, THEME_INFO, THEME_SWATCHES, THEMES, parse_config, read_raw, write_raw
 
 bp = Blueprint("api", __name__, url_prefix="/api")
@@ -43,6 +44,7 @@ def state():
     fg = _fg()
     registry = fg.registry
     fg.arbiter.tick()
+    fg.sleep.tick()
 
     def control(instance):
         manifest = registry.manifests.get(instance.widget_id)
@@ -73,6 +75,7 @@ def state():
                 for i in registry.instances.values()
             ],
             "focus": fg.arbiter.snapshot(),
+            "sleep": fg.sleep.snapshot(),
             "problems": list(registry.config.problems),
             "boot_id": fg.boot_id,
         }
@@ -138,6 +141,13 @@ def control_show():
 @bp.post("/control/dismiss")
 def control_dismiss():
     _fg().arbiter.dismiss()
+    return jsonify({"ok": True})
+
+
+@bp.post("/control/wake")
+def control_wake():
+    """Wake the screen until the next sleep time starts."""
+    _fg().sleep.wake()
     return jsonify({"ok": True})
 
 
@@ -227,6 +237,11 @@ def _settings_view():
             }
             for name, kind in connection_kinds.CONNECTIONS.items()
         ],
+        "sleep": {
+            **sleep_times.to_view(config.sleep),
+            "shows": [{"id": s, "name": sleep_times.SHOW_INFO[s][0], "description": sleep_times.SHOW_INFO[s][1]} for s in sleep_times.SHOWS],
+            "server_time": sleep_times.clock().strftime("%H:%M"),
+        },
         "problems": list(config.problems),
     }
 
@@ -297,6 +312,9 @@ def put_settings():
     sent_connections = body.get("connections", {})
     if not isinstance(sent_connections, dict):
         return _error(400, '"connections" must be a JSON object')
+    sent_sleep = body.get("sleep")
+    if "sleep" in body and not isinstance(sent_sleep, dict):
+        return _error(400, '"sleep" must be a JSON object')
 
     with _save_lock:
         raw = read_raw(registry.config_path)  # keeps anything the page does not edit
@@ -314,6 +332,12 @@ def put_settings():
         if isinstance(body.get("grid"), dict):
             raw["grid"] = {"columns": body["grid"].get("columns"), "rows": body["grid"].get("rows")}
         raw["widgets"] = entries
+        # Sleep: what the page sent, checked below with the rest. Left out, the stored section is
+        # kept, rewritten from what is in use so unquoted times (read as minutes) become "HH:MM".
+        if sent_sleep is not None:
+            raw["sleep"] = {"show": sent_sleep.get("show"), "times": sent_sleep.get("times")}
+        elif "sleep" in raw:
+            raw["sleep"] = sleep_times.to_view(registry.config.sleep)
 
         # Connections: the ones the page sent replace what is stored; the rest stay. Entries the
         # file holds that Foreground cannot use are dropped, as they are for widgets.
@@ -342,6 +366,7 @@ def put_settings():
         except OSError as exc:
             return _error(500, f"could not write {registry.config_path.name}: {exc}")
         registry.reload_config()
+        fg.sleep.set_config(registry.config.sleep)
         fg.boot_id = uuid.uuid4().hex   # pages that were offline during the save reload when they return
         fg.bus.publish("core", "reload", {})
     return jsonify(_settings_view())

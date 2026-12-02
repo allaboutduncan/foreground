@@ -11,7 +11,7 @@ def holder(client):
 
 def test_state_shape(client):
     s = client.get("/api/state").get_json()
-    assert set(s) == {"theme", "appearance", "grid", "instances", "focus", "problems", "boot_id"}
+    assert set(s) == {"theme", "appearance", "grid", "instances", "focus", "sleep", "problems", "boot_id"}
     assert s["grid"] == {"columns": 4, "rows": 3}
     assert (s["theme"], s["appearance"]) == ("dusk", "dark")
     assert s["focus"] == {"holder": None, "pinned": None, "claims": []}
@@ -162,3 +162,69 @@ def test_state_says_which_widgets_have_a_control_panel(client):
     panels = {i["instance_id"]: i["control"] for i in client.get("/api/state").get_json()["instances"]}
     assert panels["good-backend"] == {"label": "Controls"} and panels["scheduled"] is None
     assert panels["bad-backend"] is None
+
+
+# -- sleep --------------------------------------------------------------------
+
+SLEEPY = "sleep:\n  show: logo\n  times:\n    - {start: '22:30', end: '07:00'}\nwidgets:\n  - {id: good-backend, col: 1, row: 1}\n"
+
+
+def sleep_state(client):
+    return client.get("/api/state").get_json()["sleep"]
+
+
+def test_state_reports_sleep(make_app, sleep_clock):
+    sleep_clock.set("2026-12-04 23:00")
+    assert sleep_state(make_app(config_text=SLEEPY).test_client()) == {"asleep": True, "show": "logo", "until": "07:00"}
+    sleep_clock.set("2026-12-04 12:00")
+    assert sleep_state(make_app(config_text=SLEEPY).test_client()) == {"asleep": False, "show": "logo", "until": None}
+
+
+def test_wake_wakes_until_the_next_start(make_app, sleep_clock):
+    sleep_clock.set("2026-12-04 23:00")
+    c = make_app(config_text=SLEEPY).test_client()
+    r = c.post("/api/control/wake")
+    assert r.status_code == 200 and r.get_json() == {"ok": True}
+    assert sleep_state(c)["asleep"] is False
+    sleep_clock.set("2026-12-05 22:30")
+    assert sleep_state(c)["asleep"] is True
+
+
+def test_sleep_changes_are_published(make_app, sleep_clock):
+    sleep_clock.set("2026-12-04 22:00")
+    app = make_app(config_text=SLEEPY)
+    fg = app.extensions["foreground"]
+    subscription = fg.bus.subscribe()
+    sleep_clock.set("2026-12-04 22:30")
+    fg.sleep.tick()
+    message = subscription.get(1)
+    assert (message.topic, message.event, message.data) == ("core", "sleep", {"asleep": True, "show": "logo", "until": "07:00"})
+
+
+def test_a_sleep_start_drops_a_show_pin_but_not_a_claim(make_app, sleep_clock):
+    sleep_clock.set("2026-12-04 22:00")
+    app = make_app(config_text=SLEEPY)
+    fg, c = app.extensions["foreground"], app.test_client()
+    c.post("/api/control/show", json={"instance_id": "good-backend"})
+    assert fg.arbiter.snapshot()["pinned"] == "good-backend"
+    sleep_clock.set("2026-12-04 22:30")
+    fg.sleep.tick()
+    assert fg.arbiter.snapshot()["pinned"] is None
+
+    sleep_clock.set("2026-12-05 22:00")
+    fg.sleep.tick()
+    fg.arbiter.claim("good-backend", 50)
+    sleep_clock.set("2026-12-05 22:30")
+    fg.sleep.tick()
+    assert fg.arbiter.holder() == "good-backend"
+
+
+def test_a_show_pressed_during_sleep_stays(make_app, sleep_clock):
+    sleep_clock.set("2026-12-04 23:00")
+    app = make_app(config_text=SLEEPY)
+    fg, c = app.extensions["foreground"], app.test_client()
+    c.post("/api/control/show", json={"instance_id": "good-backend"})
+    fg.sleep.tick()
+    fg.sleep.tick()
+    assert fg.arbiter.snapshot()["pinned"] == "good-backend"
+
