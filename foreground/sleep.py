@@ -116,14 +116,13 @@ def to_view(config: SleepConfig) -> dict:
     }
 
 
-def running(times: Iterable[SleepTime], now: datetime) -> tuple[datetime, datetime] | None:
-    """(latest start, latest end) among the times running at now, or None when none is.
+def spans(times: Iterable[SleepTime], now: datetime) -> list[tuple[datetime, datetime]]:
+    """(start, end) of each time running at now.
 
     A time runs when start <= now < end. Each is checked from today's start and yesterday's,
     each only on one of its days.
     """
-    starts: list[datetime] = []
-    ends: list[datetime] = []
+    found: list[tuple[datetime, datetime]] = []
     midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
     for time in times:
         length = (time.end - time.start) % MINUTES_A_DAY
@@ -134,11 +133,16 @@ def running(times: Iterable[SleepTime], now: datetime) -> tuple[datetime, dateti
             start = day + timedelta(minutes=time.start)
             end = start + timedelta(minutes=length)
             if start <= now < end:
-                starts.append(start)
-                ends.append(end)
-    if not starts:
+                found.append((start, end))
+    return found
+
+
+def running(times: Iterable[SleepTime], now: datetime) -> tuple[datetime, datetime] | None:
+    """(latest start, latest end) among the times running at now, or None when none is."""
+    found = spans(times, now)
+    if not found:
         return None
-    return max(starts), max(ends)
+    return max(start for start, _ in found), max(end for _, end in found)
 
 
 class SleepState:
@@ -146,7 +150,9 @@ class SleepState:
 
     Wake is kept in memory only, so it lasts until another sleep time starts. on_change gets the
     new snapshot whenever it differs from the last one; on_start is called from tick() when a
-    sleep time has started since the previous check. Both run outside the lock.
+    sleep time has started since the previous tick. Both are called while the lock is held, so
+    notices cannot overtake each other (as in FocusArbiter); they must not call back into this
+    object, and publishing to the bus or unpinning the arbiter does not.
     """
 
     def __init__(
@@ -160,7 +166,7 @@ class SleepState:
         self._on_start = on_start
         self._config = config
         self._woken_at: datetime | None = None
-        self._checked_at = clock()
+        self._checked_at = clock()   # the previous tick (or construction): only a tick moves it
         self._snapshot = self._decide(self._checked_at)
 
     def set_config(self, config: SleepConfig) -> None:
@@ -182,21 +188,25 @@ class SleepState:
             return dict(self._snapshot)
 
     def _decide(self, now: datetime) -> dict:
-        span = running(self._config.times, now)
-        asleep = span is not None and (self._woken_at is None or span[0] > self._woken_at)
-        until = span[1].strftime("%H:%M") if asleep else None
+        # Asleep for the times that started after the last Wake; they alone say when it ends.
+        since_wake = [(start, end) for start, end in spans(self._config.times, now)
+                      if self._woken_at is None or start > self._woken_at]
+        asleep = bool(since_wake)
+        until = max(end for _, end in since_wake).strftime("%H:%M") if asleep else None
         return {"asleep": asleep, "show": self._config.show, "until": until}
 
     def _check(self, may_start: bool) -> None:
         with self._lock:
             now = clock()
-            span = running(self._config.times, now)
-            started = may_start and span is not None and span[0] > self._checked_at
-            self._checked_at = now
+            started = False
+            if may_start:
+                span = running(self._config.times, now)
+                started = span is not None and span[0] > self._checked_at
+                self._checked_at = now
             snapshot = self._decide(now)
             changed = snapshot != self._snapshot
             self._snapshot = snapshot
-        if started and self._on_start:
-            self._on_start()
-        if changed and self._on_change:
-            self._on_change(dict(snapshot))
+            if started and self._on_start:
+                self._on_start()
+            if changed and self._on_change:
+                self._on_change(dict(snapshot))

@@ -167,3 +167,53 @@ def test_on_start_fires_even_when_woken_or_already_asleep(now):
     now["t"] = at("2026-12-04 22:35")
     state.tick()
     assert starts == [1, 1] and state.snapshot()["asleep"] is True
+
+
+def test_notices_arrive_in_the_order_they_were_decided(now):
+    # A tick decides "asleep" and, while its notice is being delivered, a Wake on another thread
+    # decides "awake". The notices must not overtake each other: the last one is the state now.
+    import threading
+
+    received, others = [], []
+
+    def on_change(snapshot):
+        if not others:
+            other = threading.Thread(target=state.wake)
+            others.append(other)
+            other.start()
+            other.join(0.3)   # the Wake may run now, or wait for this notice: either way it cannot hang
+        received.append(snapshot)
+
+    state = sleep.SleepState(NIGHTLY, on_change=on_change)
+    now["t"] = at("2026-12-04 22:30")
+    state.tick()
+    others[0].join(5)
+    assert not others[0].is_alive()
+    assert [s["asleep"] for s in received] == [True, False]
+    assert received[-1] == state.snapshot()
+
+
+def test_until_after_a_wake_is_the_end_of_what_started_since(now):
+    config = SleepConfig("black", (SleepTime(1320, 420, ALL), SleepTime(1350, 1380, ALL)))   # 22:00-07:00 and 22:30-23:00
+    state, seen, starts = make(config)
+    now["t"] = at("2026-12-04 22:10")
+    state.tick()
+    state.wake()
+    now["t"] = at("2026-12-04 22:30")
+    state.tick()
+    assert state.snapshot() == {"asleep": True, "show": "black", "until": "23:00"}
+    now["t"] = at("2026-12-04 23:00")
+    state.tick()
+    assert state.snapshot()["asleep"] is False
+
+
+def test_a_start_just_before_a_wake_still_counts_as_a_start(now):
+    from datetime import datetime
+
+    now["t"] = datetime(2026, 12, 4, 22, 29, 59)
+    state, seen, starts = make()
+    now["t"] = datetime(2026, 12, 4, 22, 30, 0, 200000)
+    state.wake()
+    now["t"] = datetime(2026, 12, 4, 22, 30, 1)
+    state.tick()
+    assert starts == [1]
