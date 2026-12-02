@@ -86,3 +86,84 @@ def test_running_reports_latest_start_and_latest_end():
 def test_back_to_back_times_run_without_a_gap():
     times = [SleepTime(1320, 1380, ALL), SleepTime(1380, 420, ALL)]   # 22:00-23:00, then 23:00-07:00
     assert sleep.running(times, at("2026-12-04 23:00")) == (at("2026-12-04 23:00"), at("2026-12-05 07:00"))
+
+
+@pytest.fixture
+def now(monkeypatch):
+    box = {"t": at("2026-12-04 22:00")}
+    monkeypatch.setattr(sleep, "clock", lambda: box["t"])
+    return box
+
+
+NIGHTLY = SleepConfig("logo", (SleepTime(1350, 420, ALL),))            # 22:30 to 07:00
+
+
+def make(config=NIGHTLY):
+    seen, starts = [], []
+    return sleep.SleepState(config, on_change=seen.append, on_start=lambda: starts.append(1)), seen, starts
+
+
+def test_sleeps_at_the_start_and_wakes_at_the_end(now):
+    state, seen, starts = make()
+    assert state.snapshot() == {"asleep": False, "show": "logo", "until": None} and seen == []
+    now["t"] = at("2026-12-04 22:30")
+    state.tick()
+    assert state.snapshot() == {"asleep": True, "show": "logo", "until": "07:00"}
+    assert seen == [state.snapshot()] and starts == [1]
+    state.tick()
+    assert len(seen) == 1 and starts == [1]            # nothing new: nothing published
+    now["t"] = at("2026-12-05 07:00")
+    state.tick()
+    assert state.snapshot()["asleep"] is False and len(seen) == 2
+
+
+def test_wake_lasts_until_another_sleep_time_starts(now):
+    config = SleepConfig("black", (SleepTime(1320, 1380, ALL), SleepTime(1350, 420, ALL)))   # 22:00-23:00 and 22:30-07:00
+    state, seen, starts = make(config)
+    now["t"] = at("2026-12-04 22:10")
+    state.tick()
+    state.wake()
+    assert state.snapshot()["asleep"] is False
+    now["t"] = at("2026-12-04 22:29")
+    state.tick()
+    assert state.snapshot()["asleep"] is False
+    now["t"] = at("2026-12-04 22:30")
+    state.tick()
+    assert state.snapshot() == {"asleep": True, "show": "black", "until": "07:00"}
+
+
+def test_wake_while_awake_does_not_stop_the_next_sleep(now):   # Review Focus 5
+    state, seen, starts = make()
+    state.wake()
+    now["t"] = at("2026-12-04 22:31")
+    state.tick()
+    assert state.snapshot()["asleep"] is True
+
+
+def test_starting_inside_a_sleep_time_is_asleep_but_is_not_a_start(now):
+    now["t"] = at("2026-12-04 23:00")
+    state, seen, starts = make()
+    assert state.snapshot()["asleep"] is True
+    state.tick()
+    assert starts == []
+
+
+def test_a_new_config_applies_at_once_and_is_not_a_start(now):
+    state, seen, starts = make(SleepConfig())
+    state.set_config(SleepConfig("starfield", (SleepTime(1200, 1380, ALL),)))   # 20:00-23:00, already running at 22:00
+    assert state.snapshot() == {"asleep": True, "show": "starfield", "until": "23:00"}
+    assert seen[-1] == state.snapshot()
+    state.tick()
+    assert starts == []
+
+
+def test_on_start_fires_even_when_woken_or_already_asleep(now):
+    config = SleepConfig("black", (SleepTime(1325, 420, ALL), SleepTime(1350, 420, ALL)))   # 22:05 and 22:30, both to 07:00
+    state, seen, starts = make(config)
+    now["t"] = at("2026-12-04 22:05")
+    state.tick()
+    assert starts == [1]
+    state.wake()
+    now["t"] = at("2026-12-04 22:35")
+    state.tick()
+    assert starts == [1, 1] and state.snapshot()["asleep"] is True

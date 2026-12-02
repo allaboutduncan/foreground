@@ -57,6 +57,14 @@ class FocusArbiter:
 
         self._mutate(apply)
 
+    def unpin(self) -> None:
+        """Clear the pin only. Unlike dismiss(), no claim is removed or suppressed."""
+
+        def apply() -> None:
+            self._pinned = None
+
+        self._mutate(apply)
+
     def dismiss(self) -> None:
         """With a pin, remove the pin only. Otherwise suppress the holder's claim."""
 

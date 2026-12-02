@@ -156,3 +156,21 @@ def test_focus_changes_are_delivered_in_the_order_they_happened():
     arbiter.claim("x", 1)
     time.sleep(0.3)
     assert seen == ["x", None]
+
+
+def test_unpin_drops_the_pin_and_leaves_claims_alone():
+    changes = []
+    arbiter = FocusArbiter(on_change=changes.append)
+    arbiter.claim("a", 10)
+    arbiter.pin("b")
+    arbiter.unpin()
+    snapshot = arbiter.snapshot()
+    assert snapshot["pinned"] is None and snapshot["holder"] == "a"     # a's claim is not suppressed
+    assert changes[-1]["holder"] == "a"
+
+
+def test_unpin_without_a_pin_changes_nothing():
+    arbiter = FocusArbiter()
+    arbiter.claim("a", 10)
+    arbiter.unpin()
+    assert arbiter.holder() == "a"

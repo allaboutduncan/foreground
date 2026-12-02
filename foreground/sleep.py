@@ -6,9 +6,13 @@ is not after the start is on the next day.
 from __future__ import annotations
 
 import re
+import threading
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Iterable
+from typing import Callable, Iterable
+
+# Module level so tests can replace it: local time in the container's TZ.
+clock = datetime.now
 
 SHOWS = ("black", "logo", "starfield")
 DEFAULT_SHOW = "black"
@@ -135,3 +139,64 @@ def running(times: Iterable[SleepTime], now: datetime) -> tuple[datetime, dateti
     if not starts:
         return None
     return max(starts), max(ends)
+
+
+class SleepState:
+    """Whether the screen is asleep now: a sleep time is running and it started after the last Wake.
+
+    Wake is kept in memory only, so it lasts until another sleep time starts. on_change gets the
+    new snapshot whenever it differs from the last one; on_start is called from tick() when a
+    sleep time has started since the previous check. Both run outside the lock.
+    """
+
+    def __init__(
+        self,
+        config: SleepConfig,
+        on_change: Callable[[dict], None] | None = None,
+        on_start: Callable[[], None] | None = None,
+    ) -> None:
+        self._lock = threading.Lock()
+        self._on_change = on_change
+        self._on_start = on_start
+        self._config = config
+        self._woken_at: datetime | None = None
+        self._checked_at = clock()
+        self._snapshot = self._decide(self._checked_at)
+
+    def set_config(self, config: SleepConfig) -> None:
+        """Swap the config and re-check at once. A time already running is not a start."""
+        with self._lock:
+            self._config = config
+        self._check(may_start=False)
+
+    def wake(self) -> None:
+        with self._lock:
+            self._woken_at = clock()
+        self._check(may_start=False)
+
+    def tick(self) -> None:
+        self._check(may_start=True)
+
+    def snapshot(self) -> dict:
+        with self._lock:
+            return dict(self._snapshot)
+
+    def _decide(self, now: datetime) -> dict:
+        span = running(self._config.times, now)
+        asleep = span is not None and (self._woken_at is None or span[0] > self._woken_at)
+        until = span[1].strftime("%H:%M") if asleep else None
+        return {"asleep": asleep, "show": self._config.show, "until": until}
+
+    def _check(self, may_start: bool) -> None:
+        with self._lock:
+            now = clock()
+            span = running(self._config.times, now)
+            started = may_start and span is not None and span[0] > self._checked_at
+            self._checked_at = now
+            snapshot = self._decide(now)
+            changed = snapshot != self._snapshot
+            self._snapshot = snapshot
+        if started and self._on_start:
+            self._on_start()
+        if changed and self._on_change:
+            self._on_change(dict(snapshot))
