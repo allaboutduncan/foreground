@@ -215,3 +215,92 @@ def test_a_small_price_with_a_whole_cent_change_stays_short(page, make_stocks):
     expect(f.locator(".stk-price")).to_have_text("$5.25")
     expect(f.locator(".stk-amount")).to_have_text("0.25")
     expect(f.locator(".stk-body")).to_have_attribute("data-direction", "down")
+
+
+# -- the day's prices behind the card ------------------------------------------
+
+DOWN_DAY = [354.0, 353.0, 352.5, 351.19]
+
+
+def xy(path):
+    """The points of a path's d attribute, as (x, y) pairs."""
+    numbers = [float(n) for n in path.replace("M", " ").replace("L", " ").replace("Z", " ").split()]
+    return list(zip(numbers[0::2], numbers[1::2]))
+
+
+def test_the_day_is_drawn_behind_the_card_as_far_as_it_has_got(page, make_stocks):
+    live = make_stocks(symbols="AAPL", quotes={"AAPL": {**AAPL, "points": DOWN_DAY}})
+    page.goto(live.url)
+    f = frame(page)
+    chart = f.locator(".stk-chart")
+    expect(chart).to_be_visible()
+    expect(chart).to_have_attribute("data-direction", "down")
+    line = xy(f.locator(".stk-chart-line").get_attribute("d"))
+    assert len(line) == 4 and line[0][0] == 0
+    assert 3.5 < line[-1][0] < 4.2, "15 minutes into a 6.5 hour session"
+    assert line[0][1] < line[-1][1], "the price fell, so the line ends lower on the card"
+    assert all(0 <= y <= 100 for _, y in line)
+    area = xy(f.locator(".stk-chart-area").get_attribute("d"))
+    assert area[:4] == line and area[-2:] == [(line[-1][0], 100.0), (0.0, 100.0)]
+    # yesterday's close is the day's first price here: the dashed line sits where the day began
+    base = f.locator(".stk-chart-base")
+    assert float(base.get_attribute("y1")) == float(base.get_attribute("y2")) == line[0][1]
+    assert (base.get_attribute("x1"), base.get_attribute("x2")) == ("0", "100")
+    shown, bad = f.locator(".stk-chart-line").evaluate(COLOURS.replace("getComputedStyle(e).color", "getComputedStyle(e).stroke") % "--fg-bad")
+    assert shown == bad
+    # the text stays on top
+    assert f.locator(".stk-price").evaluate(
+        "e => { const r = e.getBoundingClientRect(); const top = document.elementFromPoint(r.left + 4, r.top + r.height / 2); return e.contains(top); }")
+
+
+def test_a_full_day_reaches_the_right_edge(page, make_stocks):
+    live = make_stocks(symbols="MSFT", quotes={"MSFT": {**MSFT, "points": [415.0 + n * 0.07 for n in range(79)]}})
+    page.goto(live.url)
+    f = frame(page)
+    expect(f.locator(".stk-chart")).to_have_attribute("data-direction", "up")
+    line = xy(f.locator(".stk-chart-line").get_attribute("d"))
+    assert len(line) == 79 and line[-1][0] == 100 and line[0][1] > line[-1][1]
+    shown, good = f.locator(".stk-chart-line").evaluate(COLOURS.replace("getComputedStyle(e).color", "getComputedStyle(e).stroke") % "--fg-good")
+    assert shown == good
+
+
+def test_each_stock_brings_its_own_day_and_one_without_prices_has_none(page, make_stocks):
+    live = make_stocks(symbols="AAPL, MSFT, NOPE", quotes={"AAPL": {**AAPL, "points": DOWN_DAY}, "MSFT": dict(MSFT)})
+    page.goto(live.url)
+    f = frame(page)
+    expect(f.locator(".stk-symbol")).to_have_text("AAPL")
+    expect(f.locator(".stk-chart")).to_be_visible()
+    expect(f.locator(".stk-symbol")).to_have_text("MSFT")
+    expect(f.locator(".stk-chart")).to_be_hidden()
+    expect(f.locator(".stk-symbol")).to_have_text("NOPE")
+    expect(f.locator(".stk-chart")).to_be_hidden()
+    expect(f.locator(".stk-symbol")).to_have_text("AAPL")
+    expect(f.locator(".stk-chart")).to_be_visible()
+
+
+def test_a_day_that_never_moved_is_a_level_line(page, make_stocks):
+    live = make_stocks(symbols="AAPL", quotes={"AAPL": {"price": 10.0, "previous": 10.0, "points": [10.0, 10.0, 10.0]}})
+    page.goto(live.url)
+    f = frame(page)
+    expect(f.locator(".stk-chart")).to_have_attribute("data-direction", "flat")
+    line = xy(f.locator(".stk-chart-line").get_attribute("d"))
+    assert len({y for _, y in line}) == 1 and 0 < line[0][1] < 100
+
+
+def test_no_chart_without_quotes(page, make_stocks):
+    page.goto(make_stocks(symbols="").url)
+    expect(frame(page).locator(".stk-empty")).to_be_visible()
+    expect(frame(page).locator(".stk-chart")).to_be_hidden()
+
+
+@pytest.mark.parametrize("theme", ["dusk", "instrument", "marquee"])
+def test_the_chart_fills_the_card_in_every_theme(page, make_stocks, theme):
+    live = make_stocks(symbols="AAPL", theme=theme, quotes={"AAPL": {**AAPL, "points": DOWN_DAY}})
+    page.goto(live.url)
+    f = frame(page)
+    expect(f.locator(".stk-chart")).to_be_visible()
+    for _ in range(2):
+        w, h, bw, bh = f.locator(".stk-chart").evaluate(
+            "e => { const r = e.getBoundingClientRect(); return [r.width, r.height, document.body.clientWidth, document.body.clientHeight]; }")
+        assert (round(w), round(h)) == (bw, bh)
+        show_fullscreen(page, live)

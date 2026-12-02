@@ -147,7 +147,11 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
   stale, and an unknown symbol (404) is remembered as such. The day's change is the price against
   `chartPreviousClose`. The page shows a currency only for a code of three capitals: an index has none,
   and Yahoo writes pence as `GBp`, which a browser would read as pounds. A price under 10 keeps up to four
-  decimals, so a currency pair's move shows. Yahoo is asked outside the shared lock, one request per
+  decimals, so a currency pair's move shows. The same answer carries the day's prices in
+  5-minute steps (`interval=5m`); the backend sends them as `points`, each `[0 to 1 through the session, price]`,
+  and the page draws them as an SVG behind the text (`.stk-chart`). The session's length is Yahoo's trading
+  period but its start is the day's first price, because after the close Yahoo names the next session.
+  Yahoo is asked outside the shared lock, one request per
   symbol at a time. Classes are `stk-`.
 - Adding a theme: add `static/themes/<name>.css`, then add the name to `THEMES`, `THEME_INFO`
   and `THEME_SWATCHES` in `config.py`. `tests/test_themes.py` checks palettes and fonts.

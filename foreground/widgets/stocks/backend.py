@@ -24,7 +24,8 @@ MAX_SYMBOLS = 5
 TIMEOUT_SECONDS = 10
 FAILURE_SECONDS = 60  # how long a failed fetch is remembered, so an outage is not asked about by every request
 SYMBOL = re.compile(r"^[A-Z0-9.^=-]{1,12}$")
-NO_QUOTE = {"name": None, "price": None, "change": None, "percent": None, "currency": None}
+MAX_POINTS = 120  # of the day's prices sent to the page; a 6.5 hour session in 5 minute steps is 79
+NO_QUOTE = {"name": None, "price": None, "change": None, "percent": None, "currency": None, "previous": None, "points": []}
 
 
 class NotFound(Exception):
@@ -44,13 +45,46 @@ def parse_symbols(value) -> list:
 
 
 def build_url(symbol: str) -> str:
-    return API_URL + urllib.parse.quote(symbol, safe="") + "?interval=1d&range=1d"
+    return API_URL + urllib.parse.quote(symbol, safe="") + "?interval=5m&range=1d"
+
+
+def _is_number(value) -> bool:
+    return not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value)
 
 
 def _number(value) -> float:
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+    if not _is_number(value):
         raise ValueError(f"not a number: {value!r}")
     return float(value)
+
+
+def day_points(result) -> list:
+    """The day's prices as [how far through the trading session, 0 to 1; price], for the line behind the card.
+
+    Never raises: with nothing usable there is no line. The session's length is the trading period's, but its
+    start is the day's own first price, because after the close Yahoo names the next session instead.
+    """
+    try:
+        pairs = []
+        for moment, price in zip(result["timestamp"], result["indicators"]["quote"][0]["close"]):
+            if _is_number(moment) and _is_number(price) and (not pairs or moment > pairs[-1][0]):
+                pairs.append((float(moment), float(price)))
+        if len(pairs) < 2:
+            return []
+        length = pairs[-1][0] - pairs[0][0]
+        try:
+            period = result["meta"]["currentTradingPeriod"]["regular"]
+            if _is_number(period["start"]) and _is_number(period["end"]) and period["end"] > period["start"]:
+                length = float(period["end"] - period["start"])
+        except (KeyError, TypeError):
+            pass
+        if len(pairs) > MAX_POINTS:
+            step = math.ceil(len(pairs) / (MAX_POINTS - 1))
+            pairs = pairs[:-1:step] + [pairs[-1]]
+        start = pairs[0][0]
+        return [[round(min(1.0, (moment - start) / length), 4), price] for moment, price in pairs]
+    except (KeyError, IndexError, TypeError, AttributeError, ValueError, ZeroDivisionError):
+        return []
 
 
 def _text(value) -> str:
@@ -64,7 +98,8 @@ def normalize(payload) -> dict:
         error = chart.get("error")
         if isinstance(error, dict) and error.get("code") == "Not Found":
             raise NotFound()
-        meta = chart["result"][0]["meta"]
+        result = chart["result"][0]
+        meta = result["meta"]
         price = _number(meta.get("regularMarketPrice"))
         previous = _number(meta.get("chartPreviousClose"))
         symbol = _text(meta.get("symbol"))
@@ -81,6 +116,8 @@ def normalize(payload) -> dict:
         "percent": change / previous * 100,
         # An index is a number of points, whatever currency Yahoo files it under.
         "currency": None if meta.get("instrumentType") == "INDEX" else (_text(meta.get("currency")) or None),
+        "previous": previous,
+        "points": day_points(result),
     }
 
 

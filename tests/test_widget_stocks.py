@@ -13,7 +13,7 @@ STATIC = Path(foreground.__file__).parent / "static"
 URL = "/api/widgets/stocks/quotes?instance=stocks"
 AAPL = {"price": 351.19, "previous": 354.0, "name": "Apple Inc."}
 MSFT = {"price": 420.5, "previous": 415.0, "name": "Microsoft Corporation"}
-KEYS = {"symbol", "name", "price", "change", "percent", "currency", "stale", "error"}
+KEYS = {"symbol", "name", "price", "change", "percent", "currency", "previous", "points", "stale", "error"}
 
 
 def chart(symbol, price, previous, **meta):
@@ -59,13 +59,14 @@ def test_parse_symbols(mod):
 
 
 def test_build_url_quotes_the_symbol(mod):
-    assert mod.build_url("^GSPC") == "https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?interval=1d&range=1d"
+    assert mod.build_url("^GSPC") == "https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?interval=5m&range=1d"
 
 
 def test_normalize(mod):
     q = mod.normalize(chart("AAPL", 351.19, 354.0, shortName="Apple Inc."))
     assert q == {"symbol": "AAPL", "name": "Apple Inc.", "price": 351.19,
-                 "change": pytest.approx(-2.81), "percent": pytest.approx(-0.7938, abs=1e-4), "currency": "USD"}
+                 "change": pytest.approx(-2.81), "percent": pytest.approx(-0.7938, abs=1e-4), "currency": "USD",
+                 "previous": 354.0, "points": []}
 
 
 def test_normalize_name_falls_back(mod):
@@ -160,7 +161,7 @@ def test_failure_with_no_quote_is_unavailable_and_is_retried_after_a_minute(stoc
     yahoo.failing = {"AAPL"}
     quotes = by_symbol(client)
     assert quotes["AAPL"] == {"symbol": "AAPL", "name": None, "price": None, "change": None, "percent": None,
-                              "currency": None, "stale": False, "error": "unavailable"}
+                              "currency": None, "previous": None, "points": [], "stale": False, "error": "unavailable"}
     assert quotes["MSFT"]["price"] == 420.5
     module.clock = lambda: 1059.0
     assert by_symbol(client)["AAPL"]["error"] == "unavailable"
@@ -252,9 +253,11 @@ def test_stocks_is_documented():
         assert f"`{setting}`" in readme.split("| `stocks` |")[1].split("\n")[0]
     theming = (ROOT / "docs" / "theming.md").read_text()
     for hook in (".stk-body", ".stk-head", ".stk-symbol", ".stk-name", ".stk-price", ".stk-change", ".stk-arrow", ".stk-amount",
-                 ".stk-percent", ".stk-dots", ".stk-dot", ".stk-empty", "stk-in", "data-stk-state", "data-direction", "data-stale"):
+                 ".stk-percent", ".stk-dots", ".stk-dot", ".stk-empty", "stk-in", "data-stk-state", "data-direction", "data-stale",
+                 ".stk-chart", ".stk-chart-line", ".stk-chart-area", ".stk-chart-base"):
         assert hook in theming, hook
     assert "`stocks`" in (ROOT / "CLAUDE.md").read_text()
+    assert "day's prices" in readme.split("| `stocks` |")[1].split("\n")[0]
 
 
 class SlowYahoo(YahooOpener):
@@ -314,3 +317,89 @@ def test_two_requests_for_one_slow_symbol_ask_yahoo_once(slow_app):
     first.join(5), second.join(5)
     assert [r["quotes"][0]["price"] for r in results] == [1.0, 1.0]
     assert yahoo.symbols() == ["SLOW"]
+
+
+# -- the day's prices, for the chart behind the card ---------------------------
+
+START = 1_796_135_400
+
+
+def day(prices, start=START, step=300, session=(START, START + 23400), **meta):
+    """A chart answer with a price every `step` seconds from `start`."""
+    payload = chart("AAPL", 351.19, 354.0, **meta)
+    result = payload["chart"]["result"][0]
+    if session is not None:
+        result["meta"]["currentTradingPeriod"] = {"regular": {"start": session[0], "end": session[1]}}
+    result["timestamp"] = [start + step * n for n in range(len(prices))]
+    result["indicators"] = {"quote": [{"close": list(prices)}]}
+    return payload
+
+
+def test_points_are_placed_along_the_trading_session(mod):
+    # 4 prices, 5 minutes apart, in a session of 6.5 hours: the line has only just begun
+    points = mod.normalize(day([354.0, 353.0, 352.5, 351.19]))["points"]
+    assert points == [[0.0, 354.0], [pytest.approx(300 / 23400, abs=1e-4), 353.0],
+                      [pytest.approx(600 / 23400, abs=1e-4), 352.5], [pytest.approx(900 / 23400, abs=1e-4), 351.19]]
+
+
+def test_a_full_day_reaches_the_right_edge(mod):
+    points = mod.normalize(day([350.0 + n for n in range(79)]))["points"]
+    assert len(points) == 79 and points[0][0] == 0.0 and points[-1] == [1.0, 428.0]
+
+
+def test_points_use_the_session_length_when_yahoo_names_the_next_session(mod):
+    # After the close Yahoo's trading period is tomorrow's; the day's own first price is where the line starts.
+    tomorrow = (START + 86400, START + 86400 + 23400)
+    points = mod.normalize(day([1.0, 2.0, 3.0], step=11700, session=tomorrow))["points"]
+    assert [x for x, _ in points] == [0.0, 0.5, 1.0]
+
+
+def test_points_without_a_trading_period_span_the_card(mod):
+    for session in (None, (START, START), (START, START - 5)):
+        points = mod.normalize(day([1.0, 2.0, 3.0], session=session))["points"]
+        assert [x for x, _ in points] == [0.0, 0.5, 1.0]
+
+
+def test_points_never_pass_the_right_edge(mod):
+    points = mod.normalize(day([1.0, 2.0, 3.0], step=20000))["points"]
+    assert [x for x, _ in points] == [0.0, pytest.approx(20000 / 23400, abs=1e-4), 1.0]
+
+
+def test_missing_prices_are_left_out_of_the_points(mod):
+    points = mod.normalize(day([354.0, None, "x", True, float("nan"), 351.0]))["points"]
+    assert [price for _, price in points] == [354.0, 351.0]
+    assert points[1][0] == pytest.approx(1500 / 23400, abs=1e-4)
+
+
+def test_one_price_is_not_a_line(mod):
+    assert mod.normalize(day([354.0]))["points"] == []
+    assert mod.normalize(day([354.0, None]))["points"] == []
+
+
+def test_a_long_day_is_thinned_but_keeps_its_ends(mod):
+    prices = [100.0 + n for n in range(1000)]
+    points = mod.normalize(day(prices, step=20))["points"]
+    assert len(points) <= mod.MAX_POINTS
+    assert points[0] == [0.0, 100.0] and points[-1][1] == 1099.0
+
+
+@pytest.mark.parametrize("broken", [
+    {"timestamp": None}, {"timestamp": "abc"}, {"timestamp": [1, 2]}, {"timestamp": ["a", "b", "c", "d"]},
+    {"indicators": None}, {"indicators": {"quote": []}}, {"indicators": {"quote": [{"close": None}]}}, {"indicators": []},
+    {"timestamp": [5, 4, 3, 2]},
+])
+def test_a_broken_day_still_gives_the_quote(mod, broken):
+    payload = day([354.0, 353.0, 352.5, 351.19])
+    payload["chart"]["result"][0].update(broken)
+    quote = mod.normalize(payload)
+    assert quote["price"] == 351.19 and quote["previous"] == 354.0
+    if broken != {"timestamp": [1, 2]}:
+        assert quote["points"] == []
+
+
+def test_the_route_carries_the_day(stocks_app):
+    client, _, yahoo = stocks_app({"symbols": "AAPL, MSFT"})
+    yahoo.quotes["AAPL"]["points"] = [354.0, 352.0, 351.19]
+    quotes = by_symbol(client)
+    assert quotes["AAPL"]["previous"] == 354.0 and len(quotes["AAPL"]["points"]) == 3
+    assert quotes["MSFT"]["points"] == [] and quotes["MSFT"]["previous"] == 415.0

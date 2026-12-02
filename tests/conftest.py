@@ -227,7 +227,7 @@ class YahooOpener:
     """Stands in for Yahoo Finance's chart endpoint: answers by the symbol in the path."""
 
     def __init__(self):
-        self.quotes = {}      # symbol -> {"price", "previous", "name", "currency", "type"}
+        self.quotes = {}      # symbol -> {"price", "previous", "name", "currency", "type", "points"}
         self.failing = set()  # symbols that cannot be reached; "*" fails every symbol
         self.raw = {}         # symbol -> a whole payload to answer with as it is
         self.requests = []
@@ -253,7 +253,13 @@ class YahooOpener:
             "currency": quote.get("currency", "USD"), "instrumentType": quote.get("type", "EQUITY"),
             "regularMarketPrice": quote["price"], "chartPreviousClose": quote["previous"],
         }
-        return io.BytesIO(json.dumps({"chart": {"result": [{"meta": meta}], "error": None}}).encode())
+        result = {"meta": meta}
+        if "points" in quote:  # the day so far, one price every 5 minutes of a 6.5 hour session
+            start = 1_000_000
+            meta["currentTradingPeriod"] = {"regular": {"start": start, "end": start + 78 * 300}}
+            result["timestamp"] = [start + 300 * n for n in range(len(quote["points"]))]
+            result["indicators"] = {"quote": [{"close": list(quote["points"])}]}
+        return io.BytesIO(json.dumps({"chart": {"result": [result], "error": None}}).encode())
 
     def symbols(self):
         return [self._symbol(r) for r in self.requests]
