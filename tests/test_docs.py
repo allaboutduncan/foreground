@@ -99,3 +99,10 @@ def test_themes_and_appearance_are_documented():
     assert "info.style" in (ROOT / "docs" / "widgets.md").read_text() or "style" in (ROOT / "docs" / "widgets.md").read_text()
     claude = (ROOT / "CLAUDE.md").read_text()
     assert "static/themes" in claude and "appearance" in claude
+
+
+def test_sleep_schedule_is_documented():
+    readme = (ROOT / "README.md").read_text()
+    for text in ("## Sleep schedule", "sleep:", "starfield", "?sleep=", "Wake", "/api/control/wake"):
+        assert text in readme
+    assert "sleep.py" in (ROOT / "CLAUDE.md").read_text()

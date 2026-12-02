@@ -83,6 +83,8 @@ A widget's panel has:
 
 **Home Assistant** takes the address of your Home Assistant and a long-lived access token (in Home Assistant: your profile, Security, Long-lived access tokens). **Test connection** tries them before you save. The token is stored in `foreground.yaml` and is never shown again or sent to a page; leave the box empty to keep it. If you change the address, enter the token again.
 
+**Schedule** sets the times the screen sleeps, and what it shows while asleep: Black, Logo or Starfield. **Preview** opens that screen in a new tab. See [Sleep schedule](#sleep-schedule).
+
 **Add widget**, at the end of the list, offers every installed widget that is not in use, and another of those that make sense more than once, such as Web page and Weather. A widget you removed comes back with its settings, where it was.
 
 **Save** checks everything first. If something is wrong nothing is saved and the problems are listed. Otherwise `foreground.yaml` is rewritten and open display and control pages update by themselves. No restart is needed.
@@ -166,6 +168,42 @@ Each widget has a priority number. A widget claims the screen when one of its tr
 
 Built-in priorities: `status` (Focus) 80, `now-playing` 50, the rest 0. So a meeting covers a playing record, and the record view returns when the meeting ends.
 
+## Sleep schedule
+
+If the display is a TV you would otherwise switch off by hand, the schedule keeps the screen dark at set times. During a sleep time the screen shows one of three things:
+
+- **Black**: a plain black screen.
+- **Logo**: the word "Foreground" drifting slowly and bouncing off the edges, changing colour at each bounce.
+- **Starfield**: a slowly drifting field of stars on a night sky.
+
+Set it up on the settings page under **Schedule**: add sleep times, pick their days, pick what to show, and Save. Or write it by hand:
+
+```yaml
+sleep:
+  show: starfield          # black, logo or starfield. Default: black
+  times:
+    - start: "22:30"
+      end: "07:00"
+      days: [mon, tue, wed, thu, fri]   # the days it starts on. Left out or empty: every day
+    - start: "13:00"
+      end: "14:00"
+```
+
+- `days` names the day a sleep time **starts**: Friday 22:30 to 07:00 ends on Saturday morning.
+- An `end` earlier than the `start` crosses midnight. A `start` equal to its `end` is a problem, and that time is ignored.
+- Times are 24-hour `HH:MM`. Quotes are best, but unquoted times such as `22:30` work too.
+- Without a `sleep:` section the screen never sleeps. A mistake in it is listed with the other problems and the rest of the file still works.
+
+Sleep times follow the server's clock, so [set your time zone](#set-your-time-zone).
+
+**A takeover still shows.** When a widget takes the full screen during a sleep time (a record plays, a meeting starts, Show is pressed), it is shown; when it lets go, the screen goes back to sleep. A **Show** pressed before a sleep time starts is dropped when it starts, so a forgotten Show does not keep the screen lit. Claims are left alone: a record still playing keeps showing until it stops.
+
+**Wake**, on the control page, brings the dashboard back during a sleep time. It lasts until the next sleep time starts, and is forgotten if Foreground restarts.
+
+To see a sleep screen at any time, open `http://<server-ip>:8080/?sleep=black`, `?sleep=logo` or `?sleep=starfield`.
+
+Sleep only draws a dark page. It does not switch the TV or its backlight off.
+
 ## The control page
 
 Open `http://<server-ip>:8080/control`.
@@ -175,6 +213,7 @@ Open `http://<server-ip>:8080/control`.
 - Each widget shows its state: on the grid, wants the screen, on screen now, or failed to load.
 - A widget can add controls of its own under its row. **Focus** has them: set a status in your own words, and start a timer. See [Focus](#focus).
 - Problems with your config file are listed at the top.
+- During a sleep time the line at the top says until when, and **Wake** brings the dashboard back until the next sleep time starts (`POST /api/control/wake`). See [Sleep schedule](#sleep-schedule).
 
 There is no login. Foreground is meant for a home or office network you trust. Do not expose it to the internet.
 

@@ -35,14 +35,15 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 | `foreground/manifest.py` | Parse and validate one `widget.yaml` |
 | `foreground/config.py` | Parse `foreground.yaml`, resolve theme. Never raises. |
 | `foreground/connections.py` | Connections widgets share (`ctx.connection`): the Home Assistant client, parsing of `connections:` |
-| `foreground/arbiter.py` | Focus rules: claims, priority, ttl, pin, dismiss. Pure logic. |
+| `foreground/arbiter.py` | Focus rules: claims, priority, ttl, pin, unpin, dismiss. Pure logic. |
+| `foreground/sleep.py` | Sleep times: parsing of `sleep:`, whether one is running, `SleepState` |
 | `foreground/bus.py` | In-process pub/sub with bounded per-subscriber queues |
 | `foreground/registry.py` | Discover widgets, load backends, build instances, dispatch events |
 | `foreground/context.py` | The `ctx` object handed to a widget backend |
 | `foreground/scheduler.py` | APScheduler wrapper |
 | `foreground/routes/api.py` | JSON API: state, events, stream, control, focus |
 | `foreground/routes/pages.py` | Display page, control page, widget files, `custom.css` |
-| `foreground/static/` | `theme.css` (base tokens), `sdk.js` (widget SDK), display, control and settings page JS and CSS |
+| `foreground/static/` | `theme.css` (base tokens), `sdk.js` (widget SDK), `sleep.js` (the display's sleep screens), display, control and settings page JS and CSS |
 | `foreground/static/themes/` | One stylesheet per theme: `dusk.css`, `instrument.css`, `marquee.css` |
 | `foreground/static/fonts/` | Bundled theme fonts (OFL) and their `LICENSES.md` |
 | `foreground/widgets/` | Built-in widgets: clock, iframe, weather, stocks, calendar, lastfm, jellyfin, spotify, now-playing, status, stream, slideshow |
@@ -162,6 +163,13 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
   seconds after the last picture arrived, never on a fixed interval. A video whose position has not
   moved between two 10-second checks counts as failed.
   Its state is `data-stream` on `<html>`, not `data-state`, which belongs to cards and control rows.
+- Sleep: the server decides. `SleepState` (in `sleep.py`, built in `create_app()`) is ticked every second and on
+  each `/api/state`; its answer `{asleep, show, until}` is in `/api/state` and published as `core` / `sleep`. The
+  display shows its `.fg-sleep` layer when `asleep && !holder`, so a takeover always wins; `/?sleep=<kind>` forces it.
+  When a sleep time starts, `on_start` calls `FocusArbiter.unpin()`, which drops a Show pin and leaves claims alone.
+  Wake (`POST /api/control/wake`) is held in memory and lasts until a later start. A sleep time's `days` are the
+  days it starts on; times are `HH:MM` text or a whole number of minutes (PyYAML reads unquoted `22:30` as 1350),
+  and a save rewrites them as `HH:MM`. Time is the container's `TZ`, read through `sleep.clock`, which tests replace.
 - Adding a theme: add `static/themes/<name>.css`, then add the name to `THEMES`, `THEME_INFO`
   and `THEME_SWATCHES` in `config.py`. `tests/test_themes.py` checks palettes and fonts.
 - Old configs with `theme: dark|light|auto` are read as the appearance; keep that working.
@@ -191,6 +199,9 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - The Home Assistant token is kept in plain text in `foreground.yaml` (and in `foreground.yaml.bak` if it
   was typed there by hand).
 - A posted `status` event and the Home Assistant poll overwrite each other's facts when both are in use.
+- `POST /api/control/wake` has no login, like the other control routes.
+- A Focus status set by hand with no time limit is a claim, so it holds the screen through a sleep time until cleared.
+- Sleep times use wall-clock time: a clock change (DST, a corrected clock) can start or end one early or late.
 - In the Marquee theme the control page's header is 13px too wide on a 400px phone (the Dismiss button).
 
 - A LAN user can fill the Spotify sign-in's pending list: `connect/start` has no cap (entries last 10 minutes).
@@ -214,6 +225,7 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - The Spotify widget and its sign-in have only run against a stand-in shaped like Spotify's
   documentation, never against Spotify. What "nothing playing" really answers is undocumented; the
   backend takes 204, an empty body and a missing item all to mean it.
+- The sleep screens have only run in Chrome on a desktop, never on the TV.
 - The stream widget has only run against a faked camera in the browser tests (a still PNG), never against
   a real MJPEG stream, snapshot camera or video.
 - The stocks widget's tests run against a stand-in for Yahoo Finance. The endpoint is unofficial and
