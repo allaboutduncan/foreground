@@ -98,3 +98,88 @@ def test_no_signal_then_recovers(camera):
     expect(f.locator(".stream-error")).to_be_hidden()
     expect(media).to_be_visible()
     assert media.evaluate("e => e.kept === true")  # the same element, not a new one
+
+
+# ---- a real camera: route.fulfill cannot hold a connection open, and these cases depend on one ----
+
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+REAL_CONFIG = """
+widgets:
+  - {id: stream, col: 1, row: 1, settings: {url: "__CAM__/mjpeg"}}
+  - {id: stream, col: 2, row: 1, settings: {url: "__CAM__/slow.png", refresh: 1}}
+  - {id: stream, col: 3, row: 1, settings: {url: "__CAM__/mjpeg", refresh: 2}}
+"""
+
+
+class Camera(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        cut = self.server.cut
+        if self.path.startswith("/slow.png"):
+            time.sleep(1.5)  # longer than the widget's refresh of 1 second
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(PNG)))
+            self.end_headers()
+            self.wfile.write(PNG)
+            return
+        if cut.is_set():
+            self.send_error(503)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
+        self.end_headers()
+        try:
+            while not cut.is_set():
+                self.wfile.write(b"--frame\r\nContent-Type: image/png\r\nContent-Length: %d\r\n\r\n" % len(PNG) + PNG + b"\r\n")
+                self.wfile.flush()
+                time.sleep(0.1)
+        except OSError:
+            pass  # the browser went away
+
+
+@pytest.fixture
+def real_camera(page, make_live):
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Camera)
+    server.daemon_threads = True
+    server.cut = threading.Event()
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    live = make_live(config_text=REAL_CONFIG.replace("__CAM__", f"http://127.0.0.1:{server.server_port}"),
+                     widget_dirs=[PACKAGE_DIR / "widgets"])
+    page.goto(live.url)
+    yield server
+    server.cut.set()
+    server.shutdown()
+
+
+def test_mjpeg_stream_with_refresh_reconnects_after_it_stops(page, real_camera):
+    # A browser says nothing when a running MJPEG stream ends, so `refresh` is how one is noticed.
+    f = frame(page, "stream-3")
+    expect(f.locator("html")).to_have_attribute("data-stream", "playing")
+    real_camera.cut.set()  # the camera closes the connection and refuses new ones
+    expect(f.locator("html")).to_have_attribute("data-stream", "error")
+    expect(f.locator(".stream-error")).to_have_text("No signal")
+    real_camera.cut.clear()
+    expect(f.locator("html")).to_have_attribute("data-stream", "playing", timeout=15000)
+
+
+def test_snapshot_slower_than_refresh_still_shows(page, real_camera):
+    f = frame(page, "stream-2")
+    expect(f.locator("html")).to_have_attribute("data-stream", "playing")
+    media = f.locator("img.stream-media")
+    first = media.get_attribute("src")
+    expect(media).not_to_have_attribute("src", first)  # and it goes on to ask for the next picture
+    expect(f.locator("html")).to_have_attribute("data-stream", "playing")
+
+
+def test_video_that_stops_moving_is_asked_for_again(camera):
+    f = frame(camera, "stream-6")  # the fake camera answers a PNG, so the video itself never plays
+    expect(f.locator("html")).to_have_attribute("data-stream", "error")
+    f.locator("video.stream-media").evaluate("e => e.dispatchEvent(new Event('playing'))")
+    expect(f.locator("html")).to_have_attribute("data-stream", "playing")
+    expect(f.locator("html")).to_have_attribute("data-stream", "error", timeout=25000)  # its position did not advance

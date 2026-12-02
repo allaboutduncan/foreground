@@ -28,6 +28,9 @@
     var url = String(info.settings.url || "");
     var refresh = Number(info.settings.refresh) || 0;
     var retry = null;
+    var next = null;        // the timer for a snapshot camera's next picture
+    var loadedAt = 0;       // when the picture last arrived, on the page's own clock
+    var lastPosition = -1;  // where a video was at the last check
 
     function show(state, message) {
       root.dataset.stream = state;
@@ -74,10 +77,21 @@
     function playing() {
       clearTimeout(retry);
       retry = null;
+      loadedAt = performance.now();
+      lastPosition = -1;
       show("playing");
+      if (kind === "image" && refresh > 0) {
+        // The next picture is asked for only once this one has arrived, so a camera slower
+        // than the setting is never cut off mid-answer. For an MJPEG stream this is a reconnect,
+        // and the only way to notice one that has stopped: an <img> raises no event and the
+        // browser records nothing when a stream ends after its first frame.
+        clearTimeout(next);
+        next = setTimeout(function () { media.src = address(); }, Math.min(refresh, 86400) * 1000);
+      }
     }
 
     function failed() {
+      clearTimeout(next);
       show("error", "No signal");
       if (retry === null) {
         retry = setTimeout(function () { retry = null; load(); }, RETRY_MS);
@@ -102,10 +116,13 @@
     document.body.insertBefore(media, error);
     load();
 
-    if (kind === "image" && refresh > 0) {
+    if (kind === "video") {
+      // A live video whose source goes away raises no error; it just stops moving.
       setInterval(function () {
-        if (retry === null) { media.src = address(); }   // while there is no signal the retry timer asks
-      }, refresh * 1000);
+        if (root.dataset.stream !== "playing") { return; }
+        if (media.currentTime === lastPosition) { failed(); return; }
+        lastPosition = media.currentTime;
+      }, RETRY_MS);
     }
   });
 </script>

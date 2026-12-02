@@ -156,7 +156,11 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - `stream` is frontend only, like `iframe`: the display's browser loads the address itself, into one `<img>`
   (MJPEG, or a snapshot reloaded every `refresh` seconds with a `_fg` cache-buster) or one `<video>` (muted,
   looping). `kind: auto` is video for a path ending in a video extension, image otherwise. The element is
-  made once and never replaced; on an error the page shows "No signal" and asks again every 10 seconds.
+  made once and never replaced; when it cannot load, the page shows "No signal" and asks again every 10
+  seconds. Chrome reports nothing when a running MJPEG stream ends (no `error`, and the resource timing
+  entry is written at the first frame), so only `refresh` notices one: the next request is made `refresh`
+  seconds after the last picture arrived, never on a fixed interval. A video whose position has not
+  moved between two 10-second checks counts as failed.
   Its state is `data-stream` on `<html>`, not `data-state`, which belongs to cards and control rows.
 - Adding a theme: add `static/themes/<name>.css`, then add the name to `THEMES`, `THEME_INFO`
   and `THEME_SWATCHES` in `config.py`. `tests/test_themes.py` checks palettes and fonts.
