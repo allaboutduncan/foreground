@@ -1,10 +1,162 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-stk-state="loading">
 <head>
 <meta charset="utf-8">
 <title>Stocks</title>
+<style>
+  /* Layout, motion and the up and down colours only. Fonts, weights and per-theme details come from the theme stylesheet. */
+  body { position: relative; overflow: hidden; }
+
+  .stk-body { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 1.6vmin; padding: 7vmin; }
+  .stk-body > * { min-width: 0; max-width: 100%; }
+  .stk-head { display: flex; flex-direction: column; gap: 0.6vmin; }
+  .stk-symbol, .stk-name, .stk-price, .stk-change { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .stk-symbol { font-size: min(13vh, 6.5vw); font-weight: 600; line-height: 1.1; }
+  .stk-name { font-size: min(7.5vh, 4vw); color: var(--fg-text-muted); }
+  .stk-name:empty { display: none; }
+  .stk-price { font-size: min(24vh, 11vw); font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; transition: opacity 0.4s ease; }
+  .stk-change { display: flex; align-items: baseline; gap: 0.4em; font-size: min(9vh, 4.6vw); color: var(--fg-text-muted); font-variant-numeric: tabular-nums; }
+  .stk-arrow { font-size: 0.7em; }
+  .stk-arrow:empty { display: none; }
+  .stk-body[data-direction="up"] .stk-change { color: var(--fg-good); }
+  .stk-body[data-direction="down"] .stk-change { color: var(--fg-bad); }
+  .stk-body[data-direction="none"] .stk-change { display: none; }
+  .stk-body[data-direction="none"] .stk-price { color: var(--fg-text-muted); }
+  /* Yahoo could not be reached: the last price stays, dimmed. */
+  .stk-body[data-stale="true"] .stk-price { opacity: 0.6; }
+
+  .stk-dots { display: flex; gap: 1.4vmin; margin-top: 2vmin; }
+  .stk-dots:empty { display: none; }
+  .stk-dot { width: 1.6vmin; height: 1.6vmin; border-radius: 50%; background: var(--fg-text); opacity: 0.3; transition: opacity 0.4s ease, transform 0.4s ease; }
+  .stk-dot[data-on="true"] { opacity: 1; transform: scale(1.3); }
+
+  .stk-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 8vmin; text-align: center; font-size: min(8vh, 5vw); color: var(--fg-text-muted); }
+  html:not([data-stk-state="quotes"]) .stk-body { display: none; }
+
+  /* A new stock: each line eases in, one after the other. */
+  .stk-in > :not(.stk-dots) { animation: stk-rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  .stk-in > :nth-child(2) { animation-delay: 0.07s; }
+  .stk-in > :nth-child(3) { animation-delay: 0.14s; }
+
+  html[data-view="fullscreen"] .stk-body { gap: 1.8vh; padding: 9vh 8vw; }
+  html[data-view="fullscreen"] .stk-head { gap: 0.8vh; }
+  html[data-view="fullscreen"] .stk-symbol { font-size: min(9vh, 7vw); }
+  html[data-view="fullscreen"] .stk-name { font-size: min(4.6vh, 3.6vw); }
+  html[data-view="fullscreen"] .stk-price { font-size: min(26vh, 13vw); }
+  html[data-view="fullscreen"] .stk-change { font-size: min(7vh, 5vw); }
+  html[data-view="fullscreen"] .stk-dots { margin-top: 4vh; gap: 1.4vh; }
+  html[data-view="fullscreen"] .stk-dot { width: 1.4vh; height: 1.4vh; }
+  html[data-view="fullscreen"] .stk-empty { font-size: 5vh; }
+
+  @keyframes stk-rise { from { opacity: 0; transform: translateY(0.5em); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    .stk-in > * { animation: none !important; }
+  }
+  [hidden] { display: none !important; }
+</style>
 </head>
 <body>
+<div class="stk-body" data-direction="flat" data-stale="false">
+  <div class="stk-head"><div class="stk-symbol"></div><div class="stk-name"></div></div>
+  <div class="stk-price"></div>
+  <div class="stk-change"><span class="stk-arrow"></span><span class="stk-amount"></span><span class="stk-percent"></span></div>
+  <div class="stk-dots"></div>
+</div>
+<div class="stk-empty" hidden></div>
 <script src="/static/sdk.js"></script>
+<script>
+  Foreground.ready(function (info) {
+    var el = function (name) { return document.querySelector(name); };
+    var root = document.documentElement;
+    var settings = info.settings || {};
+    var REFRESH_MS = 60 * 1000;  // the backend decides whether Yahoo is asked again
+    var turnMs = Math.max(3, Number(settings.carousel_seconds) || 12) * 1000;
+    var last = null;       // the latest answer from the backend
+    var shown = null;      // the symbol on screen
+    var turn = 0;          // which stock is showing
+    var turnTimer = null;
+
+    function plain(number) {
+      return number.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    /* An index has no currency, and Yahoo writes pence as GBp, which the browser would take for pounds. */
+    function priceText(quote) {
+      if (/^[A-Z]{3}$/.test(quote.currency || "")) {
+        try {
+          return new Intl.NumberFormat("en-US", { style: "currency", currency: quote.currency }).format(quote.price);
+        } catch (error) { /* fall through to the plain number */ }
+      }
+      return plain(quote.price);
+    }
+
+    function showQuote(quote) {
+      var body = el(".stk-body");
+      var priced = typeof quote.price === "number";
+      var cents = priced && typeof quote.change === "number" ? Math.round(quote.change * 100) : 0;
+      el(".stk-symbol").textContent = quote.symbol;
+      el(".stk-name").textContent = priced && quote.name ? quote.name : "";
+      el(".stk-price").textContent = priced ? priceText(quote) : "No quote";
+      body.dataset.direction = !priced ? "none" : cents > 0 ? "up" : cents < 0 ? "down" : "flat";
+      body.dataset.stale = String(!!quote.stale);
+      el(".stk-arrow").textContent = cents > 0 ? "▲" : cents < 0 ? "▼" : "";
+      el(".stk-amount").textContent = priced ? plain(Math.abs(Number(quote.change) || 0)) : "";
+      el(".stk-percent").textContent = priced ? "(" + Math.abs(Number(quote.percent) || 0).toFixed(2) + "%)" : "";
+      if (quote.symbol === shown) return;
+      shown = quote.symbol;
+      body.classList.remove("stk-in");
+      void body.offsetWidth;  // restart the entrance animation
+      body.classList.add("stk-in");
+    }
+
+    function dots(count) {
+      var holder = el(".stk-dots");
+      if (count < 2) count = 0;
+      while (holder.children.length > count) holder.removeChild(holder.lastChild);
+      while (holder.children.length < count) holder.appendChild(document.createElement("span")).className = "stk-dot";
+      Array.prototype.forEach.call(holder.children, function (dot, index) { dot.dataset.on = String(index === turn); });
+    }
+
+    function say(state, message) {
+      root.dataset.stkState = state;
+      el(".stk-empty").textContent = message || "";
+      el(".stk-empty").hidden = !message;
+      if (message) shown = null;
+    }
+
+    function draw() {
+      var result = last || {};
+      var quotes = Array.isArray(result.quotes) ? result.quotes : [];
+      var priced = quotes.some(function (quote) { return typeof quote.price === "number"; });
+      var down = quotes.some(function (quote) { return quote.error === "unavailable"; });
+      var state = result.error ? "error" : result.configured === false || !quotes.length ? "setup" : !priced && down ? "error" : "quotes";
+      if (state !== "quotes" || quotes.length < 2) { clearInterval(turnTimer); turnTimer = null; }
+      if (state !== "quotes") {
+        turn = 0;
+        say(state, state === "setup" ? "Add stock symbols in Settings" : "Stock prices are unavailable");
+        return;
+      }
+      turn = turn % quotes.length;
+      say("quotes");
+      showQuote(quotes[turn]);
+      dots(quotes.length);
+      if (!turnTimer && quotes.length > 1) {
+        turnTimer = setInterval(function () { turn += 1; draw(); }, turnMs);
+      }
+    }
+
+    function refresh() {
+      Foreground.api("quotes").then(function (result) {
+        last = result;
+        draw();
+      }).catch(function () {
+        if (!last) { last = { error: "unreachable" }; draw(); }
+      });
+    }
+
+    refresh();
+    setInterval(refresh, REFRESH_MS);
+  });
+</script>
 </body>
 </html>
