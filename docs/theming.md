@@ -200,6 +200,7 @@ To show the header strip in another theme, add to `custom.css`:
 | `.fg-btn` | Any button |
 | `.fg-btn--show` | A widget's Show button |
 | `.fg-btn--dismiss` | The Dismiss button |
+| `.fg-btn--wake` | The Wake button, shown only while the screen is asleep. It sits at the end of the line that says what is on screen (`.fg-control-holder`, inside `.fg-control-status`), not in the header. |
 | `.fg-settings-list` | The settings page's list: Look, Grid, each connection, each widget in use, Add widget |
 | `.fg-settings-item` | One row of that list. A widget's row has `data-widget` and `data-mode` (`grid` or `fullscreen`); a connection's row has `data-connection`; the open one has `aria-current="true"`; one that overlaps another or leaves the grid has `data-clash` |
 | `.fg-settings-item-name`, `.fg-settings-item-detail` | A row's name, and where the widget shows |

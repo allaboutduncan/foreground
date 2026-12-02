@@ -17,7 +17,11 @@
       <a class="fg-control-link" href="/settings">Settings</a>
       <button type="button" class="fg-btn fg-btn--dismiss" disabled>Dismiss</button>
     </header>
-    <p class="fg-control-holder" aria-live="polite"></p>
+    <!-- What is on screen, and while asleep until when, with Wake beside it (not in the header, which is full on a phone). -->
+    <div class="fg-control-status">
+      <p class="fg-control-holder" aria-live="polite"></p>
+      <button type="button" class="fg-btn fg-btn--wake" hidden>Wake</button>
+    </div>
     <ul class="fg-control-problems" hidden></ul>
     <ul class="fg-control-list"></ul>
   </main>

@@ -33,8 +33,23 @@ body {
   font-size: 0.9rem;
 }
 
-.fg-control-holder {
+/* The holder line, with Wake at its end while the screen is asleep. */
+.fg-control-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--fg-gap) / 2) var(--fg-gap);
   margin: calc(var(--fg-gap) / 2) 0 var(--fg-gap);
+}
+
+.fg-control-status .fg-btn--wake { margin-left: auto; }
+
+.fg-control-status .fg-btn--wake[hidden] { display: none; }
+
+.fg-control-holder {
+  flex: 1 1 12em;
+  min-width: 0;
+  margin: 0;
   color: var(--fg-text-muted);
   font-size: 0.9rem;
 }

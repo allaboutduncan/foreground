@@ -1,4 +1,4 @@
-/* Control page: lists every widget with its state, and sends Show and Dismiss.
+/* Control page: lists every widget with its state, and sends Show, Dismiss and Wake.
    A widget whose manifest names a control page gets that page as a panel under its row. */
 (function () {
   "use strict";
@@ -7,12 +7,15 @@
   var problems = document.querySelector(".fg-control-problems");
   var dismiss = document.querySelector(".fg-btn--dismiss");
   var holderLine = document.querySelector(".fg-control-holder");
+  var wake = document.querySelector(".fg-btn--wake");
 
   var instances = [];
   var rows = {};   // instance_id -> row element
   var bootId = null;
   var panels = [];  // the widgets' own panels: iframes under their rows
   var look = { theme: "dark", style: "dusk" };
+  var focus = { holder: null, pinned: null, claims: [] };
+  var sleep = { asleep: false, until: null };   // from /api/state and core/sleep events
 
   var STATE_TEXT = { grid: "On the grid", claiming: "Wants the screen", holding: "On screen now", failed: "Failed to load" };
 
@@ -32,7 +35,7 @@
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body || {})
-    }).then(fetchState).then(function (state) { applyFocus(state.focus); });
+    }).then(fetchState).then(applyState);
   }
 
   function stateOf(instance, focus) {
@@ -120,7 +123,30 @@
     });
   }
 
-  function applyFocus(focus) {
+  function applyState(state) {
+    takeSleep(state.sleep);
+    applyFocus(state.focus);
+  }
+
+  function takeSleep(state) {
+    if (state && typeof state === "object") { sleep = { asleep: state.asleep === true, until: state.until || null }; }
+  }
+
+  /* The line at the top: what is on screen, and while asleep until when. */
+  function renderStatus() {
+    var holder = instances.filter(function (i) { return i.instance_id === focus.holder; })[0];
+    var asleep = "asleep until " + (sleep.until || "the end of the sleep time");
+    if (holder) {
+      var text = "On screen: " + holder.name + (focus.pinned ? " (pinned)" : "");
+      holderLine.textContent = sleep.asleep ? text + " · " + asleep : text;
+    } else {
+      holderLine.textContent = sleep.asleep ? asleep.charAt(0).toUpperCase() + asleep.slice(1) : "Showing the grid";
+    }
+    wake.hidden = !sleep.asleep;
+  }
+
+  function applyFocus(newFocus) {
+    focus = newFocus;
     instances.forEach(function (instance) {
       var row = rows[instance.instance_id];
       var state = stateOf(instance, focus);
@@ -128,8 +154,7 @@
       row.querySelector(".fg-control-detail").textContent = detailText(instance, state);
     });
     dismiss.disabled = !focus.holder;
-    var holder = instances.filter(function (i) { return i.instance_id === focus.holder; })[0];
-    holderLine.textContent = holder ? "On screen: " + holder.name + (focus.pinned ? " (pinned)" : "") : "Showing the grid";
+    renderStatus();
   }
 
   function showProblems(items) {
@@ -143,6 +168,7 @@
   }
 
   dismiss.addEventListener("click", function () { send("/api/control/dismiss"); });
+  wake.addEventListener("click", function () { send("/api/control/wake"); });
 
   function openStream() {
     var source = new EventSource("/api/stream");
@@ -153,7 +179,7 @@
         dropped = false;
         fetchState().then(function (state) {
           if (state.boot_id !== bootId) { window.location.reload(); return; }
-          applyFocus(state.focus);
+          applyState(state);
         }).catch(function () {});
       }
     };
@@ -167,7 +193,11 @@
       }
       if (message.topic === "core" && message.event === "focus") {
         // Claims can change without the holder changing, so read the full state.
-        fetchState().then(function (state) { applyFocus(state.focus); }).catch(function () { applyFocus(message.data); });
+        fetchState().then(applyState).catch(function () { applyFocus(message.data); });
+      }
+      if (message.topic === "core" && message.event === "sleep") {
+        takeSleep(message.data);
+        renderStatus();
       }
       if (message.topic !== "core") {
         panels.forEach(function (frame) {
@@ -187,7 +217,7 @@
       instances = state.instances;
       buildRows();
       showProblems(state.problems);
-      applyFocus(state.focus);
+      applyState(state);
       openStream();
     }).catch(function () {
       window.setTimeout(start, 3000);  // server not up yet: keep trying

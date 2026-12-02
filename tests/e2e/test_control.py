@@ -1,3 +1,5 @@
+import pytest
+import requests
 from playwright.sync_api import expect
 
 ROW = '.fg-control-row[data-instance="%s"]'
@@ -90,3 +92,66 @@ def test_a_panel_receives_its_widgets_events(page, live):
     expect(panel.locator(".panel-view")).to_have_text("panel good-backend")
     live.post_event("good-backend", "ping", {"n": 7})
     expect(panel.locator(".panel-seen")).to_have_text("7")
+
+
+# -- sleep ----------------------------------------------------------------------
+
+SLEEPY = "sleep: {show: logo, times: [{start: '22:30', end: '07:00'}]}\nwidgets:\n  - {id: good-backend, col: 1, row: 1}\n  - {id: scheduled, col: 2, row: 1}\n"
+HOLDER = ".fg-control-holder"
+WAKE = ".fg-btn--wake"
+
+
+def test_awake_has_no_wake_button(page, make_live, sleep_clock):
+    live = make_live(SLEEPY)
+    page.goto(live.url + "/control")
+    expect(page.locator(".fg-control-row")).to_have_count(4)
+    expect(page.locator(HOLDER)).to_have_text("Showing the grid")
+    expect(page.locator(WAKE)).to_be_hidden()
+
+
+def test_asleep_shows_until_and_wake_wakes(page, make_live, sleep_clock):
+    sleep_clock.set("2026-12-04 23:00")
+    live = make_live(SLEEPY)
+    page.goto(live.url + "/control")
+    expect(page.locator(HOLDER)).to_have_text("Asleep until 07:00")
+    expect(page.locator(WAKE)).to_be_visible()
+    page.locator(WAKE).click()
+    expect(page.locator(HOLDER)).to_have_text("Showing the grid")
+    expect(page.locator(WAKE)).to_be_hidden()
+    assert requests.get(live.url + "/api/state", timeout=5).json()["sleep"]["asleep"] is False
+
+
+def test_sleep_starting_updates_the_open_page(page, make_live, sleep_clock):
+    sleep_clock.set("2026-12-04 22:00")
+    live = make_live(SLEEPY)
+    page.goto(live.url + "/control")
+    expect(page.locator(HOLDER)).to_have_text("Showing the grid")
+    page.wait_for_function("() => window.fgStreamOpen === true")
+    sleep_clock.set("2026-12-04 22:30")
+    expect(page.locator(HOLDER)).to_have_text("Asleep until 07:00")
+    expect(page.locator(WAKE)).to_be_visible()
+
+
+def test_a_takeover_during_sleep_reads_both(page, make_live, sleep_clock):
+    sleep_clock.set("2026-12-04 23:00")
+    live = make_live(SLEEPY)
+    page.goto(live.url + "/control")
+    expect(page.locator(HOLDER)).to_have_text("Asleep until 07:00")
+    page.wait_for_function("() => window.fgStreamOpen === true")
+    live.post_event("good-backend", "ping", {"n": 1})
+    name = [i for i in requests.get(live.url + "/api/state", timeout=5).json()["instances"] if i["instance_id"] == "good-backend"][0]["name"]
+    expect(page.locator(HOLDER)).to_have_text(f"On screen: {name} · asleep until 07:00")
+    expect(page.locator(".fg-btn--dismiss")).to_be_enabled()
+    expect(page.locator(WAKE)).to_be_visible()
+
+
+@pytest.mark.parametrize("theme", ["dusk", "instrument", "marquee"])
+def test_wake_fits_a_phone_in_every_theme(page, make_live, sleep_clock, theme):
+    sleep_clock.set("2026-12-04 23:00")
+    live = make_live(f"theme: {theme}\n" + SLEEPY)
+    page.set_viewport_size({"width": 400, "height": 800})
+    page.goto(live.url + "/control")
+    wake = page.locator(WAKE)
+    expect(wake).to_be_visible()
+    box = wake.bounding_box()
+    assert box["x"] >= 0 and box["x"] + box["width"] <= 400
