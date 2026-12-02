@@ -40,3 +40,13 @@ def test_stream_settings():
     assert m.settings["kind"].choices == ("auto", "image", "video") and m.settings["kind"].default == "auto"
     assert m.settings["fit"].choices == ("contain", "cover") and m.settings["fit"].default == "contain"
     assert m.settings["refresh"].type == "int" and m.settings["refresh"].default == 0
+
+
+def test_stream_is_themed_and_documented():
+    root = Path(foreground.__file__).parent
+    for theme in ("dusk", "instrument", "marquee"):
+        assert 'html[data-widget="stream"] .stream-error' in (root / "static" / "themes" / f"{theme}.css").read_text()
+    theming = (root.parent / "docs" / "theming.md").read_text()
+    for hook in (".stream-media", ".stream-error", "data-fit", "data-stream"):
+        assert hook in theming, hook
+    assert "| `stream` |" in (root.parent / "README.md").read_text()

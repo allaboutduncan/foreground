@@ -232,7 +232,8 @@ html[data-widget="status"][data-view="fullscreen"] .status-detail { flex-directi
 html[data-widget="status"][data-view="fullscreen"] .status-line1 { font-weight: 500; }
 html[data-widget="status"][data-view="fullscreen"] .status-line2 { font-size: 0.7em; }
 
-/* ---- iframe and slideshow ---- */
+/* ---- iframe, stream and slideshow ---- */
 
+html[data-widget="stream"] .stream-error,
 html[data-widget="iframe"] .embed-error,
 html[data-widget="slideshow"] .slideshow-empty { font-family: var(--fg-font-mono); font-size: min(5.2vh, 3.6vw); letter-spacing: 0.1em; text-transform: uppercase; }

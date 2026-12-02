@@ -45,7 +45,7 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 | `foreground/static/` | `theme.css` (base tokens), `sdk.js` (widget SDK), display, control and settings page JS and CSS |
 | `foreground/static/themes/` | One stylesheet per theme: `dusk.css`, `instrument.css`, `marquee.css` |
 | `foreground/static/fonts/` | Bundled theme fonts (OFL) and their `LICENSES.md` |
-| `foreground/widgets/` | Built-in widgets: clock, iframe, weather, stocks, calendar, lastfm, jellyfin, spotify, now-playing, status, slideshow |
+| `foreground/widgets/` | Built-in widgets: clock, iframe, weather, stocks, calendar, lastfm, jellyfin, spotify, now-playing, status, stream, slideshow |
 | `tests/fixtures/widgets/` | Test widgets, including two that fail on purpose |
 
 ## Rules that must hold
@@ -153,6 +153,11 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
   period but its start is the day's first price, because after the close Yahoo names the next session.
   Yahoo is asked outside the shared lock, one request per
   symbol at a time. Classes are `stk-`.
+- `stream` is frontend only, like `iframe`: the display's browser loads the address itself, into one `<img>`
+  (MJPEG, or a snapshot reloaded every `refresh` seconds with a `_fg` cache-buster) or one `<video>` (muted,
+  looping). `kind: auto` is video for a path ending in a video extension, image otherwise. The element is
+  made once and never replaced; on an error the page shows "No signal" and asks again every 10 seconds.
+  Its state is `data-stream` on `<html>`, not `data-state`, which belongs to cards and control rows.
 - Adding a theme: add `static/themes/<name>.css`, then add the name to `THEMES`, `THEME_INFO`
   and `THEME_SWATCHES` in `config.py`. `tests/test_themes.py` checks palettes and fonts.
 - Old configs with `theme: dark|light|auto` are read as the appearance; keep that working.
@@ -205,6 +210,8 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - The Spotify widget and its sign-in have only run against a stand-in shaped like Spotify's
   documentation, never against Spotify. What "nothing playing" really answers is undocumented; the
   backend takes 204, an empty body and a missing item all to mean it.
+- The stream widget has only run against a faked camera in the browser tests (a still PNG), never against
+  a real MJPEG stream, snapshot camera or video.
 - The stocks widget's tests run against a stand-in for Yahoo Finance. The endpoint is unofficial and
   undocumented; the widget ran against it once, on 2026-12-01 (a US share, an index, a London share and
   an unknown symbol), and it can change or refuse without notice.

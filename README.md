@@ -6,7 +6,7 @@ It runs as one Docker container. Widgets are folders, so you can add your own.
 
 - **Display page** at `/`, for the TV or monitor.
 - **Control page** at `/control`, for a phone or computer on the same network.
-- **Eleven built-in widgets:** clock, weather, stocks, calendar, Spotify, Last.fm, Jellyfin, now playing, focus, web page (iframe) and slideshow.
+- **Twelve built-in widgets:** clock, weather, stocks, calendar, Spotify, Last.fm, Jellyfin, now playing, focus, web page (iframe), stream and slideshow.
 - **Three themes** (Dusk, Instrument, Marquee), each in dark and light, plus a `custom.css` for your own styling.
 
 ## Quick start
@@ -141,9 +141,20 @@ widgets:
 | `now-playing` | The last recognized track. Goes fullscreen when audio is detected and returns after 5 minutes of silence. | `history_size`, `unconfirmed_after` |
 | `status` | Shown as **Focus**. Busy, in a meeting, a status of your own, a timer, or free. Goes fullscreen when you are busy, in a meeting, or have set a status. See [Focus](#focus). | `busy_entity`, `busy_match`, `busy_states`, `meeting_calendars`, `focus_keywords`, `lost_contact_seconds` |
 | `iframe` | Any http or https page | `url` (required), `refresh`, `title` |
+| `stream` | A camera or video from an address: an MJPEG stream, a snapshot reloaded on a timer, or a video the browser can play. Shows "No signal" and retries every 10 seconds when it drops. | `url` (required), `kind` (`auto`, `image` or `video`), `fit` (`contain` or `cover`), `refresh`, `title` |
 | `slideshow` | Images from `data/slideshow/images` | `folder`, `interval`, `shuffle` |
 
 Some websites refuse to be embedded in the `iframe` widget. That is the site's choice and cannot be overridden.
+
+The `stream` widget shows what the display's browser can load by itself:
+
+- **MJPEG** (such as `http://192.168.1.20:8080/stream`): leave `refresh` at 0.
+- **A snapshot** (a camera address that gives one picture per request): set `refresh` to the seconds between pictures.
+- **Video**: MP4 and WebM everywhere; HLS (`.m3u8`) only in browsers that play it without help, such as Safari. Video plays muted.
+
+With `kind: auto`, an address ending in `.mp4`, `.webm`, `.m4v`, `.mov`, `.ogv` or `.m3u8` is a video and anything else is an image; set `kind` when the address does not say.
+
+Limits: a browser cannot play RTSP, so put [go2rtc](https://github.com/AlexxIT/go2rtc) or similar in front of an RTSP camera. A stream that needs a login header does not work. An `http://` stream is blocked when Foreground itself is opened over https. An MJPEG stream that freezes without closing the connection is not noticed; set `refresh` to reconnect on a timer if a camera does that.
 
 ## How focus works
 

@@ -212,6 +212,7 @@ Each built-in widget uses its own prefix. These are safe to target from `custom.
 | `now-playing` | `.np-cover`, `.np-record`, `.np-art`, `.np-text`, `.np-meta` (holding `.np-label`, `.np-ago`, `.np-unconfirmed`), `.np-title`, `.np-artist`, `.np-album`, `.np-empty`, `.np-recent`, `.np-history-title`, `.np-history` (rows holding `.np-h-title`, `.np-h-artist`, `.np-h-ago`) |
 | `status` | `.status-tag`, `.status-word`, `.status-detail` (holding `.status-line1`, `.status-line2`), plus `data-status` on `<html>`: `busy`, `meeting`, `focus`, `timer`, `done`, `free` or `unknown`. The state's colour is the variable `--status-color`. Its panel on the control page (`html[data-panel="status"]`) has `.status-panel-text`, `.status-panel-color`, `.status-panel-minutes`, `.status-panel-screen`, `.status-panel-set`, `.status-panel-clear`, `.status-panel-now`, `.status-panel-presets`, `.status-panel-timer-minutes`, `.status-panel-timer-label`, `.status-panel-start`, `.status-panel-left`, `.status-panel-pause`, `.status-panel-resume`, `.status-panel-stop` and `.status-panel-error`. |
 | `iframe` | `.embed`, `.embed-error` |
+| `stream` | `.stream-media` (the one `<img>` or `<video>`), `.stream-error`, plus on `<html>`: `data-fit` (`contain` or `cover`) and `data-stream` (`loading`, `playing` or `error`) |
 | `slideshow` | `.slideshow-image`, `.slideshow-empty` |
 
 ## How themes are built

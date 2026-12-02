@@ -173,7 +173,8 @@ html[data-widget="status"][data-view="fullscreen"] .status-word { font-size: min
 html[data-widget="status"][data-view="fullscreen"] .status-detail { margin-top: 3.3vh; font-size: 8.3vh; }
 html[data-widget="status"][data-view="fullscreen"] .status-line2 { font-size: 0.7em; }
 
-/* ---- iframe and slideshow ---- */
+/* ---- iframe, stream and slideshow ---- */
 
 html[data-widget="slideshow"] .slideshow-empty,
+html[data-widget="stream"] .stream-error,
 html[data-widget="iframe"] .embed-error { font-weight: 500; }
