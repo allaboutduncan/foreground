@@ -32,9 +32,16 @@
 
   var widgets = [];   // from /api/settings: what each widget is and which settings it takes
   var entries = [];   // the working copy: one per placement, in the order they are saved
-  var selected = "look";   // the open panel: "look", "grid", "add", one of the connections or one of the entries
+  var selected = "look";   // the open panel: "look", "grid", "schedule", "add", one of the connections or one of the entries
   var connections = [];    // from /api/settings: Home Assistant and the like, with their fields
   var typed = {};          // the working copy: connection id -> { field key: text }
+
+  // The sleep schedule. Days are kept in this order, and sent as the server names them.
+  var DAYS = [["mon", "M", "Monday"], ["tue", "T", "Tuesday"], ["wed", "W", "Wednesday"], ["thu", "T", "Thursday"],
+              ["fri", "F", "Friday"], ["sat", "S", "Saturday"], ["sun", "S", "Sunday"]];
+  var schedule = { show: "black", times: [] };   // the working copy: { show, times: [{ start, end, days }] }
+  var shows = [];          // from /api/settings: black, logo and starfield, with a name and a description
+  var serverTime = "";     // the server's clock when the page was loaded, "HH:MM"
 
   function resolveTheme(configured) {
     if (configured === "auto") {
@@ -255,6 +262,9 @@
       item.dataset.item = part[0];
       list.appendChild(item);
     });
+    var sleepItem = buildItem("Schedule", scheduleText(), "schedule");
+    sleepItem.dataset.item = "schedule";
+    list.appendChild(sleepItem);
     connections.forEach(function (connection) {
       var item = buildItem(connection.name, isSetUp(connection) ? "Set up" : "Not set up", connection);
       item.dataset.item = "connection";
@@ -638,6 +648,136 @@
     select(entry);
   }
 
+  // -- the sleep schedule ----------------------------------------------------
+
+  function showName(id) {
+    var show = shows.filter(function (s) { return s.id === id; })[0];
+    return show ? show.name : id;
+  }
+
+  function scheduleText() {
+    var count = schedule.times.length;
+    if (!count) { return "Off"; }
+    return count + (count === 1 ? " sleep time" : " sleep times") + " · " + showName(schedule.show);
+  }
+
+  /* Update the Schedule row of the list without rebuilding the panel being typed in. */
+  function renderScheduleItem() {
+    var detail = list.querySelector('[data-item="schedule"] .fg-settings-item-detail');
+    if (detail) { detail.textContent = scheduleText(); }
+  }
+
+  function newSleepTime() {
+    return { start: "22:00", end: "07:00", days: DAYS.map(function (day) { return day[0]; }) };
+  }
+
+  function buildSleepTime(time) {
+    var row = make("div", "fg-schedule-time");
+    var start = make("input", "fg-schedule-start");
+    start.type = "time";
+    start.value = time.start;
+    start.setAttribute("aria-label", "Start");
+    var end = make("input", "fg-schedule-end");
+    end.type = "time";
+    end.value = time.end;
+    end.setAttribute("aria-label", "End");
+    [[start, "start"], [end, "end"]].forEach(function (pair) {
+      var read = function () { time[pair[1]] = pair[0].value; renderScheduleItem(); };
+      pair[0].addEventListener("input", read);
+      pair[0].addEventListener("change", read);
+    });
+    var span = make("span", "fg-schedule-span");
+    span.appendChild(start);
+    span.appendChild(make("span", "fg-schedule-to", "to"));
+    span.appendChild(end);
+    row.appendChild(span);
+
+    var days = make("div", "fg-schedule-days");
+    days.setAttribute("role", "group");
+    days.setAttribute("aria-label", "Days it starts on");
+    DAYS.forEach(function (day) {
+      var button = make("button", "fg-segment-btn fg-schedule-day", day[1]);
+      button.type = "button";
+      button.dataset.day = day[0];
+      button.setAttribute("aria-label", day[2]);
+      button.setAttribute("aria-pressed", time.days.indexOf(day[0]) >= 0 ? "true" : "false");
+      button.addEventListener("click", function () {
+        var on = time.days.indexOf(day[0]) < 0;
+        time.days = DAYS.map(function (d) { return d[0]; }).filter(function (id) {
+          return id === day[0] ? on : time.days.indexOf(id) >= 0;
+        });
+        button.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+      days.appendChild(button);
+    });
+    row.appendChild(days);
+
+    var remove = make("button", "fg-btn fg-schedule-remove", "Remove");
+    remove.type = "button";
+    remove.setAttribute("aria-label", "Remove this sleep time");
+    remove.addEventListener("click", function () {
+      schedule.times.splice(schedule.times.indexOf(time), 1);
+      render();
+    });
+    row.appendChild(remove);
+    return row;
+  }
+
+  function buildScheduleCard() {
+    var card = make("section", "fg-settings-card fg-settings-schedule");
+    card.appendChild(make("h2", "", "Schedule"));
+    card.appendChild(make("h2", "fg-settings-section-title", "Show while asleep"));
+
+    var picker = make("div", "fg-segment fg-schedule-shows");
+    picker.setAttribute("role", "group");
+    picker.setAttribute("aria-label", "Show while asleep");
+    var note = make("p", "fg-schedule-show-note");
+    var preview = make("a", "fg-control-link fg-schedule-preview", "Preview");
+    preview.target = "_blank";
+    preview.rel = "noopener";
+
+    function choose() {
+      Array.prototype.forEach.call(picker.children, function (button) {
+        button.setAttribute("aria-pressed", button.dataset.show === schedule.show ? "true" : "false");
+      });
+      var show = shows.filter(function (s) { return s.id === schedule.show; })[0];
+      note.textContent = show ? show.description : "";
+      preview.href = "/?sleep=" + encodeURIComponent(schedule.show);
+      renderScheduleItem();
+    }
+
+    shows.forEach(function (show) {
+      var button = make("button", "fg-segment-btn", show.name);
+      button.type = "button";
+      button.dataset.show = show.id;
+      button.title = show.description;
+      button.addEventListener("click", function () {
+        schedule.show = show.id;
+        choose();
+      });
+      picker.appendChild(button);
+    });
+    card.appendChild(picker);
+    var about = make("div", "fg-schedule-about");
+    about.appendChild(note);
+    about.appendChild(preview);
+    card.appendChild(about);
+    choose();
+
+    card.appendChild(make("h2", "fg-settings-section-title", "Sleep times"));
+    schedule.times.forEach(function (time) { card.appendChild(buildSleepTime(time)); });
+    var add = make("button", "fg-btn fg-schedule-add", "Add a sleep time");
+    add.type = "button";
+    add.addEventListener("click", function () {
+      schedule.times.push(newSleepTime());
+      render();
+    });
+    card.appendChild(add);
+    card.appendChild(make("p", "fg-settings-help fg-schedule-note",
+      "Times follow the server's clock, now " + serverTime + ". Anything that takes the full screen still shows during sleep."));
+    return card;
+  }
+
   function buildAddCard() {
     var card = make("section", "fg-settings-card fg-settings-add");
     card.appendChild(make("h2", "", "Add widget"));
@@ -663,6 +803,7 @@
     gridCard.hidden = selected !== "grid";
     container.textContent = "";   // this lets go of the map too, if a widget's panel held it
     if (selected === "grid") { gridCard.appendChild(map); }
+    if (selected === "schedule") { container.appendChild(buildScheduleCard()); }
     if (selected === "add") { container.appendChild(buildAddCard()); }
     if (isConnection(selected)) { container.appendChild(buildConnectionCard(selected)); }
     if (isEntry(selected)) { container.appendChild(buildCard(widgetOf(selected), selected)); }
@@ -688,6 +829,9 @@
       connection.fields.forEach(function (field) { typed[connection.id][field.key] = field.value; });
       if (connection.id === openConnection) { selected = connection; }
     });
+    schedule = JSON.parse(JSON.stringify({ show: view.sleep.show, times: view.sleep.times }));
+    shows = view.sleep.shows;
+    serverTime = view.sleep.server_time;
     widgets = view.widgets;
     columnsInput.value = view.grid.columns;
     rowsInput.value = view.grid.rows;
@@ -708,6 +852,16 @@
   }
 
   function save() {
+    if (schedule.times.some(function (time) { return !time.days.length; })) {
+      select("schedule");
+      say("Pick at least one day for each sleep time.", "bad");
+      return;
+    }
+    if (schedule.times.some(function (time) { return !time.start || !time.end; })) {
+      select("schedule");
+      say("Give each sleep time a start and an end.", "bad");
+      return;
+    }
     saveButton.disabled = true;
     say("Saving…");
     var body = {
@@ -715,6 +869,7 @@
       appearance: look.appearance,
       grid: gridSize(),
       connections: typed,
+      sleep: schedule,
       widgets: entries.map(function (entry) {
         return {
           widget_id: entry.widget_id, mode: entry.mode, col: entry.col, row: entry.row,

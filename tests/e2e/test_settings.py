@@ -1,5 +1,6 @@
 import re
 
+import pytest
 import yaml
 from playwright.sync_api import expect
 
@@ -360,3 +361,135 @@ def test_without_home_assistant_calendars_are_typed_and_the_page_says_why(page, 
     save(page)
     entry = [w for w in saved(live)["widgets"] if w["id"] == "calendar"][0]
     assert entry["settings"]["calendars"] == ["calendar.work", "calendar.family"]
+
+
+# -- the sleep schedule ---------------------------------------------------------
+
+SCHEDULE = '.fg-settings-item[data-item="schedule"]'
+EVERY_DAY = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+
+
+def open_schedule(page):
+    page.locator(SCHEDULE).click()
+    expect(page.locator(".fg-settings-schedule")).to_be_visible()
+    return page.locator(".fg-settings-schedule")
+
+
+def pressed_days(row):
+    return [day for day in EVERY_DAY if row.locator(f'.fg-schedule-day[data-day="{day}"]').get_attribute("aria-pressed") == "true"]
+
+
+def test_schedule_row_says_off_then_opens_its_panel(page, make_live):
+    live = builtin(make_live)
+    open_settings(page, live)
+    expect(page.locator(SCHEDULE + " .fg-settings-item-detail")).to_have_text("Off")
+    order = page.evaluate("""() => Array.from(document.querySelectorAll('.fg-settings-item')).map(i => i.dataset.item || '')""")
+    assert order.index("grid") < order.index("schedule") < order.index("connection")
+    panel = open_schedule(page)
+    expect(panel.locator(".fg-schedule-shows .fg-segment-btn")).to_have_count(3)
+    expect(panel.locator('.fg-segment-btn[data-show="black"]')).to_have_attribute("aria-pressed", "true")
+    expect(panel.locator(".fg-schedule-time")).to_have_count(0)
+    expect(panel.locator(".fg-schedule-note")).to_contain_text("Times follow the server's clock, now ")
+    expect(panel.locator(".fg-schedule-note")).to_have_text(re.compile(r"now \d\d:\d\d\. Anything that takes the full screen still shows during sleep\.$"))
+
+
+def test_adding_a_sleep_time_and_saving(page, make_live):
+    live = builtin(make_live)
+    open_settings(page, live)
+    panel = open_schedule(page)
+    panel.locator(".fg-schedule-add").click()
+    row = panel.locator(".fg-schedule-time")
+    expect(row).to_have_count(1)
+    expect(row.locator(".fg-schedule-start")).to_have_value("22:00")
+    expect(row.locator(".fg-schedule-end")).to_have_value("07:00")
+    assert pressed_days(row) == EVERY_DAY
+    row.locator(".fg-schedule-start").fill("23:15")
+    row.locator('.fg-schedule-day[data-day="sat"]').click()
+    row.locator('.fg-schedule-day[data-day="sun"]').click()
+    panel.locator('.fg-segment-btn[data-show="starfield"]').click()
+    expect(page.locator(SCHEDULE + " .fg-settings-item-detail")).to_have_text("1 sleep time · Starfield")
+    save(page)
+    expect(page.locator(".fg-settings-message")).to_have_text("Saved. The display is updating.")
+    assert saved(live)["sleep"] == {"show": "starfield", "times": [{"start": "23:15", "end": "07:00", "days": ["mon", "tue", "wed", "thu", "fri"]}]}
+    panel = page.locator(".fg-settings-schedule")
+    expect(panel).to_be_visible()   # the same panel is still open after a save
+    row = panel.locator(".fg-schedule-time")
+    expect(row.locator(".fg-schedule-start")).to_have_value("23:15")
+    expect(panel.locator('.fg-segment-btn[data-show="starfield"]')).to_have_attribute("aria-pressed", "true")
+    assert pressed_days(row) == ["mon", "tue", "wed", "thu", "fri"]
+
+
+def test_existing_schedule_is_shown_and_a_time_can_be_removed(page, make_live):
+    live = make_live(
+        config_text=CONFIG + "sleep:\n  show: logo\n  times:\n"
+        "    - {start: '22:30', end: '07:00', days: [mon, tue]}\n"
+        "    - {start: '13:00', end: '14:00', days: [sat]}\n",
+        widget_dirs=[BUILTIN_WIDGETS],
+    )
+    open_settings(page, live)
+    expect(page.locator(SCHEDULE + " .fg-settings-item-detail")).to_have_text("2 sleep times · Logo")
+    panel = open_schedule(page)
+    rows = panel.locator(".fg-schedule-time")
+    expect(rows).to_have_count(2)
+    expect(rows.nth(0).locator(".fg-schedule-start")).to_have_value("22:30")
+    expect(rows.nth(0).locator(".fg-schedule-end")).to_have_value("07:00")
+    assert pressed_days(rows.nth(0)) == ["mon", "tue"]
+    expect(rows.nth(1).locator(".fg-schedule-start")).to_have_value("13:00")
+    assert pressed_days(rows.nth(1)) == ["sat"]
+    rows.nth(0).locator(".fg-schedule-remove").click()
+    expect(rows).to_have_count(1)
+    expect(page.locator(SCHEDULE + " .fg-settings-item-detail")).to_have_text("1 sleep time · Logo")
+    save(page)
+    assert saved(live)["sleep"] == {"show": "logo", "times": [{"start": "13:00", "end": "14:00", "days": ["sat"]}]}
+
+
+def test_a_time_with_no_day_is_refused_on_the_page(page, make_live):
+    live = builtin(make_live)
+    open_settings(page, live)
+    panel = open_schedule(page)
+    panel.locator(".fg-schedule-add").click()
+    for day in EVERY_DAY:
+        panel.locator(f'.fg-schedule-day[data-day="{day}"]').click()
+    page.locator(".fg-btn--save").click()
+    expect(page.locator(".fg-settings-message")).to_have_text("Pick at least one day for each sleep time.")
+    expect(page.locator(".fg-settings-message")).to_have_attribute("data-kind", "bad")
+    expect(page.locator(".fg-settings-schedule")).to_be_visible()
+    assert "sleep" not in saved(live)
+
+
+def test_same_start_and_end_is_refused_by_the_server(page, make_live):
+    live = builtin(make_live)
+    open_settings(page, live)
+    panel = open_schedule(page)
+    panel.locator(".fg-schedule-add").click()
+    panel.locator(".fg-schedule-start").fill("22:00")
+    panel.locator(".fg-schedule-end").fill("22:00")
+    page.locator(".fg-btn--save").click()
+    expect(page.locator(".fg-settings-message")).to_have_text("Not saved. Fix the problems listed below.")
+    expect(page.locator(".fg-control-problems")).to_contain_text("start and end are the same")
+
+
+def test_preview_link_follows_the_choice(page, make_live):
+    live = builtin(make_live)
+    open_settings(page, live)
+    panel = open_schedule(page)
+    panel.locator('.fg-segment-btn[data-show="logo"]').click()
+    preview = panel.locator(".fg-schedule-preview")
+    expect(preview).to_have_attribute("href", re.compile(r"/\?sleep=logo$"))
+    expect(preview).to_have_attribute("target", "_blank")
+    expect(panel.locator(".fg-schedule-show-note")).to_have_text("The Foreground name drifting around the screen.")
+
+
+@pytest.mark.parametrize("theme", ["dusk", "instrument", "marquee"])
+def test_schedule_panel_on_a_phone(page, make_live, theme):
+    live = make_live(config_text=f"theme: {theme}\n" + CONFIG, widget_dirs=[BUILTIN_WIDGETS])
+    page.set_viewport_size({"width": 400, "height": 800})
+    open_settings(page, live)
+    expect(page.locator(SCHEDULE)).to_be_visible()
+    panel = open_schedule(page)
+    panel.locator(".fg-schedule-add").click()
+    expect(panel.locator(".fg-schedule-time")).to_have_count(1)
+    expect(page.locator(".fg-settings-list")).to_be_hidden()
+    assert page.evaluate("document.documentElement.scrollWidth <= 400")
+    page.locator(".fg-settings-back").click()
+    expect(page.locator(".fg-settings-list")).to_be_visible()

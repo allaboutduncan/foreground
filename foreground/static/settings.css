@@ -395,3 +395,71 @@
   font-size: 0.85rem;
   color: var(--fg-text-muted);
 }
+
+/* ---- the sleep schedule ---- */
+
+.fg-schedule-about {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: calc(var(--fg-gap) / 2) var(--fg-gap);
+  margin-top: calc(var(--fg-gap) / 1.5);
+}
+
+.fg-schedule-show-note {
+  flex: 1 1 16em;
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--fg-text-muted);
+}
+
+/* One sleep time: start and end, the days it starts on, Remove. Wraps on a narrow screen. */
+.fg-schedule-time {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--fg-gap) / 2) var(--fg-gap);
+  margin-top: calc(var(--fg-gap) / 1.5);
+  padding-bottom: calc(var(--fg-gap) / 1.5);
+  border-bottom: 1px solid var(--fg-border);
+}
+
+.fg-schedule-span {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--fg-gap) / 2);
+}
+
+.fg-settings .fg-schedule-time input {
+  width: auto;
+  margin-top: 0;
+}
+
+.fg-schedule-to { color: var(--fg-text-muted); }
+
+.fg-schedule-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* A day is a small square segment button: pressed like the picked appearance. */
+.fg-segment-btn.fg-schedule-day {
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  font-size: 0.9rem;
+}
+
+.fg-schedule-time .fg-schedule-remove {
+  margin-left: auto;
+  border-color: var(--fg-bad);
+}
+
+.fg-settings-card .fg-schedule-add { margin-top: var(--fg-gap); }
+
+.fg-schedule-note { margin-top: var(--fg-gap); }
+
+/* The Schedule row's detail can be long ("2 sleep times · Starfield"): it wraps, not the name. */
+.fg-settings-item[data-item="schedule"] .fg-settings-item-name { flex: none; }
+.fg-settings-item[data-item="schedule"] .fg-settings-item-detail { flex: 0 1 auto; min-width: 0; text-align: right; }
