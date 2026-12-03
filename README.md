@@ -424,7 +424,7 @@ Expect lines to be a second or two off. A turntable that runs slightly fast or s
 
 ### Record collection
 
-The `collection` widget connects the record player to a collection you keep in [Coda](https://coda.io) (Superhuman Docs). The full setup guide, with every table, column and formula, is in [`foreground/widgets/collection/README.md`](foreground/widgets/collection/README.md). If your records are on Discogs, [coda-discogs](https://github.com/allaboutduncan/coda-discogs) will fill the collection table for you.
+The `collection` widget connects the record player to a collection you keep in [Coda](https://coda.io) (Superhuman Docs). The full setup guide, with every table, column and formula, is in [`foreground/widgets/collection/README.md`](foreground/widgets/collection/README.md). If your records are on Discogs, the [Discogs Collection Sync Pack](https://coda.io/packs/discogs-collection-sync-56765) for Coda will fill the collection table for you.
 
 In short: It listens to the songs posted to `now-playing`, so it needs that widget placed and something driving it, such as [record-pi](https://github.com/allaboutduncan/record-pi).
 

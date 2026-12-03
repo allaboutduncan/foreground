@@ -12,9 +12,27 @@ This is a niche widget: it only makes sense if you have a turntable feeding `now
 
 ## Getting your collection into Coda
 
-**Recommended: [coda-discogs](https://github.com/allaboutduncan/coda-discogs).** It syncs a [Discogs](https://www.discogs.com) collection into a Coda table, including the track list, cover and Discogs release id this widget relies on. If your records are on Discogs, start there and you will not have to type a track list by hand.
+**Recommended: the [Discogs Collection Sync Pack](https://coda.io/packs/discogs-collection-sync-56765).** It is a Coda Pack that brings a [Discogs](https://www.discogs.com) collection into your doc as a table that refreshes by itself, with the track list, cover and Discogs release id this widget relies on. If your records are on Discogs, start there and you will not have to type a track list by hand.
 
-Whatever fills the table, the widget finds columns **by name**, so they must be named as below. If your table names one differently, add a formula column with the expected name that returns the other column (for example a column `Album` with the formula `thisRow.Title`).
+1. Install the Pack in your doc and connect it with a Discogs personal access token (Discogs: Settings, Developers, Generate new token).
+2. Add its **Collection** table to a page. In the table's sync options turn on **Include Track Details**. Without it the track list stays empty and no song can be matched. It makes one extra request per record, so the first sync of a large collection is slow.
+3. Add the columns the Pack does not show by default: **Tracklist** and **Release Id** (Add column, then pick them from the Release).
+4. Add these columns of your own, so the widget finds the names it reads:
+
+   | New column | Formula |
+   | --- | --- |
+   | `Album` | `thisRow.Title` |
+   | `Track List` | `thisRow.Tracklist` |
+   | `Cover` | `thisRow.[Cover Image]` |
+   | `Discogs ID` | `thisRow.[Release Id]` |
+
+   `Artist` already has the right name. Coda derives column names from the Pack, so check them in your doc: if one differs from the above, use the name you see.
+5. Add `Plays` and `Last Played` from [the three formulas](#the-three-formulas).
+6. In the widget's settings, set `records_table` to `Collection`. In the formulas below, write `Collection` wherever they say `Records`.
+
+Sync refreshes never touch the columns you added.
+
+**Not using the Pack?** Any table works. The widget finds columns **by name**, so they must be named as below. If your table names one differently, add a formula column with the expected name that returns the other column.
 
 ## The Records table
 
