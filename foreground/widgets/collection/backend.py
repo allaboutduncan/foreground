@@ -125,25 +125,47 @@ def _cover(value) -> str | None:
     return None
 
 
+# What the Discogs Collection Sync Pack calls the columns this widget reads. A column of the widget's own
+# name comes first; the Pack's is used when that one is missing or empty.
+PACK_NAMES = {"Album": ("Title",), "Track List": ("Tracklist",), "Cover": ("Cover Image",), "Discogs ID": ("Release Id",)}
+
+
+def _plain(name) -> str:
+    return re.sub(r"[^a-z0-9]", "", str(name).lower())
+
+
+def _column(values: dict, name: str, usable=lambda value: bool(_text(value))):
+    """The value of a column, or of the Pack's column for the same thing, whichever is filled in first."""
+    if usable(values.get(name)):
+        return values[name]
+    wanted = [_plain(other) for other in PACK_NAMES.get(name, ())]
+    for other in wanted:
+        for column, value in values.items():
+            if _plain(column) == other and usable(value):
+                return value
+    return values.get(name)
+
+
 def record_from(item: dict, key_column: str) -> dict | None:
     """One row of the records table as this widget uses it."""
     values = item.get("values") if isinstance(item, dict) else None
     if not isinstance(values, dict) or not isinstance(item.get("id"), str):
         return None
-    album = _text(values.get("Album")) or _text(item.get("name"))
+    album = _text(_column(values, "Album")) or _text(item.get("name"))
     if not album:
         return None
     plays = values.get("Plays")
     last = _text(values.get("Last Played"))[:10]
+    tracks = _column(values, "Track List")
     return {
         "id": item["id"],
-        "key": _text(values.get(key_column)),
+        "key": _text(_column(values, key_column)),
         "album": album,
         "artist": re.sub(r"\s*\(\d+\)$", "", _text(values.get("Artist"))),   # Discogs numbers namesakes: "Name (4)"
-        "tracks": parse_tracks(values.get("Track List") if isinstance(values.get("Track List"), str) else _text(values.get("Track List"))),
+        "tracks": parse_tracks(tracks if isinstance(tracks, str) else _text(tracks)),
         "plays": int(plays) if isinstance(plays, (int, float)) and not isinstance(plays, bool) and plays > 0 else 0,
         "last_played": last if re.fullmatch(r"\d{4}-\d{2}-\d{2}", last) else None,
-        "cover": _cover(values.get("Cover")),
+        "cover": _cover(_column(values, "Cover", usable=lambda value: _cover(value) is not None)),
     }
 
 

@@ -17,20 +17,16 @@ This is a niche widget: it only makes sense if you have a turntable feeding `now
 1. Install the Pack in your doc and connect it with a Discogs personal access token (Discogs: Settings, Developers, Generate new token).
 2. Add its **Collection** table to a page. In the table's sync options turn on **Include Track Details**. Without it the track list stays empty and no song can be matched. It makes one extra request per record, so the first sync of a large collection is slow.
 3. Add the columns the Pack does not show by default: **Tracklist** and **Release Id** (Add column, then pick them from the Release).
-4. Add these columns of your own, so the widget finds the names it reads:
+4. Add `Plays` and `Last Played` from [the three formulas](#the-three-formulas).
+5. In the widget's settings, set `records_table` to `Collection`.
 
-   | New column | Formula |
-   | --- | --- |
-   | `Album` | `thisRow.Title` |
-   | `Track List` | `thisRow.Tracklist` |
-   | `Cover` | `thisRow.[Cover Image]` |
-   | `Discogs ID` | `thisRow.[Release Id]` |
+That is all the table needs. The widget reads the Pack's own columns (`Title`, `Artist`, `Tracklist`, `Cover Image`, `Release Id`) as they are, however Coda spells them. In the formulas below, write `Collection` wherever they say `Records`, and `[Release Id]` for the Records table's `[Discogs ID]`; the Songs Played table keeps its own `Discogs ID` column. With the Pack the `Record` formula is:
 
-   `Artist` already has the right name. Coda derives column names from the Pack, so check them in your doc: if one differs from the above, use the name you see.
-5. Add `Plays` and `Last Played` from [the three formulas](#the-three-formulas).
-6. In the widget's settings, set `records_table` to `Collection`. In the formulas below, write `Collection` wherever they say `Records`.
+```
+Collection.Filter([Release Id].ToText() = thisRow.[Discogs ID].ToText() AND thisRow.[Discogs ID].ToText().IsNotBlank()).First()
+```
 
-Sync refreshes never touch the columns you added.
+Sync refreshes never touch the columns you added. A column you add under the widget's own name (`Album`, `Track List`, `Cover`, `Discogs ID`) is used ahead of the Pack's when it is filled in, which is how to correct one record's track list by hand.
 
 **Not using the Pack?** Any table works. The widget finds columns **by name**, so they must be named as below. If your table names one differently, add a formula column with the expected name that returns the other column.
 

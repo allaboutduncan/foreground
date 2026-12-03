@@ -449,3 +449,47 @@ def test_frontends_are_told_when_something_changes(col):
     play(c, "Second Song", album="First Album")
     messages = [sub.get(0.1) for _ in range(4)]
     assert any(m and m.topic == "collection" and m.event == "changed" for m in messages)
+
+
+# ---- the Discogs Collection Sync Pack's own column names ----
+
+def pack_row(**values):
+    return {"id": "i-7", "name": "Pack Album", "values": values}
+
+
+def test_a_table_synced_by_the_discogs_pack_is_read_without_alias_columns(col):
+    module = sys.modules["foreground_widget_collection"]
+    record = module.record_from(pack_row(**{
+        "Release": "Pack Album", "Title": "Pack Album", "Artist": "The Examples", "Tracklist": TRACKS_A,
+        "Cover Image": "https://i.discogs.com/abc/cover.jpeg", "Release Id": 2468}), "Discogs ID")
+    assert record["album"] == "Pack Album"
+    assert record["key"] == "2468"
+    assert module.parse_tracks(TRACKS_A) == record["tracks"]
+    assert record["cover"] == "https://i.discogs.com/abc/cover.jpeg"
+
+
+@pytest.mark.parametrize("name", ["ReleaseId", "release id", "Release ID", "releaseId"])
+def test_pack_column_names_are_found_however_coda_spells_them(col, name):
+    module = sys.modules["foreground_widget_collection"]
+    assert module.record_from(pack_row(**{name: 2468, "tracklist": TRACKS_A}), "Discogs ID")["key"] == "2468"
+
+
+def test_the_widgets_own_column_names_win_over_the_packs(col):
+    module = sys.modules["foreground_widget_collection"]
+    record = module.record_from(pack_row(**{
+        "Album": "My Name For It", "Title": "Pack Album", "Track List": TRACKS_LIVE, "Tracklist": TRACKS_A,
+        "Cover": "https://example.com/mine.jpg", "Cover Image": "https://i.discogs.com/abc/cover.jpeg",
+        "Discogs ID": "1001", "Release Id": 2468}), "Discogs ID")
+    assert (record["album"], record["key"], record["cover"]) == ("My Name For It", "1001", "https://example.com/mine.jpg")
+    assert record["tracks"] == module.parse_tracks(TRACKS_LIVE)
+
+
+def test_an_empty_column_of_the_widgets_own_falls_back_to_the_packs(col):
+    module = sys.modules["foreground_widget_collection"]
+    record = module.record_from(pack_row(**{"Track List": "", "Tracklist": TRACKS_A, "Discogs ID": "", "Release Id": 2468}), "Discogs ID")
+    assert record["key"] == "2468" and len(record["tracks"]) == 4
+
+
+def test_a_key_column_of_the_users_own_choosing_is_not_replaced_by_the_packs(col):
+    module = sys.modules["foreground_widget_collection"]
+    assert module.record_from(pack_row(**{"Shelf Mark": "", "Release Id": 2468}), "Shelf Mark")["key"] == ""
