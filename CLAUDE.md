@@ -187,6 +187,9 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
   formulas over the songs table. Counts shown at once are local (`state["local"]`, trusted 15 minutes);
   the collection is re-read every 10 minutes. Network work runs on its own thread (`spawn`) or the
   5-second timer, one round at a time (`working`), never in the event's thread.
+  Its setup guide (tables, columns, formulas) is `foreground/widgets/collection/README.md`; keep it in step
+  with the backend. Its tests use a stand-in for Coda; it has run against a real Coda doc once, on
+  2026-12-02, where reading the collection, matching, covers and logging rows were reported working.
 - Adding a theme: add `static/themes/<name>.css`, then add the name to `THEMES`, `THEME_INFO`
   and `THEME_SWATCHES` in `config.py`. `tests/test_themes.py` checks palettes and fonts.
 - Old configs with `theme: dark|light|auto` are read as the appearance; keep that working.
@@ -249,9 +252,6 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - Lyrics have only run against a stand-in for LRCLIB shaped like what its client libraries read
   (`syncedLyrics`, `plainLyrics`, `albumName`, `duration`, `instrumental`), never against lrclib.net, and
   the `position` record-pi sends rests on Shazam's `matches[0].offset`, which has not been seen live.
-- The collection widget has only run against a stand-in for the Coda API shaped like its documentation
-  (`GET` and `POST /docs/{doc}/tables/{table}/rows`, `useColumnNames`, `valueFormat=simpleWithArrays`),
-  never against Coda. How Coda returns an image column and a multi-line text column in that format is assumed.
 - The Jellyfin widget has only run against answers shaped like Jellyfin's API documentation, never
   against a running server.
 - The Home Assistant connection, the calendar widget and the status poll have only run against answers
