@@ -55,6 +55,10 @@ class WidgetContext:
         """Run handler(data) when this event is posted to the widget through the event API."""
         self._registry.add_handler(self.widget_id, event, handler)
 
+    def listen(self, widget_id: str, event: str, handler: Callable[[dict], None]) -> None:
+        """Run handler(data) when this event is posted to another widget, after that widget's own handlers."""
+        self._registry.add_listener(self.widget_id, widget_id, event, handler)
+
     def emit(self, event: str, data: dict) -> None:
         """Send an event to this widget's frontends. Runs no handlers and no triggers."""
         self._registry.bus.publish(self.widget_id, event, data)

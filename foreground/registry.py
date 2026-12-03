@@ -58,6 +58,8 @@ class Registry:
         self.config: Config = Config(4, 3, "dusk", (), ())
         self.blueprints: list = []
         self._handlers: dict[str, dict[str, list[Callable[[dict], None]]]] = {}
+        # (widget listened to, event) -> [(listening widget, handler)]
+        self._listeners: dict[tuple[str, str], list[tuple[str, Callable[[dict], None]]]] = {}
 
     # -- loading -----------------------------------------------------------
 
@@ -160,6 +162,8 @@ class Registry:
             self.arbiter.release(instance_id)
         self.manifests.pop(widget_id, None)
         self._handlers.pop(widget_id, None)
+        for key in list(self._listeners):
+            self._listeners[key] = [entry for entry in self._listeners[key] if entry[0] != widget_id]
         return [f"{instance_id}: widget failed to load" for instance_id in dropped]
 
     def mark_failed(self, widget_id: str, error: str) -> None:
@@ -202,6 +206,9 @@ class Registry:
     def add_handler(self, widget_id: str, event: str, handler: Callable[[dict], None]) -> None:
         self._handlers.setdefault(widget_id, {}).setdefault(event, []).append(handler)
 
+    def add_listener(self, listener_id: str, widget_id: str, event: str, handler: Callable[[dict], None]) -> None:
+        self._listeners.setdefault((widget_id, event), []).append((listener_id, handler))
+
     def primary_instance(self, widget_id: str) -> str:
         for instance in self.instances.values():
             if instance.widget_id == widget_id and instance.status == "ok":
@@ -221,12 +228,17 @@ class Registry:
         self.arbiter.claim(instance_id, instance.priority, ttl=ttl)
 
     def dispatch_event(self, widget_id: str, event: str, data: dict) -> None:
-        """Handlers first, then frontends, then the widget's event triggers."""
+        """Handlers first, then other widgets' listeners, then frontends, then the widget's event triggers."""
         for handler in self._handlers.get(widget_id, {}).get(event, []):
             try:
                 handler(data)
             except Exception:
                 log.exception("widget %s handler for '%s' failed", widget_id, event)
+        for listener_id, handler in list(self._listeners.get((widget_id, event), [])):
+            try:
+                handler(data)
+            except Exception:
+                log.exception("widget %s listener for %s '%s' failed", listener_id, widget_id, event)
         self.bus.publish(widget_id, event, data)
         manifest = self.manifests.get(widget_id)
         if manifest and any(t.kind == "event" and t.event == event for t in manifest.triggers):
