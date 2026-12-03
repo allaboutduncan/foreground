@@ -140,7 +140,7 @@ widgets:
 | `lastfm` | **Needs Last.fm Pro.** What a [Last.fm](https://www.last.fm) account is playing: title, artist, album, cover and progress over a blurred copy of the cover. With nothing playing it steps through the last few tracks. Can take the screen while a song plays. See [Last.fm](#lastfm). | `username`, `api_key`, `recent_count`, `carousel_seconds`, `take_screen`, `poll_seconds` |
 | `jellyfin` | What a [Jellyfin](https://jellyfin.org) server is playing, music or video: title, details, cover and progress over a blurred copy of the cover. With nothing playing it steps through the last few items played. Can take the screen while something plays. See [Jellyfin](#jellyfin). | `address`, `api_key`, `username`, `recent_count`, `carousel_seconds`, `take_screen`, `poll_seconds` |
 | `spotify` | What a [Spotify](https://www.spotify.com) account is playing: title, artist, album, cover and progress over a blurred copy of the cover. With nothing playing it steps through the last few tracks. Can take the screen while something plays. Needs a one-time sign-in. See [Spotify](#spotify). | `client_id`, `client_secret`, `account`, `recent_count`, `carousel_seconds`, `take_screen`, `poll_seconds` |
-| `now-playing` | The last recognized track. Goes fullscreen when audio is detected and returns after 5 minutes of silence. | `history_size`, `unconfirmed_after` |
+| `now-playing` | The last recognized track. Goes fullscreen when audio is detected and returns after 5 minutes of silence. Can show the track's lyrics when fullscreen; see [Lyrics](#lyrics). | `history_size`, `unconfirmed_after`, `lyrics` |
 | `status` | Shown as **Focus**. Busy, in a meeting, a status of your own, a timer, or free. Goes fullscreen when you are busy, in a meeting, or have set a status. See [Focus](#focus). | `busy_entity`, `busy_match`, `busy_states`, `meeting_calendars`, `focus_keywords`, `lost_contact_seconds` |
 | `iframe` | Any http or https page | `url` (required), `refresh`, `title` |
 | `stream` | A camera or video from an address: an MJPEG stream, a snapshot reloaded on a timer, or a video the browser can play. Shows "No signal" and retries every 10 seconds when it cannot be loaded. | `url` (required), `kind` (`auto`, `image` or `video`), `fit` (`contain` or `cover`), `refresh`, `title` |
@@ -262,7 +262,7 @@ curl -X POST $HOST/api/events/status \
 
 | Event | Data | Meaning |
 | --- | --- | --- |
-| `audio` | `{"matched": true or false}` | Sound was heard. Send one for every sample that contains sound. `matched` says whether a track was recognized. Three misses in a row mark the track as unconfirmed. |
+| `audio` | `{"matched": true or false, "position": seconds}` | Sound was heard. Send one for every sample that contains sound. `matched` says whether a track was recognized. Three misses in a row mark the track as unconfirmed. `position` is optional and only read with `"matched": true`: how many seconds into the current track playback is at the moment of sending. Lyrics follow it. |
 | `track` | `{"title", "artist", "album", "art_url"}` | The recognized track changed. `title` and `artist` are required. |
 
 **`status`** (the Focus widget): one event, `status`. Every field is optional. Send it on every change and at least once a minute. After 3 minutes of silence the widget shows "unknown" and lets go of the screen. You only need this event if something other than Home Assistant reports for you; see [Focus](#focus).
@@ -410,13 +410,22 @@ Things to know:
 - **"Spotify will not serve this account"** on the card means Spotify answered 403: the account is not under the app's User Management, or the app's owner has no Premium.
 - The screen's browser loads covers from Spotify's image servers, so it needs internet access.
 
-### Planned companions
+### Lyrics
 
-One sender is planned and is not part of this repository yet:
+Turn on **Show lyrics** in the `now-playing` widget's settings (`lyrics: true`) and the fullscreen view shows the current track's lyrics in place of recent plays.
 
-- A Raspberry Pi service that listens to a turntable, identifies the record, and posts `audio` and `track` events.
+- **Where they come from:** [LRCLIB](https://lrclib.net), a free lyrics database that needs no account or key. The Foreground server looks each new track up there, so LRCLIB is sent the track's title and artist. Nothing is looked up while the setting is off.
+- **Following the music:** when LRCLIB has timed lyrics and the capture device sends `position` with its `audio` events, the current line is highlighted and kept in view. Each new `position` corrects the timing; after 90 seconds without one, the highlight is dropped until the next.
+- **Without timings:** plain lyrics are shown and move through the text in step with `position` and the track's length.
+- **Nothing found, or an instrumental:** recent plays stay where they were.
 
-Until then, anything that can make an HTTP request can drive these widgets, including Home Assistant automations.
+Expect lines to be a second or two off. A turntable that runs slightly fast or slow drifts between samples, and a different pressing or version of a song can have different timings from the one LRCLIB holds.
+
+### Companions
+
+- **[record-pi](https://github.com/allaboutduncan/record-pi)**: a Raspberry Pi service that listens to a turntable, identifies the record with Shazam, and posts `audio` (with `position`) and `track` events to `now-playing`.
+
+Anything else that can make an HTTP request can drive these widgets too, including Home Assistant automations.
 
 ## Styling
 

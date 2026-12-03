@@ -217,6 +217,10 @@ html[data-widget="now-playing"] .np-unconfirmed { padding: 0.15em 0.6em; border:
 html[data-widget="now-playing"] .np-history-title { margin: 0; padding: 1.7vh 2.8vw; border-top: 1px solid var(--fg-border); font-family: var(--fg-font-mono); font-size: 2.2vh; letter-spacing: 0.1em; text-transform: uppercase; }
 html[data-widget="now-playing"] .np-history li { padding: 1.9vh 2.8vw; border-top: 1px solid var(--fg-border); }
 html[data-widget="now-playing"] .np-h-ago { font-family: var(--fg-font-mono); text-transform: uppercase; }
+html[data-widget="now-playing"] .np-lyrics { margin-top: 3vh; border-top: 1px solid var(--fg-border); }
+html[data-widget="now-playing"] .np-lines { padding: 2vh 2.8vw 0; }
+html[data-widget="now-playing"] .np-line { font-size: 3.8vh; }
+html[data-widget="now-playing"] .np-line[data-state="current"] { color: var(--fg-accent); }
 html[data-widget="now-playing"][data-view="fullscreen"] body { gap: 0; padding: 0; align-items: stretch; }
 html[data-widget="now-playing"][data-view="fullscreen"] .np-cover { border: 0; border-right: 1px solid var(--fg-border); border-radius: 0; }
 html[data-widget="now-playing"][data-view="fullscreen"] .np-text { gap: 0; }

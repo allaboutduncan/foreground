@@ -170,14 +170,19 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
   Wake (`POST /api/control/wake`) is held in memory and lasts until a later start. A sleep time's `days` are the
   days it starts on; times are `HH:MM` text or a whole number of minutes (PyYAML reads unquoted `22:30` as 1350),
   and a save rewrites them as `HH:MM`. Time is the container's `TZ`, read through `sleep.clock`, which tests replace.
+- `now-playing` is driven by [record-pi](https://github.com/allaboutduncan/record-pi), a separate repo for
+  a Raspberry Pi; the event formats in `README.md` are the contract between the two. With `lyrics` on, the
+  backend looks a new track up at LRCLIB (`/api/search` by title and artist, timed lyrics preferred, then
+  the same album) on its own thread (`spawn`, which tests replace) and emits `lyrics`; the page then asks
+  `/lyrics`. An `audio` event's `position` is kept with the time it arrived and the track it belongs to,
+  and is trusted for 90 seconds. The page takes `position` straight from the forwarded `audio` event and
+  from `/lyrics`, and times it with its own clock. Lyrics show fullscreen only.
 - Adding a theme: add `static/themes/<name>.css`, then add the name to `THEMES`, `THEME_INFO`
   and `THEME_SWATCHES` in `config.py`. `tests/test_themes.py` checks palettes and fonts.
 - Old configs with `theme: dark|light|auto` are read as the appearance; keep that working.
 
 ## Not built yet
 
-- **Record capture service** for a Raspberry Pi: listens to a turntable, identifies tracks,
-  posts `audio` and `track` events to `now-playing`. Event formats are fixed in `README.md`.
 - **Home Assistant camera widget**: a feed or snapshot on a card. Needs a backend route that fetches
   images with the connection's token, since nothing proxies remote images yet.
 - **A picker for the busy entity**: calendars are ticked from a list (`format: "entity:calendar"`), but the
@@ -231,6 +236,9 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - The stocks widget's tests run against a stand-in for Yahoo Finance. The endpoint is unofficial and
   undocumented; the widget ran against it once, on 2026-12-01 (a US share, an index, a London share and
   an unknown symbol), and it can change or refuse without notice.
+- Lyrics have only run against a stand-in for LRCLIB shaped like what its client libraries read
+  (`syncedLyrics`, `plainLyrics`, `albumName`, `duration`, `instrumental`), never against lrclib.net, and
+  the `position` record-pi sends rests on Shazam's `matches[0].offset`, which has not been seen live.
 - The Jellyfin widget has only run against answers shaped like Jellyfin's API documentation, never
   against a running server.
 - The Home Assistant connection, the calendar widget and the status poll have only run against answers

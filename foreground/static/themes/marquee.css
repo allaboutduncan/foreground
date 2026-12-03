@@ -221,6 +221,11 @@ html[data-widget="now-playing"] .np-history-title { display: none; }
 html[data-widget="now-playing"] .np-history li { padding: 1.9vh 2.8vw; border-top: var(--fg-gap) solid var(--fg-bg); }
 html[data-widget="now-playing"] .np-h-title { font-family: var(--fg-font-display); font-size: 1.4em; font-weight: 700; line-height: 1; text-transform: uppercase; }
 html[data-widget="now-playing"] .np-h-ago { font-family: var(--fg-font-display); font-size: 1.1em; font-weight: 700; text-transform: uppercase; }
+html[data-widget="now-playing"] .np-lyrics { margin-top: 2.4vh; border-top: var(--fg-gap) solid var(--fg-bg); }
+html[data-widget="now-playing"] .np-lines { padding: 2vh 2.8vw 0; }
+html[data-widget="now-playing"] .np-line { font-family: var(--fg-font-display); font-size: 5.6vh; font-weight: 700; line-height: 1.05; text-transform: uppercase; }
+html[data-widget="now-playing"] .np-line[data-state="current"] { font-weight: 700; color: var(--fg-accent); }
+html[data-widget="now-playing"][data-view="fullscreen"][data-np-lyrics="synced"] .np-title, html[data-widget="now-playing"][data-view="fullscreen"][data-np-lyrics="plain"] .np-title { font-size: min(13vh, 7vw); line-height: 0.9; }
 html[data-widget="now-playing"][data-view="fullscreen"] body { gap: var(--fg-gap); padding: var(--fg-gap); background: var(--fg-bg); }
 html[data-widget="now-playing"][data-view="fullscreen"] .np-cover { max-width: none; }
 html[data-widget="now-playing"][data-view="fullscreen"] .np-text { gap: 0.8vh; padding: 4.4vh 0 0; background: var(--fg-surface); }

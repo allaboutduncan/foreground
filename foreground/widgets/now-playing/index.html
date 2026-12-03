@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-np-lyrics="off" data-np-sync="off">
 <head>
 <meta charset="utf-8">
 <title>Now Playing</title>
@@ -24,6 +24,14 @@
   .np-h-artist { flex: 1; min-width: 0; color: var(--fg-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .np-h-ago { color: var(--fg-text-muted); white-space: nowrap; font-size: 0.8em; }
   .np-history-title { font-size: 2.6vh; color: var(--fg-text-muted); padding-bottom: 1.2vh; }
+  /* Lyrics: fullscreen only, in place of recent plays. The lines glide so the current one stays in view. */
+  .np-lyrics { display: none; position: relative; flex: 1; min-height: 0; overflow: hidden; margin-top: 3vh; }
+  .np-lines { position: absolute; left: 0; right: 0; top: 0; transition: transform 0.7s ease; }
+  .np-line { padding: 0.7vh 0; font-size: 4.2vh; line-height: 1.3; color: var(--fg-text-muted); opacity: 0.6; overflow-wrap: anywhere; transition: opacity 0.4s ease, color 0.4s ease; }
+  .np-line:empty::before { content: "\266A"; }   /* a timed gap in the words: a music note */
+  .np-line[data-state="past"] { opacity: 0.32; }
+  .np-line[data-state="current"] { color: var(--fg-text); opacity: 1; font-weight: 600; }
+  html[data-np-lyrics="plain"] .np-line { opacity: 0.85; }
   [hidden] { display: none !important; }
 
   /* Fullscreen: the record spins, with the track and recent plays beside it. */
@@ -37,9 +45,11 @@
   html[data-view="fullscreen"] .np-artist { font-size: 5.5vh; }
   html[data-view="fullscreen"] .np-album { display: block; }
   html[data-view="fullscreen"] .np-recent { display: block; margin-top: auto; }
+  html[data-view="fullscreen"][data-np-lyrics="synced"] .np-lyrics, html[data-view="fullscreen"][data-np-lyrics="plain"] .np-lyrics { display: block; }
+  html[data-view="fullscreen"][data-np-lyrics="synced"] .np-recent, html[data-view="fullscreen"][data-np-lyrics="plain"] .np-recent { display: none; }
   html[data-view="fullscreen"] .np-record { animation: np-spin 6s linear infinite; }
   @keyframes np-spin { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) { .np-record { animation: none !important; } }
+  @media (prefers-reduced-motion: reduce) { .np-record { animation: none !important; } .np-lines { transition: none; } }
 </style>
 </head>
 <body>
@@ -57,6 +67,7 @@
   <div class="np-title" hidden></div>
   <div class="np-artist" hidden></div>
   <div class="np-album" hidden></div>
+  <div class="np-lyrics"><div class="np-lines"></div></div>
   <div class="np-recent" hidden>
     <div class="np-history-title">Recent plays</div>
     <ul class="np-history"></ul>
@@ -126,8 +137,104 @@
 
     el(".np-art").addEventListener("error", function () { this.hidden = true; });
 
-    Foreground.on("now", draw);
-    Foreground.api("now").then(draw).catch(function () {});
+    /* ---- lyrics ---- */
+    var root = document.documentElement;
+    var FOLLOW_MS = 250;
+    var POSITION_GOOD_FOR = 90;     // seconds a position is trusted without a newer one
+    var VIEW_AT = 0.35;             // the current line sits this far down the lyrics area
+    var lyrics = { status: "off", lines: [], duration: null };
+    var drawn = null;               // which lyrics the lines on the page belong to
+    var anchor = null;              // {seconds, at}: where the track was, and when this screen learned it
+    var lineNow = null;             // index of the highlighted line
+    var playing = null;             // title and artist of the track on show
+
+    function position() {
+      if (!anchor) { return null; }
+      var age = (performance.now() - anchor.at) / 1000;
+      return age > POSITION_GOOD_FOR ? null : anchor.seconds + age;
+    }
+
+    function glide(pixels) {
+      var area = el(".np-lyrics"), lines = el(".np-lines");
+      var most = Math.max(0, lines.offsetHeight - area.clientHeight);
+      lines.style.transform = "translateY(" + -Math.round(Math.min(most, Math.max(0, pixels))) + "px)";
+    }
+
+    function follow() {
+      var rows = el(".np-lines").children;
+      var at = position();
+      root.dataset.npSync = at === null ? "off" : "on";
+      if (!rows.length) { return; }
+      if (lyrics.status === "plain") {            // no timings: move through the text as the track moves on
+        var share = at !== null && lyrics.duration ? Math.min(1, at / lyrics.duration) : 0;
+        glide(share * (el(".np-lines").offsetHeight - el(".np-lyrics").clientHeight));
+        return;
+      }
+      var index = -1;
+      if (at !== null) {
+        for (var i = 0; i < lyrics.lines.length && lyrics.lines[i].t <= at; i += 1) { index = i; }
+      }
+      if (index !== lineNow) {
+        lineNow = index;
+        Array.prototype.forEach.call(rows, function (row, n) {
+          row.dataset.state = index < 0 ? "next" : n < index ? "past" : n === index ? "current" : "next";
+        });
+      }
+      var row = rows[Math.max(0, index)];
+      glide(row.offsetTop - el(".np-lyrics").clientHeight * VIEW_AT);
+    }
+
+    function drawLyrics(answer) {
+      lyrics = answer;
+      var shown = (answer.status === "synced" || answer.status === "plain") && answer.lines.length;
+      root.dataset.npLyrics = shown ? answer.status : answer.status === "synced" || answer.status === "plain" ? "none" : answer.status;
+      if (typeof answer.position === "number") { anchor = { seconds: answer.position, at: performance.now() }; }
+      var identity = JSON.stringify([answer.track, answer.status, answer.lines.length]);
+      if (identity !== drawn) {
+        drawn = identity;
+        lineNow = null;
+        var lines = el(".np-lines");
+        lines.textContent = "";
+        (shown ? answer.lines : []).forEach(function (line) {
+          var row = document.createElement("div");
+          row.className = "np-line";
+          row.dataset.state = "next";
+          row.textContent = line.text;
+          lines.appendChild(row);
+        });
+      }
+      follow();
+    }
+
+    function loadLyrics() {
+      Foreground.api("lyrics").then(drawLyrics).catch(function () {});
+    }
+
+    Foreground.on("now", function (state) {
+      var track = state.track ? state.track.title + "\n" + state.track.artist : null;
+      if (track !== playing) {      // a new track: its position is not known yet
+        playing = track;
+        anchor = null;
+        loadLyrics();
+      }
+      draw(state);
+    });
+    Foreground.on("lyrics", loadLyrics);
+    Foreground.on("audio", function (data) {
+      if (data && data.matched === true && typeof data.position === "number" && data.position >= 0) {
+        anchor = { seconds: data.position, at: performance.now() };
+        follow();
+      }
+    });
+    Foreground.onView(follow);
+    if (window.ResizeObserver) { new ResizeObserver(follow).observe(el(".np-lyrics")); }
+    setInterval(follow, FOLLOW_MS);
+
+    Foreground.api("now").then(function (state) {
+      playing = state.track ? state.track.title + "\n" + state.track.artist : null;
+      draw(state);
+      loadLyrics();
+    }).catch(function () {});
     setInterval(function () { if (current) { draw(current); } }, 60 * 1000);  // keep "min ago" fresh
   });
 </script>

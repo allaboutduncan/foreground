@@ -163,6 +163,10 @@ html[data-widget="now-playing"] .np-history-title { font-weight: 600; }
 html[data-widget="now-playing"] .np-history li { border-top: 1px solid var(--fg-border); }
 html[data-widget="now-playing"] .np-h-title { font-weight: 500; }
 html[data-widget="now-playing"] .np-h-ago { font-family: var(--fg-font-mono); }
+html[data-widget="now-playing"] .np-lyrics { margin-top: 3.4vh; border-top: 1px solid var(--fg-border); }
+html[data-widget="now-playing"] .np-lines { padding-top: 2vh; }
+html[data-widget="now-playing"] .np-line { font-weight: 500; letter-spacing: -0.01em; }
+html[data-widget="now-playing"] .np-line[data-state="current"] { font-weight: 600; color: var(--fg-accent); }
 html[data-widget="now-playing"][data-view="fullscreen"] body { gap: 5vw; padding: 7.8vh 4.4vw; }
 html[data-widget="now-playing"][data-view="fullscreen"] .np-cover { border-radius: 40px; background: var(--fg-surface); box-shadow: var(--fg-shadow); }
 

@@ -1,6 +1,6 @@
 id: now-playing
 name: Now Playing
-version: 0.1.0
+version: 0.2.0
 author: Foreground
 priority: 50
 release_after: 300        # back to the grid after 5 minutes without an audio event
@@ -9,3 +9,4 @@ triggers:
 settings:
   history_size: {type: int, default: 20, label: Tracks to remember}
   unconfirmed_after: {type: int, default: 3, label: Unconfirmed after}
+  lyrics: {type: bool, default: false, label: Show lyrics, help: "When full screen, show the track's lyrics in place of recent plays, following the music when the capture device reports where in the track it is. Lyrics are looked up at lrclib.net, which is sent each track's title and artist."}
