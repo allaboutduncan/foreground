@@ -200,6 +200,17 @@ html[data-widget="stocks"] .stk-change { font-family: var(--fg-font-mono); }
 html[data-widget="stocks"] .stk-dot { border-radius: 0; }
 html[data-widget="stocks"][data-view="fullscreen"] .stk-symbol { font-size: min(6vh, 5vw); }
 
+/* ---- record collection ---- */
+
+html[data-widget="collection"] .col-cover { border: 1px solid var(--fg-border); border-radius: 2px; }
+html[data-widget="collection"] .col-label, html[data-widget="collection"] .col-heading, html[data-widget="collection"] .col-list-title { font-family: var(--fg-font-mono); letter-spacing: 0.1em; text-transform: uppercase; }
+html[data-widget="collection"] .col-label { font-size: min(5vh, 2.8vw); }
+html[data-widget="collection"] .col-heading { font-size: min(5.5vh, 3.4vw); }
+html[data-widget="collection"] .col-total, html[data-widget="collection"] .col-figures, html[data-widget="collection"] .col-row-figure, html[data-widget="collection"] .col-track { font-family: var(--fg-font-mono); }
+html[data-widget="collection"] .col-row { border-bottom: 1px solid var(--fg-border); }
+html[data-widget="collection"] .col-row:last-child { border-bottom: 0; }
+html[data-widget="collection"][data-view="fullscreen"] .col-label, html[data-widget="collection"][data-view="fullscreen"] .col-heading, html[data-widget="collection"][data-view="fullscreen"] .col-list-title { font-size: 2.5vh; }
+
 /* ---- now playing ---- */
 
 html[data-widget="now-playing"] body { gap: 3.5vw; padding: 5.5vh 2.5vw; }

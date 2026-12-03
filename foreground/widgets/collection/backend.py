@@ -1,0 +1,468 @@
+"""Record collection widget backend: match what plays to a collection kept in Coda, and log plays there.
+
+It listens to the `track` events posted to the now-playing widget. Each song that stands long enough to
+be believed is matched to a record through the collection's track lists and added as a row to a songs
+table in Coda. Coda works out each record's play count and last-played date from those rows with
+formulas, so this backend only ever reads the records table and inserts into the songs table.
+
+A "play" is one sitting with a record: the row for the song that completes it carries New Play = true.
+Rows that cannot be sent wait in a local database and are sent, in order, when Coda can be reached.
+"""
+import json
+import re
+import sqlite3
+import threading
+import time
+import unicodedata
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime
+
+from flask import jsonify
+
+# Module level so tests can replace them.
+clock = time.time
+opener = urllib.request.urlopen
+tick = None  # set by setup()
+
+
+def spawn(work) -> None:
+    """Run work off the event's thread."""
+    threading.Thread(target=work, daemon=True).start()
+
+
+API = "https://coda.io/apis/v1"
+SOURCE_WIDGET = "now-playing"
+TIMEOUT_SECONDS = 10
+TICK_SECONDS = 5
+PAGE_ROWS = 500
+MAX_PAGES = 20
+SETTLE_SECONDS = 40        # a song must stand this long before it is believed and logged
+SAME_SONG_SECONDS = 600    # the same song announced again within this is the same play of it
+CURRENT_FOR_SECONDS = 600  # a record stays "playing" on the card this long after its last song
+CARRY_ON_SECONDS = 1800    # a record heard this recently is the likely home of the next song
+REFRESH_SECONDS = 600      # how often the collection is read again
+RETRY_SECONDS = 60         # how soon a failed read is tried again
+TRUST_LOCAL_SECONDS = 900  # how long a play counted here outranks an older figure from Coda
+COMPILATIONS = {"various", "various artists", "unknown artist", "soundtrack"}
+
+
+# ---- small pieces ----
+
+def doc_id(text: object) -> str | None:
+    """A Coda doc id, from the id itself or from the doc's address."""
+    text = text.strip() if isinstance(text, str) else ""
+    if not text:
+        return None
+    if "/" in text:
+        found = re.search(r"/d/(?:[^/?#]*?)_d([A-Za-z0-9_-]{6,})(?=[/?#]|$)", text)
+        return found.group(1) if found else None
+    return text if re.fullmatch(r"[A-Za-z0-9_-]{6,}", text) else None
+
+
+def parse_tracks(text: object) -> list:
+    """(position, title) for each line of a track list like "A1: Title (3:10)". Headings are skipped."""
+    tracks = []
+    for line in text.splitlines() if isinstance(text, str) else []:
+        line = line.strip()
+        if not line or line.startswith(":"):
+            continue
+        found = re.match(r"^([A-Za-z]{0,2}\d{0,3})\s*:\s*(.*)$", line)
+        position, title = (found.group(1), found.group(2)) if found else ("", line)
+        title = re.sub(r"\s*\(\s*[\d:]*\s*\)\s*$", "", title).strip()
+        if title:
+            tracks.append((position, title))
+    return tracks
+
+
+def norm(text: object) -> str:
+    """A name reduced to what must match: no case, accents, brackets, "remastered" tails or punctuation."""
+    if not isinstance(text, str):
+        return ""
+    plain = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii").casefold()
+    plain = re.sub(r"['`]", "", plain)
+    cut = re.sub(r"\s*[\(\[][^\)\]]*[\)\]]", " ", plain)
+    cut = re.sub(r"\s+-\s+.*\b(remaster(ed)?|version|mix|edit|mono|stereo|live|single|deluxe|bonus|demo)\b.*$", " ", cut)
+    cut = re.sub(r"\b(feat|ft|featuring)\b\.?.*$", " ", cut)
+
+    def words(value: str) -> str:
+        value = re.sub(r"[^a-z0-9]+", " ", value.replace("&", " and ")).strip()
+        return re.sub(r"^the ", "", value)
+
+    return words(cut) or words(plain)
+
+
+def stamp(at: float) -> str:
+    """A moment as Coda reads it, in this machine's time zone."""
+    return datetime.fromtimestamp(at).astimezone().isoformat(timespec="seconds")
+
+
+def day(at: float) -> str:
+    return datetime.fromtimestamp(at).date().isoformat()
+
+
+def _text(value) -> str:
+    if isinstance(value, bool) or value is None:
+        return ""
+    if isinstance(value, (int, float)):
+        return str(int(value)) if float(value).is_integer() else str(value)
+    if isinstance(value, dict):
+        value = value.get("name") or value.get("url") or ""
+    if isinstance(value, list):
+        value = ", ".join(_text(item) for item in value)
+    value = str(value).strip()
+    if value.startswith("```") and value.endswith("```") and len(value) >= 6:
+        value = value[3:-3].strip()   # Coda fences text it thinks is code
+    return value
+
+
+def _cover(value) -> str | None:
+    for item in value if isinstance(value, list) else [value]:
+        url = item.get("url") if isinstance(item, dict) else item
+        if isinstance(url, str) and url.strip().startswith("https://"):
+            return url.strip()
+    return None
+
+
+def record_from(item: dict, key_column: str) -> dict | None:
+    """One row of the records table as this widget uses it."""
+    values = item.get("values") if isinstance(item, dict) else None
+    if not isinstance(values, dict) or not isinstance(item.get("id"), str):
+        return None
+    album = _text(values.get("Album")) or _text(item.get("name"))
+    if not album:
+        return None
+    plays = values.get("Plays")
+    last = _text(values.get("Last Played"))[:10]
+    return {
+        "id": item["id"],
+        "key": _text(values.get(key_column)),
+        "album": album,
+        "artist": re.sub(r"\s*\(\d+\)$", "", _text(values.get("Artist"))),   # Discogs numbers namesakes: "Name (4)"
+        "tracks": parse_tracks(values.get("Track List") if isinstance(values.get("Track List"), str) else _text(values.get("Track List"))),
+        "plays": int(plays) if isinstance(plays, (int, float)) and not isinstance(plays, bool) and plays > 0 else 0,
+        "last_played": last if re.fullmatch(r"\d{4}-\d{2}-\d{2}", last) else None,
+        "cover": _cover(values.get("Cover")),
+    }
+
+
+# ---- matching a song to a record ----
+
+def _same_artist(one: str, other: str) -> bool:
+    a, b = set(norm(one).split()), set(norm(other).split())
+    return bool(a) and bool(b) and (a <= b or b <= a)
+
+
+def _same_album(one: str, other: str) -> bool:
+    a, b = norm(one), norm(other)
+    return bool(a) and bool(b) and (a == b or a.startswith(b + " ") or b.startswith(a + " "))
+
+
+def match(song: dict, records: list, current: str | None = None):
+    """The record a song is on and its position there, as (record, position), or None.
+
+    A record by the song's artist beats a compilation. When the song is on several records, the one
+    already playing wins, then the album the song was said to be from; otherwise it is left unmatched.
+    """
+    title = norm(song.get("title"))
+    if not title:
+        return None
+    own, shared = [], []
+    for record in records:
+        position = next((pos for pos, name in record["tracks"] if norm(name) == title), None)
+        if position is None:
+            continue
+        if _same_artist(record["artist"], song.get("artist") or ""):
+            own.append((record, position))
+        elif norm(record["artist"]) in COMPILATIONS:
+            shared.append((record, position))
+    for found in (own, shared):
+        if not found:
+            continue
+        if len(found) == 1:
+            return found[0]
+        for chosen in ([f for f in found if current and current in (f[0]["key"], f[0]["id"])],
+                       [f for f in found if _same_album(f[0]["album"], song.get("album") or "")]):
+            if chosen:
+                return chosen[0]
+        if len({norm(f[0]["album"]) for f in found}) == 1:
+            return found[0]      # two copies of the same album
+        return None
+    return None
+
+
+# ---- the widget ----
+
+def setup(ctx):
+    global tick
+
+    db_path = ctx.data_dir / "plays.sqlite3"
+    lock = threading.Lock()         # the database and everything in `state`
+    working = threading.Lock()      # one round of network work at a time
+    state = {
+        "records": None, "loaded_at": None, "tried_at": None, "source": None,
+        "error": None,              # why the collection could not be read
+        "send_error": None,         # why the last song could not be sent
+        "pending": None,            # the song on show, not yet believed: {title, artist, album, at}
+        "active": None,             # the song the card shows as playing: {title, artist, album, at}
+        "local": {},                # record id -> {"plays", "last_played", "at"}: counted here, maybe not yet in Coda
+        "prior": {},                # record id -> last played before the current sitting
+        "shown": None,
+    }
+
+    def connect():
+        conn = sqlite3.connect(db_path)
+        conn.row_factory = sqlite3.Row
+        return conn
+
+    with connect() as conn:
+        conn.execute("""CREATE TABLE IF NOT EXISTS songs (
+            id INTEGER PRIMARY KEY, played_at REAL NOT NULL, title TEXT NOT NULL, artist TEXT NOT NULL, album TEXT,
+            record_id TEXT, link TEXT, position TEXT, sitting TEXT, new_play INTEGER NOT NULL DEFAULT 0,
+            resolved INTEGER NOT NULL DEFAULT 0, sent INTEGER NOT NULL DEFAULT 0)""")
+
+    def number(settings: dict, name: str, default: int, low: int, high: int) -> int:
+        try:
+            return min(high, max(low, int(settings.get(name, default))))
+        except (TypeError, ValueError):
+            return default
+
+    def source(settings: dict):
+        """(token, doc id, records table, songs table, key column), or None when not set up."""
+        token, doc = _text(settings.get("api_token")), doc_id(settings.get("doc"))
+        if not token or not doc:
+            return None
+        return (token, doc, _text(settings.get("records_table")) or "Records",
+                _text(settings.get("songs_table")) or "Songs Played", _text(settings.get("key_column")) or "Discogs ID")
+
+    def ask(token: str, url: str, body: dict | None = None) -> dict:
+        data = json.dumps(body).encode("utf-8") if body is not None else None
+        headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
+        if data is not None:
+            headers["Content-Type"] = "application/json"
+        request = urllib.request.Request(url, data=data, headers=headers, method="POST" if data is not None else "GET")
+        try:
+            with opener(request, timeout=TIMEOUT_SECONDS) as response:
+                text = response.read().decode("utf-8")
+        except urllib.error.HTTPError as exc:
+            said = ""
+            try:
+                said = _text(json.loads(exc.read(2000).decode("utf-8")).get("message"))
+            except Exception:
+                pass
+            raise RuntimeError(f"Coda answered {exc.code}" + (f": {said}" if said else "")) from None
+        answer = json.loads(text) if text.strip() else {}
+        if not isinstance(answer, dict):
+            raise RuntimeError("Coda's answer made no sense")
+        return answer
+
+    def table_url(src, table: str) -> str:
+        return f"{API}/docs/{urllib.parse.quote(src[1], safe='')}/tables/{urllib.parse.quote(table, safe='')}/rows"
+
+    def read_records(src) -> list:
+        records, token = [], None
+        for _ in range(MAX_PAGES):
+            query = {"useColumnNames": "true", "valueFormat": "simpleWithArrays", "limit": PAGE_ROWS}
+            if token:
+                query["pageToken"] = token
+            answer = ask(src[0], f"{table_url(src, src[2])}?{urllib.parse.urlencode(query)}")
+            items = answer.get("items")
+            if not isinstance(items, list):
+                raise RuntimeError("Coda's answer had no rows")
+            records.extend(record for record in (record_from(item, src[4]) for item in items) if record)
+            token = answer.get("nextPageToken")
+            if not isinstance(token, str) or not token:
+                break
+        return records
+
+    # ---- under `lock` ----
+
+    def figures(record: dict) -> tuple:
+        """A record's plays and last-played date, counting what was counted here but may not be in Coda yet."""
+        local = state["local"].get(record["id"])
+        if not local or clock() - local["at"] > TRUST_LOCAL_SECONDS:
+            return record["plays"], record["last_played"]
+        return max(record["plays"], local["plays"]), max(filter(None, [record["last_played"], local["last_played"]]), default=None)
+
+    def store(song: dict) -> None:
+        with connect() as conn:
+            conn.execute("INSERT INTO songs (played_at, title, artist, album) VALUES (?, ?, ?, ?)",
+                         (song["at"], song["title"], song["artist"], song["album"]))
+
+    def last_stored():
+        with connect() as conn:
+            return conn.execute("SELECT * FROM songs ORDER BY id DESC LIMIT 1").fetchone()
+
+    def recent_record(before_id: int, at: float) -> str | None:
+        """The record the song before this one was on, if that was recent enough to still be playing."""
+        with connect() as conn:
+            row = conn.execute("SELECT record_id, played_at FROM songs WHERE id < ? AND resolved = 1 ORDER BY id DESC LIMIT 1", (before_id,)).fetchone()
+        return row["record_id"] if row and row["record_id"] and at - row["played_at"] <= CARRY_ON_SECONDS else None
+
+    def resolve(settings: dict) -> None:
+        """Give every stored song its record, its sitting and whether it completes a play."""
+        window = number(settings, "session_hours", 3, 1, 48) * 3600
+        needed = number(settings, "songs_for_play", 2, 1, 10)
+        with connect() as conn:
+            waiting = conn.execute("SELECT * FROM songs WHERE resolved = 0 ORDER BY id").fetchall()
+        for row in waiting:
+            found = match(dict(row), state["records"], recent_record(row["id"], row["played_at"]))
+            record_id = link = position = sitting = None
+            new_play = False
+            if found:
+                record, position = found
+                record_id, link = record["id"], record["key"]
+                with connect() as conn:
+                    before = conn.execute("SELECT played_at, sitting FROM songs WHERE record_id = ? AND id < ? ORDER BY id DESC LIMIT 1",
+                                          (record_id, row["id"])).fetchone()
+                    if before and row["played_at"] - before["played_at"] <= window:
+                        sitting = before["sitting"]
+                    else:
+                        sitting = str(row["id"])
+                        state["prior"][record_id] = figures(record)[1]
+                    heard = conn.execute("SELECT title, new_play FROM songs WHERE sitting = ? AND id < ?", (sitting, row["id"])).fetchall()
+                titles = {norm(r["title"]) for r in heard} | {norm(row["title"])}
+                counted = any(r["new_play"] for r in heard)
+                new_play = not counted and len(titles) >= min(needed, max(1, len(record["tracks"])))
+                plays, _ = figures(record)
+                state["local"][record_id] = {"plays": plays + (1 if new_play else 0), "last_played": day(row["played_at"]), "at": clock()}
+            with connect() as conn:
+                conn.execute("UPDATE songs SET record_id = ?, link = ?, position = ?, sitting = ?, new_play = ?, resolved = 1 WHERE id = ?",
+                             (record_id, link, position, sitting, int(new_play), row["id"]))
+
+    def believe_pending(force: bool = False) -> None:
+        pending = state["pending"]
+        if pending and (force or clock() - pending["at"] >= SETTLE_SECONDS):
+            store(pending)
+            state["pending"] = None
+
+    def view() -> dict:
+        settings = ctx.settings()
+        src = source(settings)
+        empty = {"configured": src is not None, "error": (state["error"] or state["send_error"]) if src else None, "records": 0, "plays": 0,
+                 "waiting": 0, "current": None, "most_played": [], "recent": []}
+        if src is None:
+            return empty
+        with connect() as conn:
+            empty["waiting"] = conn.execute("SELECT COUNT(*) FROM songs WHERE sent = 0").fetchone()[0] + (1 if state["pending"] else 0)
+        records = state["records"]
+        if not records:
+            return empty
+        show = number(settings, "show", 5, 1, 20)
+        rows = []
+        for record in records:
+            plays, last = figures(record)
+            rows.append({"album": record["album"], "artist": record["artist"], "plays": plays, "last_played": last,
+                         "cover": record["cover"], "_id": record["id"]})
+        public = lambda row: {k: v for k, v in row.items() if not k.startswith("_")}
+        answer = dict(empty, records=len(rows), plays=sum(row["plays"] for row in rows))
+        answer["most_played"] = [public(r) for r in sorted((r for r in rows if r["plays"]), key=lambda r: (-r["plays"], r["album"]))[:show]]
+        answer["recent"] = [public(r) for r in sorted((r for r in rows if r["last_played"]), key=lambda r: r["last_played"], reverse=True)[:show]]
+        active = state["active"]
+        if active and clock() - active["at"] < CURRENT_FOR_SECONDS:
+            last = last_stored()
+            carry = last["record_id"] if last and last["resolved"] and last["record_id"] and active["at"] - last["played_at"] <= CARRY_ON_SECONDS else None
+            found = match(active, records, carry)
+            if found:
+                record, position = found
+                row = next(r for r in rows if r["_id"] == record["id"])
+                window = number(settings, "session_hours", 3, 1, 48) * 3600
+                with connect() as conn:
+                    counted = conn.execute(
+                        "SELECT 1 FROM songs WHERE record_id = ? AND new_play = 1 AND played_at >= ? LIMIT 1",
+                        (record["id"], active["at"] - window)).fetchone() is not None
+                answer["current"] = {
+                    "album": record["album"], "artist": record["artist"], "cover": record["cover"], "plays": row["plays"],
+                    "last_played": state["prior"].get(record["id"], row["last_played"]) if record["id"] in state["prior"] else row["last_played"],
+                    "title": active["title"], "position": position, "counted": counted,
+                }
+        return answer
+
+    # ---- events ----
+
+    def on_track(data: dict) -> None:
+        title, artist = _text(data.get("title")) if isinstance(data.get("title"), str) else "", \
+            _text(data.get("artist")) if isinstance(data.get("artist"), str) else ""
+        if not title or not artist:
+            return
+        album = _text(data.get("album")) if isinstance(data.get("album"), str) else ""
+        song = {"title": title, "artist": artist, "album": album or None, "at": clock()}
+        key = (norm(title), norm(artist))
+        with lock:
+            if source(ctx.settings()) is None:
+                return
+            state["active"] = song
+            pending = state["pending"]
+            if pending and (norm(pending["title"]), norm(pending["artist"])) == key:
+                pending = "same"
+            elif pending:
+                believe_pending() if clock() - pending["at"] >= SETTLE_SECONDS else state.update(pending=None)   # a guess replaced in seconds was wrong
+            if pending != "same":
+                last = last_stored()
+                again = last and (norm(last["title"]), norm(last["artist"])) == key and song["at"] - last["played_at"] < SAME_SONG_SECONDS
+                state["pending"] = None if again else song
+        spawn(work)
+
+    # ---- network work ----
+
+    def work() -> None:
+        """Read the collection when due, believe the song on show once it has stood, send what is waiting."""
+        with working:
+            settings = ctx.settings()
+            src = source(settings)
+            if src is None:
+                return
+            with lock:
+                if state["source"] != src:      # another doc or token: forget the old collection
+                    state.update(records=None, loaded_at=None, tried_at=None, source=src, error=None, send_error=None, local={}, prior={})
+                now = clock()
+                due = (state["tried_at"] is None
+                       or (state["loaded_at"] is not None and state["error"] is None and now - state["loaded_at"] >= REFRESH_SECONDS)
+                       or (state["error"] is not None and now - state["tried_at"] >= RETRY_SECONDS))
+            if due:
+                try:
+                    records = read_records(src)
+                    with lock:
+                        state.update(records=records, loaded_at=clock(), tried_at=clock(), error=None)
+                except Exception as exc:  # unreachable, refused, nonsense
+                    error = str(exc) if isinstance(exc, RuntimeError) else f"{type(exc).__name__}: {exc}"
+                    with lock:
+                        if error != state["error"]:
+                            ctx.log.warning("could not read the collection from Coda: %s", error)
+                        state.update(tried_at=clock(), error=error)
+            with lock:
+                believe_pending()
+                if state["records"] is not None:
+                    resolve(settings)
+                with connect() as conn:
+                    unsent = conn.execute("SELECT * FROM songs WHERE resolved = 1 AND sent = 0 ORDER BY id").fetchall()
+            failed = None
+            for row in unsent:
+                cells = {"Played At": stamp(row["played_at"]), "Title": row["title"], "Artist": row["artist"], "Album": row["album"] or "",
+                         src[4]: row["link"] or "", "Position": row["position"] or "", "New Play": bool(row["new_play"])}
+                try:
+                    ask(src[0], table_url(src, src[3]), {"rows": [{"cells": [{"column": k, "value": v} for k, v in cells.items()]}]})
+                except Exception as exc:
+                    failed = str(exc) if isinstance(exc, RuntimeError) else f"{type(exc).__name__}: {exc}"
+                    break
+                with lock, connect() as conn:
+                    conn.execute("UPDATE songs SET sent = 1 WHERE id = ?", (row["id"],))
+            with lock:
+                if failed and failed != state["send_error"]:
+                    ctx.log.warning("could not log a song to Coda (it will be sent later): %s", failed)
+                state["send_error"] = failed
+                current = view()
+                changed = current != state["shown"]
+                state["shown"] = current
+        if changed:
+            ctx.emit("changed", {})
+
+    tick = work
+    ctx.listen(SOURCE_WIDGET, "track", on_track)
+    ctx.every(TICK_SECONDS, work)
+
+    @ctx.blueprint.get("/state")
+    def get_state():
+        with lock:
+            return jsonify(view())

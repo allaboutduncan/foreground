@@ -6,7 +6,7 @@ import foreground
 from foreground.manifest import load_manifest
 
 # Each widget task adds its id here.
-BUILTIN = ["clock", "iframe", "weather", "now-playing", "status", "slideshow", "calendar", "lastfm", "jellyfin", "spotify", "stocks", "stream"]
+BUILTIN = ["clock", "iframe", "weather", "now-playing", "status", "slideshow", "calendar", "lastfm", "jellyfin", "collection", "spotify", "stocks", "stream"]
 WIDGETS_DIR = Path(foreground.__file__).parent / "widgets"
 
 

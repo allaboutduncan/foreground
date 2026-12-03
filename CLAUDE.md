@@ -46,7 +46,7 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 | `foreground/static/` | `theme.css` (base tokens), `sdk.js` (widget SDK), `sleep.js` (the display's sleep screens), display, control and settings page JS and CSS |
 | `foreground/static/themes/` | One stylesheet per theme: `dusk.css`, `instrument.css`, `marquee.css` |
 | `foreground/static/fonts/` | Bundled theme fonts (OFL) and their `LICENSES.md` |
-| `foreground/widgets/` | Built-in widgets: clock, iframe, weather, stocks, calendar, lastfm, jellyfin, spotify, now-playing, status, stream, slideshow |
+| `foreground/widgets/` | Built-in widgets: clock, iframe, weather, stocks, calendar, lastfm, jellyfin, spotify, now-playing, collection, status, stream, slideshow |
 | `tests/fixtures/widgets/` | Test widgets, including two that fail on purpose |
 
 ## Rules that must hold
@@ -177,6 +177,16 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
   `/lyrics`. An `audio` event's `position` is kept with the time it arrived and the track it belongs to,
   and is trusted for 90 seconds. The page takes `position` straight from the forwarded `audio` event and
   from `/lyrics`, and times it with its own clock. Lyrics show fullscreen only.
+- `ctx.listen(widget_id, event, handler)` lets one widget's backend hear events posted to another; listeners
+  run after the widget's own handlers and are dropped when the listening widget fails.
+- `collection` listens to `now-playing`'s `track` events. A song is pending until it has stood 40 seconds (a
+  guess replaced sooner is dropped), then stored in `data/collection/plays.sqlite3`, matched to a record
+  (`match()`: title plus artist through the Track List column; own records beat compilations; ties go to
+  the record already playing, then the album named), given a sitting, and sent to Coda as one row. Rows
+  wait unsent while Coda is down. It never writes the records table: `Plays` and `Last Played` are Coda
+  formulas over the songs table. Counts shown at once are local (`state["local"]`, trusted 15 minutes);
+  the collection is re-read every 10 minutes. Network work runs on its own thread (`spawn`) or the
+  5-second timer, one round at a time (`working`), never in the event's thread.
 - Adding a theme: add `static/themes/<name>.css`, then add the name to `THEMES`, `THEME_INFO`
   and `THEME_SWATCHES` in `config.py`. `tests/test_themes.py` checks palettes and fonts.
 - Old configs with `theme: dark|light|auto` are read as the appearance; keep that working.
@@ -239,6 +249,9 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - Lyrics have only run against a stand-in for LRCLIB shaped like what its client libraries read
   (`syncedLyrics`, `plainLyrics`, `albumName`, `duration`, `instrumental`), never against lrclib.net, and
   the `position` record-pi sends rests on Shazam's `matches[0].offset`, which has not been seen live.
+- The collection widget has only run against a stand-in for the Coda API shaped like its documentation
+  (`GET` and `POST /docs/{doc}/tables/{table}/rows`, `useColumnNames`, `valueFormat=simpleWithArrays`),
+  never against Coda. How Coda returns an image column and a multi-line text column in that format is assumed.
 - The Jellyfin widget has only run against answers shaped like Jellyfin's API documentation, never
   against a running server.
 - The Home Assistant connection, the calendar widget and the status poll have only run against answers

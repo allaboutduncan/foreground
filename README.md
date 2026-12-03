@@ -140,6 +140,7 @@ widgets:
 | `lastfm` | **Needs Last.fm Pro.** What a [Last.fm](https://www.last.fm) account is playing: title, artist, album, cover and progress over a blurred copy of the cover. With nothing playing it steps through the last few tracks. Can take the screen while a song plays. See [Last.fm](#lastfm). | `username`, `api_key`, `recent_count`, `carousel_seconds`, `take_screen`, `poll_seconds` |
 | `jellyfin` | What a [Jellyfin](https://jellyfin.org) server is playing, music or video: title, details, cover and progress over a blurred copy of the cover. With nothing playing it steps through the last few items played. Can take the screen while something plays. See [Jellyfin](#jellyfin). | `address`, `api_key`, `username`, `recent_count`, `carousel_seconds`, `take_screen`, `poll_seconds` |
 | `spotify` | What a [Spotify](https://www.spotify.com) account is playing: title, artist, album, cover and progress over a blurred copy of the cover. With nothing playing it steps through the last few tracks. Can take the screen while something plays. Needs a one-time sign-in. See [Spotify](#spotify). | `client_id`, `client_secret`, `account`, `recent_count`, `carousel_seconds`, `take_screen`, `poll_seconds` |
+| `collection` | Your record collection, kept in a Coda doc. Matches each song the record player identifies to the record it is on, logs every song to Coda, and counts plays. Shows the record on the turntable with its play count, or your recently and most played records. See [Record collection](#record-collection). | `api_token`, `doc`, `records_table`, `songs_table`, `key_column`, `session_hours`, `songs_for_play`, `show` |
 | `now-playing` | The last recognized track. Goes fullscreen when audio is detected and returns after 5 minutes of silence. Can show the track's lyrics when fullscreen; see [Lyrics](#lyrics). | `history_size`, `unconfirmed_after`, `lyrics` |
 | `status` | Shown as **Focus**. Busy, in a meeting, a status of your own, a timer, or free. Goes fullscreen when you are busy, in a meeting, or have set a status. See [Focus](#focus). | `busy_entity`, `busy_match`, `busy_states`, `meeting_calendars`, `focus_keywords`, `lost_contact_seconds` |
 | `iframe` | Any http or https page | `url` (required), `refresh`, `title` |
@@ -420,6 +421,38 @@ Turn on **Show lyrics** in the `now-playing` widget's settings (`lyrics: true`) 
 - **Nothing found, or an instrumental:** recent plays stay where they were.
 
 Expect lines to be a second or two off. A turntable that runs slightly fast or slow drifts between samples, and a different pressing or version of a song can have different timings from the one LRCLIB holds.
+
+### Record collection
+
+The `collection` widget connects the record player to a collection you keep in [Coda](https://coda.io) (Superhuman Docs). It listens to the songs posted to `now-playing`, so it needs that widget placed and something driving it, such as [record-pi](https://github.com/allaboutduncan/record-pi).
+
+**What it does**
+
+- **Matches songs to records** by track title and artist, using each record's track list. A record by the song's artist beats a compilation. A song on two of your records goes to the one already playing, then to the album the song was identified from; with nothing to choose by, it is logged without a record.
+- **Logs every song** as a row in a songs table. A song is only believed after it has stood for 40 seconds, so a wrong first guess that is corrected is never logged.
+- **Counts plays.** One play is one sitting with a record: the second different song from a record counts it (`songs_for_play`), and the record is not counted again until it has gone unheard for `session_hours`. Both sides in one evening are one play.
+- **Keeps going when Coda is down.** Songs wait in the widget's data folder and are sent in order when Coda answers again.
+
+**The Coda doc**
+
+| Table | Columns the widget uses |
+| --- | --- |
+| Records (`records_table`) | Read: `Album`, `Artist`, `Track List` (one track a line, like `A1: Title (3:10)`), `Cover` (an image), the key column, `Plays`, `Last Played` |
+| Songs Played (`songs_table`) | Written: `Played At` (date and time), `Title`, `Artist`, `Album`, the key column, `Position`, `New Play` (checkbox) |
+
+The key column (`key_column`, `Discogs ID` by default) holds something unique to each record and exists in both tables. The widget only reads the records table and adds rows to the songs table; Coda does the counting with three formula columns:
+
+| Table | Column | Formula |
+| --- | --- | --- |
+| Songs Played | `Record` | `Records.Filter([Discogs ID] = thisRow.[Discogs ID] AND thisRow.[Discogs ID].IsNotBlank()).First()` |
+| Records | `Plays` | `[Songs Played].Filter(Record = thisRow AND [New Play]).Count()` |
+| Records | `Last Played` | `[Songs Played].Filter(Record = thisRow).[Played At].Max()` |
+
+Because the count is a formula over the log, you can correct history in Coda: untick `New Play` or delete a row and the record's figures follow.
+
+**Settings:** an API token from your Coda account settings (it can be limited to the one doc, with read and write access) and the doc's address. The token stays on the server and is never sent to the screen.
+
+**On screen:** while a record from the collection plays, its cover, the position and title of the song, its play count and when it was last played. Otherwise the most recently played records, and the most played as well when fullscreen. The widget never takes the screen by itself.
 
 ### Companions
 

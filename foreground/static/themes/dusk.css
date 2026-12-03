@@ -147,6 +147,16 @@ html[data-widget="stocks"] .stk-symbol { font-weight: 600; letter-spacing: -0.01
 html[data-widget="stocks"] .stk-price { font-weight: 600; letter-spacing: -0.02em; }
 html[data-widget="stocks"] .stk-change { font-weight: 500; }
 
+/* ---- record collection ---- */
+
+html[data-widget="collection"] .col-cover { border-radius: var(--fg-radius); box-shadow: var(--fg-shadow); }
+html[data-widget="collection"] .col-label, html[data-widget="collection"] .col-list-title { font-weight: 600; }
+html[data-widget="collection"] .col-album { letter-spacing: -0.02em; }
+html[data-widget="collection"] .col-artist, html[data-widget="collection"] .col-row-album { font-weight: 500; }
+html[data-widget="collection"] .col-heading { font-weight: 600; }
+html[data-widget="collection"][data-view="fullscreen"] .col-cover { border-radius: 40px; }
+html[data-widget="collection"][data-view="fullscreen"] .col-row { background: var(--fg-surface); border-radius: 20px; box-shadow: var(--fg-shadow); padding: 1.6vh 1.6vw; }
+
 /* ---- now playing ---- */
 
 html[data-widget="now-playing"] .np-cover { border-radius: var(--fg-radius); }

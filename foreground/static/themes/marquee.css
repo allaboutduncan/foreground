@@ -200,6 +200,17 @@ html[data-widget="stocks"] .stk-price { font-family: var(--fg-font-display); fon
 html[data-widget="stocks"] .stk-change { font-weight: 500; }
 html[data-widget="stocks"] .stk-dot { border-radius: 0; }
 
+/* ---- record collection ---- */
+
+html[data-widget="collection"] .col-label, html[data-widget="collection"] .col-album, html[data-widget="collection"] .col-heading, html[data-widget="collection"] .col-list-title, html[data-widget="collection"] .col-plays, html[data-widget="collection"] .col-row-album { font-family: var(--fg-font-display); font-weight: 700; text-transform: uppercase; }
+html[data-widget="collection"] .col-label, html[data-widget="collection"] .col-heading, html[data-widget="collection"] .col-list-title { letter-spacing: 0.08em; }
+html[data-widget="collection"] .col-heading { color: var(--fg-accent); }
+html[data-widget="collection"] .col-album { font-size: min(16vh, 7.4vw); line-height: 0.95; }
+html[data-widget="collection"] .col-row-album { font-size: 1.15em; line-height: 1; }
+html[data-widget="collection"][data-view="fullscreen"] .col-label, html[data-widget="collection"][data-view="fullscreen"] .col-list-title { font-size: 4.2vh; }
+html[data-widget="collection"][data-view="fullscreen"] .col-album { font-size: min(14vh, 6.6vw); line-height: 0.92; }
+html[data-widget="collection"][data-view="fullscreen"] .col-row { background: var(--fg-surface); padding: 1.4vh 1.6vw; }
+
 /* ---- now playing ---- */
 
 html[data-widget="now-playing"] body { gap: 0; padding: 0; align-items: stretch; }

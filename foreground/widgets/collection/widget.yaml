@@ -1,0 +1,13 @@
+id: collection
+name: Record Collection
+version: 0.1.0
+author: Foreground
+settings:
+  api_token: {type: str, default: "", secret: true, label: Coda API token, help: "Create one in your Coda (Superhuman Docs) account settings under API settings. It can be limited to the one doc, and needs to read and write it."}
+  doc: {type: str, default: "", label: Coda doc, help: "The doc that holds your record collection: its address from the browser, or just its id."}
+  records_table: {type: str, default: Records, label: Records table, help: "One row per record, with the columns Album, Artist, Track List, Cover, Plays and Last Played."}
+  songs_table: {type: str, default: Songs Played, label: Songs table, help: "Every song heard is added here as a row, with the columns Played At, Title, Artist, Album, Position and New Play."}
+  key_column: {type: str, default: Discogs ID, label: Key column, help: "A column both tables have, holding something unique to each record. Each song row is given the record's value, and Coda links the two."}
+  session_hours: {type: int, default: 3, label: Hours that count as one sitting, help: "A record heard again within this many hours is the same play. Later than that, it is a new one."}
+  songs_for_play: {type: int, default: 2, label: Songs before a play counts, help: "How many different songs from a record must be heard before it counts as played. 2 keeps one stray match from counting."}
+  show: {type: int, default: 5, label: Records in each list}

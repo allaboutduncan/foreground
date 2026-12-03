@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en" data-col-state="loading">
+<head>
+<meta charset="utf-8">
+<title>Record Collection</title>
+<style>
+  /* Layout only. Fonts, weights, colours and per-theme details come from the theme stylesheet. */
+  body { display: flex; flex-direction: column; padding: 6vmin; overflow: hidden; }
+
+  /* A record is playing: its cover, and what the collection knows about it. */
+  .col-now { display: none; flex: 1; min-height: 0; align-items: center; gap: 6vmin; }
+  html[data-col-state="playing"] .col-now { display: flex; }
+  .col-cover { position: relative; flex: none; height: 100%; max-width: 42%; aspect-ratio: 1; overflow: hidden; background: var(--fg-surface-raised); }
+  .col-cover-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .col-cover-none { position: absolute; inset: 30%; border-radius: 50%; border: 1.4vmin solid var(--fg-text-muted); opacity: 0.5; }
+  .col-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1.6vmin; }
+  .col-label { font-size: min(6vh, 3.4vw); color: var(--fg-accent); }
+  .col-album { font-size: min(12vh, 5.6vw); font-weight: 600; line-height: 1.1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+  .col-artist { font-size: min(8.5vh, 4.2vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .col-track { font-size: min(6.5vh, 3.4vw); color: var(--fg-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .col-figures { display: flex; flex-wrap: wrap; gap: 0.4em 1.4em; margin-top: 2vmin; font-size: min(6.5vh, 3.4vw); font-variant-numeric: tabular-nums; }
+  .col-plays { color: var(--fg-accent); font-weight: 600; }
+  .col-last { color: var(--fg-text-muted); }
+  .col-last:empty { display: none; }
+
+  /* Nothing is playing: the collection in figures and lists. */
+  .col-idle { display: none; flex: 1; min-height: 0; flex-direction: column; gap: 3vmin; }
+  html[data-col-state="idle"] .col-idle, html[data-col-state="empty"] .col-idle { display: flex; }
+  .col-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1em; }
+  .col-heading { font-size: min(7vh, 4.4vw); color: var(--fg-text-muted); white-space: nowrap; }
+  .col-total { font-size: min(5.5vh, 3.2vw); color: var(--fg-text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .col-lists { flex: 1; min-height: 0; display: flex; gap: 5vw; }
+  .col-list { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1.6vmin; overflow: hidden; }
+  .col-list-title { display: none; font-size: 3.2vh; color: var(--fg-accent); }
+  .col-rows { display: flex; flex-direction: column; gap: 1.4vmin; list-style: none; margin: 0; padding: 0; }
+  .col-row { display: flex; align-items: baseline; gap: 0.8em; font-size: min(8vh, 4.4vw); line-height: 1.25; }
+  .col-row-album { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .col-row-artist { flex: 1 1 0; min-width: 0; color: var(--fg-text-muted); font-size: 0.8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .col-row-figure { flex: none; color: var(--fg-text-muted); font-size: 0.8em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  html[data-col-state="empty"] .col-lists { display: none; }
+  /* The card has room for one list. The other waits for the full screen. */
+  html:not([data-view="fullscreen"]) .col-list[data-list="most"] { display: none; }
+
+  .col-waiting { font-size: min(5vh, 3vw); color: var(--fg-warn); }
+  .col-empty { flex: 1; display: flex; align-items: center; justify-content: center; padding: 2vmin; text-align: center; font-size: min(8vh, 5vw); color: var(--fg-text-muted); }
+
+  /* A new record: the cover and each line ease in. */
+  .col-in .col-cover { animation: col-pop 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  .col-in .col-info > * { animation: col-rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  .col-in .col-info > :nth-child(2) { animation-delay: 0.07s; }
+  .col-in .col-info > :nth-child(3) { animation-delay: 0.14s; }
+  .col-in .col-info > :nth-child(n+4) { animation-delay: 0.21s; }
+
+  html[data-view="fullscreen"] body { padding: 8vh 6vw; }
+  html[data-view="fullscreen"] .col-now { gap: 5vw; }
+  html[data-view="fullscreen"] .col-cover { height: auto; width: min(64vh, 38vw); max-width: none; }
+  html[data-view="fullscreen"] .col-info { gap: 1.8vh; }
+  html[data-view="fullscreen"] .col-label { font-size: 3.4vh; }
+  html[data-view="fullscreen"] .col-album { font-size: min(9vh, 4.8vw); -webkit-line-clamp: 3; }
+  html[data-view="fullscreen"] .col-artist { font-size: 5.2vh; }
+  html[data-view="fullscreen"] .col-track { font-size: 3.8vh; }
+  html[data-view="fullscreen"] .col-figures { margin-top: 3vh; font-size: 4.2vh; }
+  html[data-view="fullscreen"] .col-idle { gap: 4vh; }
+  html[data-view="fullscreen"] .col-heading { font-size: 5vh; }
+  html[data-view="fullscreen"] .col-total { font-size: 3.4vh; }
+  html[data-view="fullscreen"] .col-list { gap: 1.6vh; }
+  html[data-view="fullscreen"] .col-list-title { display: block; }
+  html[data-view="fullscreen"] .col-rows { gap: 1.2vh; }
+  html[data-view="fullscreen"] .col-row { font-size: 3.8vh; padding: 0.8vh 0; }
+  html[data-view="fullscreen"] .col-waiting { font-size: 2.8vh; }
+  html[data-view="fullscreen"] .col-empty { font-size: 5vh; }
+
+  @keyframes col-pop { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: none; } }
+  @keyframes col-rise { from { opacity: 0; transform: translateY(0.5em); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .col-in .col-cover, .col-in .col-info > * { animation: none !important; } }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="col-now">
+  <div class="col-cover"><div class="col-cover-none"></div><img class="col-cover-img" alt="" hidden></div>
+  <div class="col-info">
+    <div class="col-label">On the turntable</div>
+    <div class="col-album"></div>
+    <div class="col-artist"></div>
+    <div class="col-track"></div>
+    <div class="col-figures"><span class="col-plays"></span><span class="col-last"></span></div>
+  </div>
+</div>
+<div class="col-idle">
+  <div class="col-head"><span class="col-heading">Record collection</span><span class="col-total"></span></div>
+  <div class="col-lists">
+    <div class="col-list" data-list="recent"><div class="col-list-title">Recently played</div><ol class="col-rows"></ol></div>
+    <div class="col-list" data-list="most"><div class="col-list-title">Most played</div><ol class="col-rows"></ol></div>
+  </div>
+</div>
+<div class="col-empty" hidden></div>
+<div class="col-waiting" hidden></div>
+<script src="/static/sdk.js"></script>
+<script>
+  Foreground.ready(function () {
+    var el = function (name) { return document.querySelector(name); };
+    var root = document.documentElement;
+    var SAFETY_POLL_MS = 30 * 1000;   // the backend says when something changes; this is the fallback
+    var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    var shown = null;                 // the record on show, so its entrance plays once
+    var coverWanted = null;
+
+    function count(n, one, many) { return n + " " + (n === 1 ? one : many); }
+
+    /* "2026-11-20" as "Nov 20, 2026", read as written: no time zone can move it a day. */
+    function date(text) {
+      var parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text || "");
+      return parts ? MONTHS[Number(parts[2]) - 1] + " " + Number(parts[3]) + ", " + parts[1] : "";
+    }
+
+    function add(parent, tag, className, text) {
+      var node = document.createElement(tag);
+      node.className = className;
+      node.textContent = text;
+      parent.appendChild(node);
+      return node;
+    }
+
+    function showCover(url) {
+      coverWanted = url;
+      var img = el(".col-cover-img");
+      if (!url || !/^https:\/\//i.test(url)) { img.hidden = true; img.removeAttribute("src"); return; }
+      var probe = new Image();     // load out of sight first, so a missing picture never shows as broken
+      probe.onload = function () { if (coverWanted === url) { img.src = url; img.hidden = false; } };
+      probe.onerror = function () { if (coverWanted === url) { img.hidden = true; img.removeAttribute("src"); } };
+      probe.src = url;
+    }
+
+    function list(name, records, figure) {
+      var rows = el('.col-list[data-list="' + name + '"] .col-rows');
+      rows.textContent = "";
+      records.forEach(function (record) {
+        var row = add(rows, "li", "col-row", "");
+        add(row, "span", "col-row-album", record.album);
+        add(row, "span", "col-row-artist", record.artist);
+        add(row, "span", "col-row-figure", figure(record));
+      });
+    }
+
+    function say(state, message) {
+      root.dataset.colState = state;
+      el(".col-empty").textContent = message || "";
+      el(".col-empty").hidden = !message;
+    }
+
+    function draw(result) {
+      var waiting = result.waiting || 0;
+      el(".col-waiting").textContent = waiting && result.error ? count(waiting, "song", "songs") + " waiting to be sent to Coda" : "";
+      el(".col-waiting").hidden = !(waiting && result.error);
+      if (result.configured === false) { say("setup", "Add your Coda API token and doc in Settings"); return; }
+      if (!result.records) { say(result.error ? "error" : "loading", result.error ? "Coda is unavailable" : ""); return; }
+      var now = result.current;
+      if (now) {
+        say("playing");
+        el(".col-album").textContent = now.album;
+        el(".col-artist").textContent = now.artist;
+        el(".col-track").textContent = (now.position ? now.position + " · " : "") + now.title;
+        el(".col-plays").textContent = now.counted ? "Play " + now.plays : now.plays ? "Played " + count(now.plays, "time", "times") : "First play";
+        el(".col-last").textContent = now.last_played ? "Last played " + date(now.last_played) : "";
+        var identity = now.album + "\n" + now.artist;
+        if (identity !== shown) {
+          shown = identity;
+          showCover(now.cover);
+          var block = el(".col-now");
+          block.classList.remove("col-in");
+          void block.offsetWidth;   // restart the entrance animation
+          block.classList.add("col-in");
+        }
+        return;
+      }
+      shown = null;
+      el(".col-total").textContent = count(result.records, "record", "records") + " · " + count(result.plays, "play", "plays");
+      list("recent", result.recent, function (record) { return date(record.last_played); });
+      list("most", result.most_played, function (record) { return count(record.plays, "play", "plays"); });
+      if (result.recent.length || result.most_played.length) { say("idle"); } else { say("empty", "No plays logged yet"); }
+    }
+
+    function refresh() {
+      Foreground.api("state").then(draw).catch(function () {});
+    }
+
+    Foreground.on("changed", refresh);
+    refresh();
+    setInterval(refresh, SAFETY_POLL_MS);
+  });
+</script>
+</body>
+</html>
