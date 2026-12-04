@@ -76,6 +76,23 @@ def parse_tracks(text: object) -> list:
     return tracks
 
 
+def side_of(tracks: list, position: object) -> dict | None:
+    """Where a position sits on its side, as {"track": 1-based, "tracks": how many on that side}, or None.
+
+    A side is the letters of a position ("A" in "A2"); positions of numbers alone are one side. The page
+    draws a groove band per track and lights the one playing.
+    """
+    if not isinstance(position, str) or not position:
+        return None
+    letters = lambda pos: re.match(r"[A-Za-z]*", pos).group(0).upper()
+    side = [pos for pos, _ in tracks if pos and letters(pos) == letters(position)]
+    wanted = position.upper()
+    for index, pos in enumerate(side):
+        if pos.upper() == wanted:
+            return {"track": index + 1, "tracks": len(side)}
+    return None
+
+
 def norm(text: object) -> str:
     """A name reduced to what must match: no case, accents, brackets, "remastered" tails or punctuation."""
     if not isinstance(text, str):
@@ -397,7 +414,7 @@ def setup(ctx):
                 answer["current"] = {
                     "album": record["album"], "artist": record["artist"], "cover": record["cover"], "plays": row["plays"],
                     "last_played": state["prior"].get(record["id"], row["last_played"]) if record["id"] in state["prior"] else row["last_played"],
-                    "title": active["title"], "position": position, "counted": counted,
+                    "title": active["title"], "position": position, "side": side_of(record["tracks"], position), "counted": counted,
                 }
         return answer
 

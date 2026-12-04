@@ -55,7 +55,7 @@ B1: Flip Side (5:00)
 B2: The Closer ()
 ```
 
-- The part before the colon is the position (side and track). It is optional: a line with no position is still a track.
+- The part before the colon is the position (side and track). It is optional: a line with no position is still a track. The record on screen draws one groove band for each track on the playing side (the positions that share its letters, such as `A1` to `A6`) and lights the one playing; with no position it draws plain grooves.
 - The length in brackets at the end is optional and may be empty.
 - A line that starts with a colon, such as `: Disc One ()`, is a heading and is skipped.
 - Titles are compared loosely: case, accents, punctuation, a leading "The", anything in brackets and tails such as "- Remastered 2011" are ignored.

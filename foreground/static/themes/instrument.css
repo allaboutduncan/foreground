@@ -202,7 +202,9 @@ html[data-widget="stocks"][data-view="fullscreen"] .stk-symbol { font-size: min(
 
 /* ---- record collection ---- */
 
-html[data-widget="collection"] .col-cover { border: 1px solid var(--fg-border); border-radius: 2px; }
+html[data-widget="collection"] .col-record { box-shadow: 0 0 0 1px var(--fg-border); }
+html[data-widget="collection"] .col-record-count, html[data-widget="collection"] .col-record-unit { font-family: var(--fg-font-mono); }
+html[data-widget="collection"] .col-record-unit { letter-spacing: 0.1em; text-transform: uppercase; }
 html[data-widget="collection"] .col-label, html[data-widget="collection"] .col-heading, html[data-widget="collection"] .col-list-title { font-family: var(--fg-font-mono); letter-spacing: 0.1em; text-transform: uppercase; }
 html[data-widget="collection"] .col-label { font-size: min(5vh, 2.8vw); }
 html[data-widget="collection"] .col-heading { font-size: min(5.5vh, 3.4vw); }
@@ -215,12 +217,7 @@ html[data-widget="collection"][data-view="fullscreen"] .col-label, html[data-wid
 
 html[data-widget="now-playing"] body { gap: 3.5vw; padding: 5.5vh 2.5vw; }
 html[data-widget="now-playing"] .np-cover { border: 1px solid var(--fg-border); border-radius: 2px; }
-html[data-widget="now-playing"] .np-record {
-  background:
-    radial-gradient(circle, var(--fg-accent) 0 15%, transparent 15.5%),
-    conic-gradient(from 20deg, transparent 0 18%, rgba(255, 255, 255, 0.1) 24%, transparent 30% 68%, rgba(255, 255, 255, 0.1) 74%, transparent 80%),
-    repeating-radial-gradient(circle, #121314 0 4px, #25282a 4px 6px);
-}
+html[data-widget="now-playing"] .np-record { box-shadow: 0 0 0 1px var(--fg-border); }
 html[data-widget="now-playing"] .np-meta { font-family: var(--fg-font-mono); font-size: min(5.2vh, 2.4vw); letter-spacing: 0.1em; text-transform: uppercase; }
 html[data-widget="now-playing"] .np-title { letter-spacing: -0.01em; font-size: min(14vh, 6vw); }
 html[data-widget="now-playing"] .np-artist { font-size: min(8.3vh, 3.6vw); }
