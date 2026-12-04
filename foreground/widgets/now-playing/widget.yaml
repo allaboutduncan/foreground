@@ -10,3 +10,4 @@ settings:
   history_size: {type: int, default: 20, label: Tracks to remember}
   unconfirmed_after: {type: int, default: 3, label: Unconfirmed after}
   lyrics: {type: bool, default: false, label: Show lyrics, help: "When full screen, show the track's lyrics in place of recent plays, following the music when the capture device reports where in the track it is. Lyrics are looked up at lrclib.net, which is sent each track's title and artist."}
+  record_image: {type: str, default: spinning, choices: [spinning, cover, combo], label: Record image when full screen, help: "spinning: the record turns with the album art as its label. cover: the album art fills the square, with the record shown only when there is no art. combo: the album art with the record sliding out of its right side, turning. The card always shows the record."}

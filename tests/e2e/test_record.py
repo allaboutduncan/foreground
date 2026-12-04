@@ -135,3 +135,81 @@ def test_the_record_stays_round_on_a_card_one_column_wide(page, make_live):
     expect(f.locator("html")).to_have_attribute("data-col-state", "playing", timeout=3000)
     assert abs(roundness(f.locator(".col-now .col-record")) - 1) < 0.02
     assert abs(roundness(np_frame(page).locator(".np-record")) - 1) < 0.02
+
+
+IMAGE = "widgets:\n  - {id: clock, col: 1, row: 1}\n  - {id: now-playing, col: 2, row: 1, settings: {record_image: %s}}\n"
+
+
+def image_live(page, make_live, choice, art=True):
+    import sys
+    from foreground import PACKAGE_DIR
+    from tests.e2e.test_collection import PNG
+    live = make_live(config_text=IMAGE % choice, widget_dirs=[PACKAGE_DIR / "widgets"])
+    sys.modules["foreground_widget_now_playing"].spawn = lambda work: None
+    page.route("https://art.example/**", lambda route: route.fulfill(status=200, content_type="image/png", body=PNG))
+    page.goto(live.url)
+    f = np_frame(page)
+    expect(f.locator(".np-record")).to_be_visible()
+    data = {"title": "Dreams", "artist": "Fleetwood Mac"}
+    if art:
+        data["art_url"] = "https://art.example/cover.png"
+    requests.post(f"{live.url}/api/events/now-playing", json={"event": "track", "data": data},
+                  headers={"Authorization": "Bearer secret"}, timeout=5).raise_for_status()
+    expect(f.locator(".np-title")).to_have_text("Dreams", timeout=3000)
+    return live, f
+
+
+def page_of(f):
+    return f.owner.page
+
+
+def show(live, f):
+    requests.post(live.url + "/api/control/show", json={"instance_id": "now-playing"}, timeout=5)
+    expect(f.locator("html")).to_have_attribute("data-view", "fullscreen")
+    page_of(f).wait_for_timeout(1500)                                   # let the card finish growing
+
+
+def test_the_spinning_record_is_the_default_image(page, make_live):
+    live, f = image_live(page, make_live, "spinning")
+    show(live, f)
+    expect(f.locator("html")).to_have_attribute("data-np-image", "spinning")
+    expect(f.locator(".np-sleeve")).to_be_hidden()
+    expect(f.locator(".np-record .np-art")).to_be_visible()
+
+
+def test_cover_shows_the_album_art_over_the_whole_box_when_fullscreen(page, make_live):
+    live, f = image_live(page, make_live, "cover")
+    expect(f.locator(".np-sleeve")).to_be_hidden()                       # the card keeps the record
+    show(live, f)
+    expect(f.locator("html")).to_have_attribute("data-np-image", "cover")
+    sleeve, box = f.locator(".np-sleeve"), f.locator(".np-cover")
+    expect(sleeve).to_be_visible()
+    expect(f.locator(".np-sleeve-img")).to_have_attribute("src", "https://art.example/cover.png")
+    a, b = sleeve.bounding_box(), box.bounding_box()
+    assert abs(a["width"] - b["width"]) < 2 and abs(a["height"] - b["height"]) < 2
+
+
+def test_cover_without_art_falls_back_to_the_record(page, make_live):
+    live, f = image_live(page, make_live, "cover", art=False)
+    show(live, f)
+    expect(f.locator(".np-sleeve")).to_be_hidden()
+    expect(f.locator(".np-record")).to_be_visible()
+
+
+def test_combo_slides_the_record_out_of_the_right_side_of_the_sleeve(page, make_live):
+    live, f = image_live(page, make_live, "combo")
+    show(live, f)
+    expect(f.locator("html")).to_have_attribute("data-np-image", "combo")
+    sleeve, record = f.locator(".np-sleeve"), f.locator(".np-record")
+    expect(sleeve).to_be_visible()
+    s, r = sleeve.bounding_box(), record.bounding_box()
+    assert r["x"] > s["x"] and r["x"] + r["width"] > s["x"] + s["width"] + 10   # sticks out on the right
+    assert abs(r["width"] - r["height"]) < 2
+    assert spin(record) == "np-spin"
+
+
+def test_combo_without_art_keeps_a_plain_sleeve(page, make_live):
+    live, f = image_live(page, make_live, "combo", art=False)
+    show(live, f)
+    expect(f.locator(".np-sleeve")).to_be_visible()
+    expect(f.locator(".np-sleeve-img")).to_be_hidden()

@@ -181,7 +181,9 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
   `--fg-text` and `--fg-surface-raised`, 33 1/3 rpm); a change to one usually belongs in both. `collection`'s
   `current.side` is `{track, tracks}` from `side_of()` (positions sharing the letters of the matched one), and the
   page draws one groove band per track and lights the playing one. Now Playing turns its record while a track
-  is shown and a `track` or `audio` event came within 5 minutes (`data-np-spin`).
+  is shown and a `track` or `audio` event came within 5 minutes (`data-np-spin`). Fullscreen only, its
+  `record_image` setting (`data-np-image`) swaps in `.np-sleeve`: `cover` over the record when there is art,
+  `combo` beside a record shifted out of its right side; the card always shows the record.
 - `ctx.listen(widget_id, event, handler)` lets one widget's backend hear events posted to another; listeners
   run after the widget's own handlers and are dropped when the listening widget fails.
 - `collection` listens to `now-playing`'s `track` events. A song is pending until it has stood 40 seconds (a

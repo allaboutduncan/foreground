@@ -160,6 +160,7 @@ html[data-widget="collection"][data-view="fullscreen"] .col-row { background: va
 
 html[data-widget="now-playing"] .np-cover { border-radius: var(--fg-radius); }
 html[data-widget="now-playing"] .np-record { box-shadow: var(--fg-shadow); }
+html[data-widget="now-playing"][data-np-image="combo"] .np-sleeve { border-radius: 14px; box-shadow: var(--fg-shadow); }
 html[data-widget="now-playing"] .np-meta { font-weight: 600; }
 html[data-widget="now-playing"] .np-title { font-weight: 500; letter-spacing: -0.02em; }
 html[data-widget="now-playing"] .np-unconfirmed { font-size: 0.85em; font-weight: 500; padding: 0.3em 0.8em; border-radius: 999px; background: var(--fg-surface-raised); }

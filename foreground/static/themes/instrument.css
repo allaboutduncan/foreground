@@ -218,6 +218,7 @@ html[data-widget="collection"][data-view="fullscreen"] .col-label, html[data-wid
 html[data-widget="now-playing"] body { gap: 3.5vw; padding: 5.5vh 2.5vw; }
 html[data-widget="now-playing"] .np-cover { border: 1px solid var(--fg-border); border-radius: 2px; }
 html[data-widget="now-playing"] .np-record { box-shadow: 0 0 0 1px var(--fg-border); }
+html[data-widget="now-playing"][data-np-image="combo"] .np-sleeve { border: 1px solid var(--fg-border); border-radius: 2px; }
 html[data-widget="now-playing"] .np-meta { font-family: var(--fg-font-mono); font-size: min(5.2vh, 2.4vw); letter-spacing: 0.1em; text-transform: uppercase; }
 html[data-widget="now-playing"] .np-title { letter-spacing: -0.01em; font-size: min(14vh, 6vw); }
 html[data-widget="now-playing"] .np-artist { font-size: min(8.3vh, 3.6vw); }
