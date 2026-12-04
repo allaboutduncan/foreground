@@ -7,7 +7,8 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app/src
 COPY pyproject.toml README.md LICENSE ./
 COPY foreground ./foreground
-RUN pip install --no-cache-dir .
+RUN pip install --no-cache-dir . \
+ && for requirements in foreground/widgets/*/requirements.txt; do pip install --no-cache-dir -r "$requirements"; done
 
 COPY config.example /app/config.example
 COPY entrypoint.sh /app/entrypoint.sh

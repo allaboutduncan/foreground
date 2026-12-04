@@ -256,6 +256,14 @@ html[data-widget="status"][data-view="fullscreen"] .status-detail { flex-directi
 html[data-widget="status"][data-view="fullscreen"] .status-line1 { font-weight: 500; }
 html[data-widget="status"][data-view="fullscreen"] .status-line2 { font-size: 0.7em; }
 
+/* ---- lights: a square swatch in a hairline frame, mono labels ---- */
+
+html[data-widget="lights"] .lt-swatch { border-radius: 2px; box-shadow: 0 0 0 1px var(--fg-border); }
+html[data-widget="lights"] .lt-label { font-family: var(--fg-font-mono); font-size: min(5.5vh, 4vw); letter-spacing: 0.1em; text-transform: uppercase; color: var(--fg-accent); }
+html[data-widget="lights"] .lt-word { font-weight: 500; letter-spacing: -0.01em; }
+html[data-widget="lights"] .lt-count { font-family: var(--fg-font-mono); letter-spacing: 0.06em; text-transform: uppercase; }
+html[data-widget="lights"][data-lights="offline"] .lt-swatch { box-shadow: inset 0 0 0 1px var(--fg-bad); }
+
 /* ---- iframe, stream and slideshow ---- */
 
 html[data-widget="stream"] .stream-error,

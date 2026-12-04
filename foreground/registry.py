@@ -57,6 +57,7 @@ class Registry:
         self.instances: dict[str, Instance] = {}
         self.config: Config = Config(4, 3, "dusk", (), ())
         self.blueprints: list = []
+        self.app = None  # the Flask app, once create_app() has made it; ctx.read() goes through it
         self._handlers: dict[str, dict[str, list[Callable[[dict], None]]]] = {}
         # (widget listened to, event) -> [(listening widget, handler)]
         self._listeners: dict[tuple[str, str], list[tuple[str, Callable[[dict], None]]]] = {}

@@ -59,6 +59,22 @@ class WidgetContext:
         """Run handler(data) when this event is posted to another widget, after that widget's own handlers."""
         self._registry.add_listener(self.widget_id, widget_id, event, handler)
 
+    def read(self, widget_id: str, path: str, instance_id: str | None = None):
+        """The JSON answer of another widget's GET route, in process, or None for an error status or no such route."""
+        app = self._registry.app
+        if app is None:
+            return None
+        query = {"instance": instance_id} if instance_id else None
+        try:
+            with app.test_client() as client:  # no network and no server thread: the route runs right here
+                response = client.get(f"/api/widgets/{widget_id}/{path.lstrip('/')}", query_string=query)
+            if response.status_code != 200:
+                return None
+            return response.get_json(silent=True)
+        except Exception:  # a route that raises is that widget's problem, not the reader's
+            self.log.debug("reading %s/%s failed", widget_id, path, exc_info=True)
+            return None
+
     def emit(self, event: str, data: dict) -> None:
         """Send an event to this widget's frontends. Runs no handlers and no triggers."""
         self._registry.bus.publish(self.widget_id, event, data)

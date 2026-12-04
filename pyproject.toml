@@ -18,7 +18,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-playwright>=0.5", "requests>=2"]
+# The built-in widgets' own requirements.txt files are listed here too, so their tests run.
+dev = ["pytest>=8", "pytest-playwright>=0.5", "requests>=2", "paho-mqtt>=2.0,<3", "Pillow>=10"]
 
 [tool.setuptools.packages.find]
 include = ["foreground*"]

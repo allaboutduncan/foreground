@@ -192,6 +192,12 @@ html[data-widget="status"][data-view="fullscreen"] .status-word { font-size: min
 html[data-widget="status"][data-view="fullscreen"] .status-detail { margin-top: 3.3vh; font-size: 8.3vh; }
 html[data-widget="status"][data-view="fullscreen"] .status-line2 { font-size: 0.7em; }
 
+/* ---- lights: a round swatch of the colour the lights show, glowing ---- */
+
+html[data-widget="lights"] .lt-label { font-weight: 600; }
+html[data-widget="lights"] .lt-word { font-weight: 500; letter-spacing: -0.03em; }
+html[data-widget="lights"] .lt-detail { font-weight: 500; color: var(--fg-text); }
+
 /* ---- iframe, stream and slideshow ---- */
 
 html[data-widget="slideshow"] .slideshow-empty,
