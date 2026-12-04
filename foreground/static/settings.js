@@ -328,9 +328,9 @@
 
   var optionLists = {};   // widget/path -> promise of { ok, entities, error }, from the widget's own backend
 
-  function optionList(widgetId, path) {
+  function optionList(widgetId, path, fresh) {
     var key = widgetId + "/" + path;
-    if (!optionLists[key]) {
+    if (fresh || !optionLists[key]) {
       optionLists[key] = fetch("/api/widgets/" + encodeURIComponent(widgetId) + "/" + path, { cache: "no-store" })
         .then(function (response) { return response.json(); })
         .catch(function () { return { ok: false, entities: [], error: "Could not reach Foreground." }; });
@@ -367,7 +367,8 @@
       body.appendChild(make("div", "fg-settings-help fg-settings-pick-note", why));
     }
 
-    function picker(entities) {
+    function picker(entities, pending) {
+      var wasOpen = !!body.querySelector("details[open]");
       var names = {};
       entities.forEach(function (entity) { names[entity.id] = entity.name; });
       var offered = entities.slice();
@@ -376,6 +377,7 @@
       });
 
       var details = make("details", "fg-settings-pick");
+      details.open = wasOpen;
       var summary = make("summary", "fg-settings-pick-summary");
       summary.setAttribute("aria-label", caption);
       details.appendChild(summary);
@@ -406,7 +408,10 @@
         option.appendChild(make("span", "fg-settings-pick-id", entity.missing ? (own ? "not found now" : "not in " + source) : (entity.detail || entity.id)));
         options.appendChild(option);
       });
-      if (!offered.length) { options.appendChild(make("div", "fg-settings-help", own ? "None found yet." : "Home Assistant has none.")); }
+      if (!offered.length) {
+        options.appendChild(make("div", "fg-settings-help",
+          pending ? "Still looking. This can take about 20 seconds." : (own ? "None found yet." : "Home Assistant has none.")));
+      }
       describe();
 
       body.textContent = "";
@@ -416,11 +421,24 @@
 
     body.appendChild(make("div", "fg-settings-pick-caption", caption));
     body.appendChild(make("div", "fg-settings-help", "Asking " + source + "…"));   // nothing to type into yet: it would be replaced
-    var asked = own ? optionList(entry.widget_id, spec.format.slice("options:".length))
-                    : entityList(spec.format.slice("entity:".length));
-    asked.then(function (result) {
-      if (result.ok) { picker(result.entities); } else { typed(result.error || source + " could not be asked."); }
-    });
+    /* A widget can answer pending: true while its list may still fill (govee2mqtt, for one, announces its
+       lights 15 seconds after it is asked). The list is asked for again every 5 seconds, for up to a minute,
+       while the field is on the page. */
+    var tries = 0;
+    function ask(fresh) {
+      var asked = own ? optionList(entry.widget_id, spec.format.slice("options:".length), fresh)
+                      : entityList(spec.format.slice("entity:".length));
+      asked.then(function (result) {
+        if (!result.ok) { typed(result.error || source + " could not be asked."); return; }
+        var again = own && result.pending === true && tries < 12;
+        picker(result.entities, again);
+        if (again) {
+          tries += 1;
+          setTimeout(function () { if (document.body.contains(field)) { ask(true); } }, 5000);
+        }
+      });
+    }
+    ask(false);
     return field;
   }
 

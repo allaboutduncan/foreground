@@ -54,6 +54,7 @@ def make_client(client_id: str):
 SOURCES = ("now-playing", "spotify", "jellyfin", "lastfm")
 SOURCE_NAMES = {"now-playing": "Now Playing", "spotify": "Spotify", "jellyfin": "Jellyfin", "lastfm": "Last.fm"}
 TICK_SECONDS = 2
+ASK_AGAIN_FROM_LIST = 20   # the settings page asks for the list every few seconds while it is empty
 LIST_WAIT_SECONDS = 3   # how long the settings page's list waits for a broker just saved to announce its lights
 HEARD_FOR = 90               # seconds a now-playing event counts as something playing
 STEP_SECONDS = 0.25          # one fade step, so four commands a second to each light
@@ -643,7 +644,7 @@ def setup(ctx):
             entities = offered_now()
             if entities and all(not entity["detail"].endswith("not responding") for entity in entities):
                 break
-            if link["connected"] and not asked:
+            if link["connected"] and not asked and (link["asked_at"] is None or clock() - link["asked_at"] >= ASK_AGAIN_FROM_LIST):
                 asked = ask_for_lights()
             if waited >= LIST_WAIT_SECONDS:
                 break
@@ -651,7 +652,10 @@ def setup(ctx):
             waited += 0.2
         if not entities and not link["connected"]:
             return jsonify({"ok": False, "entities": [], "error": link["error"] or "Could not reach the MQTT broker yet. Open this again in a moment."})
-        return jsonify({"ok": True, "entities": entities, "error": None})
+        # govee2mqtt announces 15 seconds after it is asked, so an empty list now may fill soon: the page asks again.
+        # A light's state can be unheard for a while too (it is sent once, with its config). Both make the page ask again.
+        waiting = not entities or any(entity["detail"].endswith("not responding") for entity in entities)
+        return jsonify({"ok": True, "entities": entities, "error": None, "pending": waiting and link["connected"]})
 
     def shutdown() -> None:
         disconnect()

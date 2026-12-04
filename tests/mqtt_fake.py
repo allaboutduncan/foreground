@@ -253,8 +253,9 @@ class FakeBroker:
 class FakeGovee:
     """govee2mqtt on a FakeBroker: lights are {id: {"name", "state": {...}}}."""
 
-    def __init__(self, broker: FakeBroker, lights: dict, prefix: str = "homeassistant", segments: int = 0):
-        self.broker, self.prefix, self.segments = broker, prefix, segments
+    def __init__(self, broker: FakeBroker, lights: dict, prefix: str = "homeassistant", segments: int = 0, delay: float = 0):
+        """delay: seconds between hearing "online" and announcing; the real one waits 15 (HASS_REGISTER_DELAY)."""
+        self.broker, self.prefix, self.segments, self.delay = broker, prefix, segments, delay
         self.lights = {lid: {"name": spec["name"], "state": dict(spec["state"]), "room": spec.get("room")} for lid, spec in lights.items()}
         self.commands: list[tuple[str, dict]] = []
         broker.watchers.append(self._heard)
@@ -297,7 +298,9 @@ class FakeGovee:
 
     def _heard(self, topic: str, payload: bytes) -> None:
         if topic == f"{self.prefix}/status" and payload == b"online":
-            threading.Thread(target=self.announce, daemon=True).start()
+            timer = threading.Timer(self.delay, self.announce)
+            timer.daemon = True
+            timer.start()
             return
         parts = topic.split("/")
         if len(parts) == 4 and parts[:2] == ["gv2mqtt", "light"] and parts[3] == "command" and parts[2] in self.lights:
