@@ -84,6 +84,7 @@ def create_app(
             logging.getLogger("foreground").exception("widget %s routes could not be registered", widget_id)
             registry.mark_failed(widget_id, f"backend routes: {type(exc).__name__}: {exc}")
 
+    registry.app = app
     if start_scheduler:
         scheduler.start()
     return app

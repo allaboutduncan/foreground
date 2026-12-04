@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en" data-lights="loading">
+<head>
+<meta charset="utf-8">
+<title>Lights</title>
+<style>
+  /* Layout and motion only. Fonts, weights and per-theme details come from the theme stylesheet.
+     --lt-color is the colour the lights are fading to, set from the backend's answer. */
+  body { position: relative; overflow: hidden; }
+  .lt-body { position: absolute; inset: 0; display: flex; align-items: center; gap: 7vmin; padding: 8vmin; }
+  .lt-swatch {
+    flex: none; width: min(56vh, 38vw); aspect-ratio: 1; border-radius: 50%;
+    background: var(--lt-color, var(--fg-surface-raised));
+    box-shadow: 0 0 0 1px var(--fg-border), 0 0 12vmin -2vmin color-mix(in srgb, var(--lt-color, transparent) 70%, transparent);
+    transition: background-color 2s ease, box-shadow 2s ease;
+  }
+  html:not([data-lights="synced"]):not([data-lights="ready"]) .lt-swatch { background: transparent; box-shadow: inset 0 0 0 max(2px, 0.6vmin) var(--fg-border); }
+  .lt-text { display: flex; flex-direction: column; gap: 1.4vmin; min-width: 0; }
+  .lt-label { font-size: min(7vh, 4vw); color: var(--fg-text-muted); }
+  .lt-word { font-size: min(15vh, 8vw); font-weight: 600; line-height: 1.05; }
+  .lt-detail, .lt-count { font-size: min(7.5vh, 4.4vw); color: var(--fg-text-muted); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .lt-detail:empty, .lt-count:empty { display: none; }
+  html[data-lights="offline"] .lt-word { color: var(--fg-bad); }
+  html[data-lights="unset"] .lt-word, html[data-lights="off"] .lt-word, html[data-lights="idle"] .lt-word { color: var(--fg-text-muted); }
+
+  /* A tall, narrow card: the swatch above the words. */
+  @media (max-aspect-ratio: 5/6) {
+    .lt-body { flex-direction: column; justify-content: center; text-align: center; gap: 5vmin; }
+    .lt-swatch { width: min(46vh, 60vw); }
+    .lt-text { align-items: center; }
+    .lt-word { font-size: min(10vh, 12vw); }
+    .lt-label, .lt-detail, .lt-count { font-size: min(5vh, 6vw); }
+  }
+
+  html[data-view="fullscreen"] .lt-body { gap: 6vw; padding: 10vh 8vw; }
+  html[data-view="fullscreen"] .lt-swatch { width: min(64vh, 40vw); }
+  html[data-view="fullscreen"] .lt-label { font-size: 4vh; }
+  html[data-view="fullscreen"] .lt-word { font-size: min(14vh, 8vw); }
+  html[data-view="fullscreen"] .lt-detail, html[data-view="fullscreen"] .lt-count { font-size: 4.6vh; }
+  html[data-view="hidden"] .lt-swatch { transition: none; }
+  @media (prefers-reduced-motion: reduce) { .lt-swatch { transition: none; } }
+</style>
+</head>
+<body>
+<div class="lt-body">
+  <div class="lt-swatch" aria-hidden="true"></div>
+  <div class="lt-text">
+    <div class="lt-label">Lights</div>
+    <div class="lt-word"></div>
+    <div class="lt-detail"></div>
+    <div class="lt-count"></div>
+  </div>
+</div>
+<script src="/static/sdk.js"></script>
+<script>
+  Foreground.ready(function () {
+    var root = document.documentElement;
+    var el = function (name) { return document.querySelector(".lt-" + name); };
+
+    function plural(n, word) { return n + " " + word + (n === 1 ? "" : "s"); }
+
+    function draw(s) {
+      var chosen = s.lights.filter(function (l) { return l.chosen; });
+      var kind, word, detail = "", count = "";
+      if (!s.broker.configured) {
+        kind = "unset"; word = "Not set up"; detail = "Add your MQTT broker to the server";
+      } else if (!s.broker.connected) {
+        kind = "offline"; word = "No broker"; detail = s.broker.error || "Connecting";
+      } else if (!s.enabled) {
+        kind = "off"; word = "Sync off";
+      } else if (!s.color) {
+        kind = "idle"; word = s.playing ? "No cover" : "Waiting for music";
+        count = chosen.length ? plural(chosen.length, "light") + " chosen" : "No lights chosen";
+      } else {
+        kind = s.synced ? "synced" : "ready";
+        word = s.synced ? "In sync" : (chosen.length ? "Lights are off" : "No lights chosen");
+        if (s.track && s.track.title) { detail = s.track.title + (s.source_name ? " · " + s.source_name : ""); }
+        count = s.synced ? plural(s.synced, "light") : "";
+      }
+      // The colour comes from our own backend as #rrggbb; anything else is ignored.
+      if (s.color && /^#[0-9a-f]{6}$/.test(s.color)) {
+        root.style.setProperty("--lt-color", s.color);
+      } else {
+        root.style.removeProperty("--lt-color");
+      }
+      root.dataset.lights = kind;
+      el("word").textContent = word;
+      el("detail").textContent = detail;
+      el("count").textContent = count;
+    }
+
+    function refresh() {
+      Foreground.api("state").then(draw).catch(function () {
+        root.dataset.lights = "offline";
+        el("word").textContent = "Not reachable";
+      });
+    }
+
+    Foreground.on("changed", refresh);
+    refresh();
+    setInterval(refresh, 30000);   // a missed event is caught up
+  });
+</script>
+</body>
+</html>

@@ -232,6 +232,7 @@ Foreground imports the file and calls `setup(ctx)` once at startup. If the impor
 | `ctx.has_instance(instance_id)` | Whether an instance id belongs to this widget. Use it to validate `?instance=`. |
 | `ctx.on_event(event, handler)` | Runs `handler(data)` when the event is posted to this widget through the event API |
 | `ctx.listen(widget_id, event, handler)` | Runs `handler(data)` when the event is posted to *another* widget through the event API, after that widget's own handlers. Use it to react to what another widget is told, such as a track posted to `now-playing`. The data is the other widget's: read it defensively and do not change it. |
+| `ctx.read(widget_id, path, instance_id=None)` | The JSON answer of another widget's `GET` route under `/api/widgets/<widget_id>/`, such as `ctx.read("spotify", "state")`. It runs in this process, with no network. `None` when that widget is not installed, has no such route, or answers with an error. Use it to follow what another widget knows without copying its code; read the answer defensively. |
 | `ctx.emit(event, data)` | Sends an event to this widget's frontends. Does not run handlers or triggers. |
 | `ctx.claim(ttl=None, instance_id=None)` | Asks for the screen. `ttl` is seconds until the claim lapses and defaults to `release_after`. With neither, the claim lasts until released. |
 | `ctx.release(instance_id=None)` | Lets go of the screen |
@@ -268,7 +269,7 @@ Every method raises when Home Assistant cannot be reached or refuses the token, 
 
 ### Extra Python packages
 
-List them in `requirements.txt` in your widget folder. They are installed when the container starts. Widgets without that file need no install step.
+List them in `requirements.txt` in your widget folder. They are installed when the container starts. Widgets without that file need no install step. A built-in widget's `requirements.txt` is installed when the image is built instead.
 
 ## Events
 

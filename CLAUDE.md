@@ -46,8 +46,9 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 | `foreground/static/` | `theme.css` (base tokens), `sdk.js` (widget SDK), `sleep.js` (the display's sleep screens), display, control and settings page JS and CSS |
 | `foreground/static/themes/` | One stylesheet per theme: `dusk.css`, `instrument.css`, `marquee.css` |
 | `foreground/static/fonts/` | Bundled theme fonts (OFL) and their `LICENSES.md` |
-| `foreground/widgets/` | Built-in widgets: clock, iframe, weather, stocks, calendar, lastfm, jellyfin, spotify, now-playing, collection, status, stream, slideshow |
+| `foreground/widgets/` | Built-in widgets: clock, iframe, weather, stocks, calendar, lastfm, jellyfin, spotify, now-playing, collection, status, stream, slideshow, lights |
 | `tests/fixtures/widgets/` | Test widgets, including two that fail on purpose |
+| `tests/mqtt_fake.py` | A small MQTT broker and a govee2mqtt stand-in for the Lights tests |
 
 ## Rules that must hold
 
@@ -88,7 +89,9 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - Tests first: write the failing test, watch it fail, then implement.
 - Conventional commit prefixes: `feat:`, `fix:`, `docs:`, `test:`, `chore:`.
 - Runtime dependencies stay minimal: Flask, gunicorn, PyYAML, APScheduler, tzdata. Widgets
-  that need more list them in their own `requirements.txt`.
+  that need more list them in their own `requirements.txt`; a built-in's is installed by the
+  Dockerfile and repeated in the `dev` extra so its tests run. A built-in imports those packages
+  inside functions, so a missing one is shown on its card instead of failing the widget.
 - Built-in widgets follow the same contract as third-party ones. If a built-in needs a core
   feature, add it to `ctx` or the SDK and document it.
 - Shell scripts keep LF line endings (`.gitattributes`). The server is deployed from a
@@ -201,6 +204,22 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
   Its setup guide (tables, columns, formulas) is `foreground/widgets/collection/README.md`; keep it in step
   with the backend. Its tests use a stand-in for Coda; it has run against a real Coda doc once, on
   2026-12-02, where reading the collection, matching, covers and logging rows were reported working.
+- `ctx.read(widget_id, path)` reads another widget's `GET` route in process (through `app.test_client()`,
+  kept on `registry.app`); `None` on an error status. `lights` uses it to follow spotify, jellyfin and lastfm.
+- `lights` colours MQTT lights from the cover of what plays. Broker from `GOVEE_MQTT_HOST`, `_PORT`, `_USER`,
+  `_PASSWORD`, `_DISCOVERY_PREFIX` in the environment, never a page. Lights come from Home Assistant discovery
+  (`<prefix>/light/+/config`, JSON schema, RGB, with a state topic; optimistic ones such as govee2mqtt's
+  segments are left out). govee2mqtt retains neither configs nor states, so on connecting the backend
+  publishes `online` to `<prefix>/status`, and asks again (every 10 s, 3 times) while a light's state is
+  unheard. Sources: now-playing counts as playing for 90 s after a `track` or `audio` event (heard with
+  `ctx.listen`, cover from `/now`); the others through `/state` (`playing`, `track.image`, not `paused`). The
+  latest to start wins. Colour (`pick()`): the most common of 12 median-cut colours, else the most vivid with
+  2% of the cover, else warm white, raised to full value. Commands carry `state` and `color` only, never
+  brightness; a fade is `fade_seconds` of steps 0.25 s apart, and a newer change stops an older one (`generation`).
+  Only chosen lights that are on are taken; the state each had is kept and given back (scene, colour
+  temperature, or colour by fade) after `idle_seconds` of nothing playing, on sync off or unticking, unless the
+  light is off by then. Chosen lights and on/off live in `data/lights/choices.json`, the list in `lights.json`;
+  both are set from its control panel. No manual-override rule yet: Phillip has not decided one.
 - Adding a theme: add `static/themes/<name>.css`, then add the name to `THEMES`, `THEME_INFO`
   and `THEME_SWATCHES` in `config.py`. `tests/test_themes.py` checks palettes and fonts.
 - Old configs with `theme: dark|light|auto` are read as the appearance; keep that working.
@@ -242,11 +261,18 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - A stocks symbol Yahoo answers 404 for is "No quote" for `refresh_minutes`, even if it had a price before.
 - The stocks page's own once-a-minute refresh has no browser test (the stale test reloads the page).
 - A Yahoo answer without `meta.symbol` counts as unavailable, though the configured symbol would do.
+- Lights: publishing `online` to `homeassistant/status` makes every discovery integration on the broker announce
+  again, not only govee2mqtt.
+- Lights: a fade sends four commands a second per light; a light govee2mqtt can only reach through Govee's cloud
+  can hit its rate limit.
 - Double-clicking Finish on the Spotify connect page can show "Connected" beside "expired".
 - A second Spotify poll waits for the first; with Spotify slow, a forced poll can queue behind the timer's.
 
 ## Never verified
 
+- The Lights widget has only run against a stand-in for govee2mqtt written from its source code
+  (`src/hass_mqtt/light.rs`, `src/service/hass.rs`), never against govee2mqtt or real lights. Whether its
+  state's `effect` is cleared when a colour is set is not known; a stale one would be put back as a scene.
 - The weather widget has only run against a hand-written sample response.
 - The Last.fm widget has only run against answers shaped like Last.fm's documentation, never against
   the live API. Its larger-cover address (`/770x0/` in place of `/300x300/`) is undocumented; the page

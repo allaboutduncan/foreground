@@ -6,7 +6,7 @@ import foreground
 from foreground.manifest import load_manifest
 
 # Each widget task adds its id here.
-BUILTIN = ["clock", "iframe", "weather", "now-playing", "status", "slideshow", "calendar", "lastfm", "jellyfin", "collection", "spotify", "stocks", "stream"]
+BUILTIN = ["clock", "iframe", "weather", "now-playing", "status", "slideshow", "calendar", "lastfm", "jellyfin", "collection", "spotify", "stocks", "stream", "lights"]
 WIDGETS_DIR = Path(foreground.__file__).parent / "widgets"
 
 
@@ -50,3 +50,18 @@ def test_stream_is_themed_and_documented():
     for hook in (".stream-media", ".stream-error", "data-fit", "data-stream"):
         assert hook in theming, hook
     assert "| `stream` |" in (root.parent / "README.md").read_text()
+
+
+def test_lights_is_themed_documented_and_ships_its_requirements():
+    root = Path(foreground.__file__).parent
+    for theme in ("dusk", "instrument", "marquee"):
+        assert 'html[data-widget="lights"] .lt-word' in (root / "static" / "themes" / f"{theme}.css").read_text()
+    theming = (root.parent / "docs" / "theming.md").read_text()
+    for hook in (".lt-swatch", ".lt-word", "--lt-color", "data-lights", ".lt-panel-list"):
+        assert hook in theming, hook
+    assert "| `lights` |" in (root.parent / "README.md").read_text()
+    requirements = (WIDGETS_DIR / "lights" / "requirements.txt").read_text()
+    assert "paho-mqtt" in requirements and "Pillow" in requirements
+    assert "foreground/widgets/*/requirements.txt" in (root.parent / "Dockerfile").read_text()
+    m = load_manifest(WIDGETS_DIR / "lights")
+    assert m.control is not None and m.settings["fade_seconds"].default == 2 and m.triggers == ()
