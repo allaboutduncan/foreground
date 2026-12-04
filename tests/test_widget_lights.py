@@ -1,6 +1,6 @@
 """The Lights widget: colours MQTT lights (govee2mqtt) from the cover of what is playing, and puts them back."""
 import io
-import socket
+import json
 import time
 import sys
 from pathlib import Path
@@ -135,18 +135,25 @@ def govee(broker):
     return FakeGovee(broker, {"AA01": DESK, "BB02": SHELF, "CC03": HALL}, segments=2)
 
 
+def lights_config(connection, settings):
+    """foreground.yaml with the mqtt connection (when given) and one Lights placement. JSON is YAML."""
+    text = f"connections:\n  mqtt: {json.dumps(connection)}\n" if connection else ""
+    return text + "widgets:\n  - " + json.dumps({"id": "lights", "col": 1, "row": 1, "settings": settings}) + "\n"
+
+
 @pytest.fixture
 def make_lights(monkeypatch, make_builtin_app, broker, tmp_path):
     made = []
 
-    def make(env=None, config_text=None, data_dir=None):
+    def make(connection="default", env=None, data_dir=None, **settings):
         for key in ("GOVEE_MQTT_HOST", "GOVEE_MQTT_PORT", "GOVEE_MQTT_USER", "GOVEE_MQTT_PASSWORD", "GOVEE_MQTT_DISCOVERY_PREFIX"):
             monkeypatch.delenv(key, raising=False)
-        default = {"GOVEE_MQTT_HOST": "127.0.0.1", "GOVEE_MQTT_PORT": str(broker.port), "GOVEE_MQTT_USER": "mqtt_user", "GOVEE_MQTT_PASSWORD": "pw"}
-        for key, value in (default if env is None else env).items():
+        for key, value in (env or {}).items():
             monkeypatch.setenv(key, value)
-        text = config_text or "widgets:\n  - {id: lights, col: 1, row: 1, settings: {fade_seconds: 0}}\n"
-        app = make_builtin_app(config_text=text, data_dir=data_dir or (tmp_path / "data"))
+        if connection == "default":
+            connection = {"url": f"127.0.0.1:{broker.port}", "user": "mqtt_user", "password": "pw"}
+        settings = {"fade_seconds": 0, **settings}
+        app = make_builtin_app(config_text=lights_config(connection, settings), data_dir=data_dir or (tmp_path / "data"))
         module = sys.modules["foreground_widget_lights"]
         now = {"t": time.time()}   # the backend read the real clock while starting
         covers = Covers({RED_COVER: cover((200, 30, 30)), BLUE_COVER: cover((20, 40, 220))})
@@ -155,11 +162,26 @@ def make_lights(monkeypatch, make_builtin_app, broker, tmp_path):
         module.sleep = sleeps.append
         module.spawn = lambda work: work()
         module.opener = covers
+        module.LIST_WAIT_SECONDS = 0.4
         made.append(module)
         rig = type("Rig", (), {})()
         rig.app, rig.client, rig.module, rig.now, rig.covers, rig.sleeps = app, app.test_client(), module, now, covers, sleeps
+        registry = app.extensions["foreground"].registry
+        current = {"connection": connection, "settings": settings}
+
+        def configure(connection="same", **changes):
+            """Save new settings as the settings page does (rewrite foreground.yaml, reload), then tick."""
+            if connection != "same":
+                current["connection"] = connection
+            current["settings"] = {**current["settings"], **changes}
+            registry.config_path.write_text(lights_config(current["connection"], current["settings"]))
+            registry.reload_config()
+            module.tick_now()
+
+        rig.configure = configure
         rig.tick = module.tick_now
         rig.state = lambda: rig.client.get(f"{ROOT}/state").get_json()
+        rig.offered = lambda: rig.client.get(f"{ROOT}/lights").get_json()
         return rig
 
     yield make
@@ -204,7 +226,7 @@ def test_lights_are_found_through_discovery_with_their_rooms(make_lights, broker
 def test_a_chosen_light_takes_the_covers_colour_and_keeps_its_brightness(make_lights, govee):
     rig = make_lights()
     lights_listed(rig, 3)
-    rig.client.post(f"{ROOT}/choose", json={"lights": ["gv2mqtt-AA01", "gv2mqtt-CC03"]})
+    rig.configure(lights=["gv2mqtt-AA01", "gv2mqtt-CC03"])
     play(rig)
     sent = wait_for(lambda: commands(govee, "AA01"))
     assert sent[-1]["state"] == "ON" and sent[-1]["color"]["r"] == 255 and sent[-1]["color"]["g"] < 60
@@ -218,9 +240,9 @@ def test_a_chosen_light_takes_the_covers_colour_and_keeps_its_brightness(make_li
 
 
 def test_colour_fades_in_steps(make_lights, govee):
-    rig = make_lights(config_text="widgets:\n  - {id: lights, col: 1, row: 1, settings: {fade_seconds: 1}}\n")
+    rig = make_lights(fade_seconds=1)
     lights_listed(rig, 3)
-    rig.client.post(f"{ROOT}/choose", json={"lights": ["gv2mqtt-AA01"]})
+    rig.configure(lights=["gv2mqtt-AA01"])
     play(rig)
     sent = wait_for(lambda: len(commands(govee, "AA01")) >= 4 and commands(govee, "AA01"))
     reds = [c["color"]["r"] for c in sent]
@@ -231,7 +253,7 @@ def test_colour_fades_in_steps(make_lights, govee):
 def test_one_change_per_cover_not_per_tick_or_track(make_lights, govee):
     rig = make_lights()
     lights_listed(rig, 3)
-    rig.client.post(f"{ROOT}/choose", json={"lights": ["gv2mqtt-AA01"]})
+    rig.configure(lights=["gv2mqtt-AA01"])
     play(rig)
     wait_for(lambda: commands(govee, "AA01"))
     rig.tick()
@@ -247,7 +269,7 @@ def test_one_change_per_cover_not_per_tick_or_track(make_lights, govee):
 def test_when_the_music_stops_lights_go_back_to_how_they_were(make_lights, govee):
     rig = make_lights()
     lights_listed(rig, 3)
-    rig.client.post(f"{ROOT}/choose", json={"lights": ["gv2mqtt-AA01", "gv2mqtt-BB02"]})
+    rig.configure(lights=["gv2mqtt-AA01", "gv2mqtt-BB02"])
     play(rig)
     wait_for(lambda: commands(govee, "AA01") and commands(govee, "BB02"))
     rig.now["t"] += 100                       # past 90 seconds of quiet: nothing is playing
@@ -266,7 +288,7 @@ def test_when_the_music_stops_lights_go_back_to_how_they_were(make_lights, govee
 def test_a_light_turned_off_meanwhile_stays_off(make_lights, govee):
     rig = make_lights()
     lights_listed(rig, 3)
-    rig.client.post(f"{ROOT}/choose", json={"lights": ["gv2mqtt-AA01"]})
+    rig.configure(lights=["gv2mqtt-AA01"])
     play(rig)
     wait_for(lambda: commands(govee, "AA01"))
     govee.set("AA01", state="OFF")
@@ -279,14 +301,15 @@ def test_a_light_turned_off_meanwhile_stays_off(make_lights, govee):
 def test_switching_sync_off_puts_lights_back_at_once_and_on_again_recolours(make_lights, govee):
     rig = make_lights()
     lights_listed(rig, 3)
-    rig.client.post(f"{ROOT}/choose", json={"lights": ["gv2mqtt-AA01"]})
+    rig.configure(lights=["gv2mqtt-AA01"])
     play(rig)
     wait_for(lambda: commands(govee, "AA01"))
-    assert rig.client.post(f"{ROOT}/choose", json={"enabled": False}).get_json()["enabled"] is False
+    rig.configure(sync=False)
+    assert rig.state()["enabled"] is False
     wait_for(lambda: len(commands(govee, "AA01")) == 2)
     assert commands(govee, "AA01")[-1]["color"] == {"r": 10, "g": 200, "b": 30}
     wait_for(lambda: govee.lights["AA01"]["state"]["color"]["g"] == 200 and rig.state()["lights"][0]["on"])
-    rig.client.post(f"{ROOT}/choose", json={"enabled": True})
+    rig.configure(sync=True)
     wait_for(lambda: len(commands(govee, "AA01")) == 3)
     assert commands(govee, "AA01")[-1]["color"]["r"] == 255
 
@@ -294,10 +317,10 @@ def test_switching_sync_off_puts_lights_back_at_once_and_on_again_recolours(make
 def test_unticking_a_light_puts_it_back(make_lights, govee):
     rig = make_lights()
     lights_listed(rig, 3)
-    rig.client.post(f"{ROOT}/choose", json={"lights": ["gv2mqtt-AA01", "gv2mqtt-BB02"]})
+    rig.configure(lights=["gv2mqtt-AA01", "gv2mqtt-BB02"])
     play(rig)
     wait_for(lambda: commands(govee, "AA01") and commands(govee, "BB02"))
-    rig.client.post(f"{ROOT}/choose", json={"lights": ["gv2mqtt-AA01"]})
+    rig.configure(lights=["gv2mqtt-AA01"])
     wait_for(lambda: len(commands(govee, "BB02")) == 2)
     assert commands(govee, "BB02")[-1] == {"state": "ON", "color_temp": 370}
     assert len(commands(govee, "AA01")) == 1
@@ -306,7 +329,7 @@ def test_unticking_a_light_puts_it_back(make_lights, govee):
 def test_a_cover_that_cannot_be_read_changes_nothing(make_lights, govee):
     rig = make_lights()
     lights_listed(rig, 3)
-    rig.client.post(f"{ROOT}/choose", json={"lights": ["gv2mqtt-AA01"]})
+    rig.configure(lights=["gv2mqtt-AA01"])
     play(rig, art="https://covers.example/missing.png")
     rig.tick()
     assert govee.commands == [] and rig.state()["playing"] is True and rig.state()["color"] is None
@@ -317,7 +340,7 @@ def test_a_cover_that_cannot_be_read_changes_nothing(make_lights, govee):
 def test_follows_spotify_and_the_source_that_started_last_wins(make_lights, govee, monkeypatch):
     rig = make_lights()
     lights_listed(rig, 3)
-    rig.client.post(f"{ROOT}/choose", json={"lights": ["gv2mqtt-AA01"]})
+    rig.configure(lights=["gv2mqtt-AA01"])
     original = WidgetContext.read
     spotify = {"playing": True, "track": {"title": "Pelota", "artist": "Khruangbin", "image": BLUE_COVER, "paused": False}}
 
@@ -342,9 +365,9 @@ def test_follows_spotify_and_the_source_that_started_last_wins(make_lights, gove
 
 
 def test_sources_can_be_limited(make_lights, govee, monkeypatch):
-    rig = make_lights(config_text="widgets:\n  - {id: lights, col: 1, row: 1, settings: {fade_seconds: 0, sources: [now-playing]}}\n")
+    rig = make_lights(sources=["now-playing"])
     lights_listed(rig, 3)
-    rig.client.post(f"{ROOT}/choose", json={"lights": ["gv2mqtt-AA01"]})
+    rig.configure(lights=["gv2mqtt-AA01"])
     original = WidgetContext.read
     monkeypatch.setattr(WidgetContext, "read", lambda self, w, p, instance_id=None: (
         {"playing": True, "track": {"title": "x", "artist": "y", "image": BLUE_COVER}} if w == "spotify" else original(self, w, p, instance_id)))
@@ -352,12 +375,11 @@ def test_sources_can_be_limited(make_lights, govee, monkeypatch):
     assert govee.commands == [] and rig.state()["playing"] is False
 
 
-def test_choices_and_the_list_of_lights_survive_a_restart(make_lights, govee, broker, tmp_path):
-    rig = make_lights()
+def test_the_list_of_lights_survives_a_restart(make_lights, govee, broker, tmp_path):
+    rig = make_lights(lights=["gv2mqtt-BB02"], sync=False)
     lights_listed(rig, 3)
-    rig.client.post(f"{ROOT}/choose", json={"lights": ["gv2mqtt-BB02"], "enabled": False})
     rig.module.shutdown_now()
-    again = make_lights(env={})                  # no broker this time: the remembered list still shows
+    again = make_lights(connection=None, lights=["gv2mqtt-BB02"], sync=False)   # no broker this time: the remembered list still shows
     state = again.state()
     assert state["broker"]["configured"] is False and state["enabled"] is False
     assert [(l["name"], l["chosen"], l["available"]) for l in state["lights"]] == [
@@ -365,7 +387,7 @@ def test_choices_and_the_list_of_lights_survive_a_restart(make_lights, govee, br
 
 
 def test_without_a_broker_nothing_breaks(make_lights):
-    rig = make_lights(env={})
+    rig = make_lights(connection=None)
     play(rig)
     rig.tick()
     state = rig.state()
@@ -374,7 +396,7 @@ def test_without_a_broker_nothing_breaks(make_lights):
 
 
 def test_a_refused_login_is_reported(make_lights, broker):
-    rig = make_lights(env={"GOVEE_MQTT_HOST": "127.0.0.1", "GOVEE_MQTT_PORT": str(broker.port), "GOVEE_MQTT_USER": "mqtt_user", "GOVEE_MQTT_PASSWORD": "wrong"})
+    rig = make_lights(connection={"url": f"127.0.0.1:{broker.port}", "user": "mqtt_user", "password": "wrong"})
     error = wait_for(lambda: rig.state()["broker"]["error"])
     assert "refused" in error.lower() and rig.state()["broker"]["connected"] is False
 
@@ -382,17 +404,71 @@ def test_a_refused_login_is_reported(make_lights, broker):
 def test_the_password_never_reaches_a_page(make_lights, govee):
     rig = make_lights()
     lights_listed(rig, 3)
-    for path in ("/state",):
+    for path in ("/state", "/lights"):
         assert "pw" not in rig.client.get(f"{ROOT}{path}").get_data(as_text=True).replace("gv2mqtt", "")
-    assert "pw" not in rig.client.get("/api/settings").get_data(as_text=True)
+    assert '"pw"' not in rig.client.get("/api/settings").get_data(as_text=True)
 
 
-def test_find_asks_for_announcements_again(make_lights, broker, govee):
+def test_the_environment_is_used_when_the_settings_page_has_no_broker(make_lights, broker, govee):
+    rig = make_lights(connection=None, env={"GOVEE_MQTT_HOST": "127.0.0.1", "GOVEE_MQTT_PORT": str(broker.port),
+                                            "GOVEE_MQTT_USER": "mqtt_user", "GOVEE_MQTT_PASSWORD": "pw"})
+    lights_listed(rig, 3)
+    assert rig.state()["broker"]["connected"] is True
+
+
+def test_the_settings_pages_broker_wins_over_the_environment(make_lights, broker, govee):
+    rig = make_lights(env={"GOVEE_MQTT_HOST": "127.0.0.1", "GOVEE_MQTT_PORT": "1", "GOVEE_MQTT_USER": "x", "GOVEE_MQTT_PASSWORD": "y"})
+    lights_listed(rig, 3)
+    assert rig.state()["broker"] == {"configured": True, "connected": True, "error": None}
+
+
+def test_the_picker_is_offered_the_lights_found(make_lights, govee):
     rig = make_lights()
     lights_listed(rig, 3)
+    govee.set("CC03", state="OFF")
+    assert rig.offered() == {"ok": True, "error": None, "entities": [
+        {"id": "gv2mqtt-AA01", "name": "Desk Lamp", "detail": "Office · on"},
+        {"id": "gv2mqtt-CC03", "name": "Hall Strip", "detail": "off"},
+        {"id": "gv2mqtt-BB02", "name": "Shelf Bar", "detail": "on"},
+    ]}
+
+
+def test_the_picker_says_what_is_missing(make_lights, broker):
+    offered = make_lights(connection=None).offered()
+    assert offered["ok"] is False and offered["entities"] == [] and "MQTT broker" in offered["error"]
+
+
+def test_an_empty_list_asks_for_announcements_again(make_lights, broker):
+    rig = make_lights()                          # no govee2mqtt on this broker: nothing is announced
+    wait_for(lambda: rig.state()["broker"]["connected"])
     before = broker.sent("homeassistant/status").count("online")
-    assert rig.client.post(f"{ROOT}/find").get_json() == {"asked": True}
+    assert rig.offered() == {"ok": True, "entities": [], "error": None}
     wait_for(lambda: broker.sent("homeassistant/status").count("online") == before + 1)
+
+
+def test_changing_the_broker_on_the_settings_page_reconnects(make_lights, broker, govee):
+    rig = make_lights()
+    lights_listed(rig, 3)
+    with FakeBroker() as other:
+        FakeGovee(other, {"ZZ09": {"name": "Porch", "state": {"state": "ON", "color_mode": "rgb", "color": {"r": 1, "g": 2, "b": 3}}}})
+        rig.configure(connection={"url": f"127.0.0.1:{other.port}"})
+        wait_for(lambda: other.connects)
+        wait_for(lambda: any(l["name"] == "Porch" for l in lights_listed(rig, 1)))
+        assert rig.state()["broker"]["connected"] is True
+
+
+def test_removing_the_broker_disconnects(make_lights, broker, govee):
+    rig = make_lights()
+    lights_listed(rig, 3)
+    rig.configure(connection=None)
+    assert rig.state()["broker"] == {"configured": False, "connected": False, "error": None}
+
+
+def test_the_lights_panel_is_gone_from_the_control_page(make_lights):
+    rig = make_lights()
+    assert rig.app.extensions["foreground"].registry.manifests["lights"].control is None
+    for path in ("/choose", "/find", "/broker", "/broker/test"):
+        assert rig.client.post(f"{ROOT}{path}", json={}).status_code in (404, 405)
 
 
 def test_reconnects_after_the_broker_drops_it(make_lights, broker, govee):
@@ -403,12 +479,6 @@ def test_reconnects_after_the_broker_drops_it(make_lights, broker, govee):
     wait_for(lambda: len(broker.connects) > connects, timeout=10)
     wait_for(lambda: rig.state()["broker"]["connected"])
     assert broker.subscribed("gv2mqtt/light/AA01/state")
-
-
-@pytest.mark.parametrize("body", [[], {"enabled": "yes"}, {"lights": "gv2mqtt-AA01"}, {"lights": [1]}, {"lights": ["x"] * 101}, {"lights": [""]}])
-def test_choose_refuses_nonsense(make_lights, body):
-    rig = make_lights(env={})
-    assert rig.client.post(f"{ROOT}/choose", json=body).status_code == 400
 
 
 def test_pages_are_told_when_something_changes(make_lights, govee):
@@ -422,85 +492,3 @@ def test_pages_are_told_when_something_changes(make_lights, govee):
     assert ("lights", "changed") in told
     rig.tick()
     assert subscription.get(0.05) is None        # nothing new: nothing said
-
-
-# -- the broker, entered on the panel -----------------------------------------------------------------
-
-def save_broker(rig, **body):
-    return rig.client.post(f"{ROOT}/broker", json=body)
-
-
-def test_the_broker_is_entered_on_the_panel_and_its_password_never_comes_back(make_lights, broker, govee, tmp_path):
-    rig = make_lights(env={})
-    assert rig.client.get(f"{ROOT}/broker").get_json() == {"host": "", "port": 1883, "user": "", "password_set": False, "prefix": "homeassistant", "from": None}
-    answer = save_broker(rig, host="127.0.0.1", port=str(broker.port), user="mqtt_user", password="pw")
-    assert answer.status_code == 200
-    body = answer.get_json()
-    assert {k: body[k] for k in ("host", "port", "user", "password_set", "from")} == {"host": "127.0.0.1", "port": broker.port, "user": "mqtt_user", "password_set": True, "from": "panel"}
-    assert "pw" not in answer.get_data(as_text=True).replace("gv2mqtt", "")
-    lights_listed(rig, 3)
-    assert "pw" not in rig.client.get(f"{ROOT}/broker").get_data(as_text=True)
-    stored = tmp_path / "data" / "lights" / "broker.json"
-    assert stored.stat().st_mode & 0o077 == 0     # only the server's own user can read it
-
-
-def test_the_panels_broker_wins_over_the_environment_and_an_empty_host_switches_it_off(make_lights, broker, govee):
-    rig = make_lights(env={"GOVEE_MQTT_HOST": "127.0.0.1", "GOVEE_MQTT_PORT": "1", "GOVEE_MQTT_USER": "x", "GOVEE_MQTT_PASSWORD": "y"})
-    assert rig.client.get(f"{ROOT}/broker").get_json()["from"] == "environment"
-    save_broker(rig, host="127.0.0.1", port=broker.port, user="mqtt_user", password="pw")
-    lights_listed(rig, 3)
-    save_broker(rig, host="")
-    state = rig.state()
-    assert state["broker"] == {"configured": False, "connected": False, "error": None}
-    assert rig.client.get(f"{ROOT}/broker").get_json()["from"] is None
-
-
-def test_an_empty_password_keeps_the_stored_one_only_for_the_same_host(make_lights, broker, govee):
-    rig = make_lights(env={})
-    save_broker(rig, host="127.0.0.1", port=broker.port, user="mqtt_user", password="pw")
-    lights_listed(rig, 3)
-    save_broker(rig, host="127.0.0.1", port=broker.port, user="mqtt_user", password="")   # e.g. the user changed only the port
-    assert rig.client.get(f"{ROOT}/broker").get_json()["password_set"] is True
-    save_broker(rig, host="localhost", port=broker.port, user="mqtt_user", password="")
-    assert rig.client.get(f"{ROOT}/broker").get_json()["password_set"] is False   # a new host is not sent the old password
-
-
-def test_changing_the_broker_reconnects_at_once(make_lights, broker, govee):
-    rig = make_lights()
-    lights_listed(rig, 3)
-    with FakeBroker() as other:
-        FakeGovee(other, {"ZZ09": {"name": "Porch", "state": {"state": "ON", "color_mode": "rgb", "color": {"r": 1, "g": 2, "b": 3}}}})
-        save_broker(rig, host="127.0.0.1", port=other.port)
-        wait_for(lambda: other.connects)
-        wait_for(lambda: any(l["name"] == "Porch" for l in lights_listed(rig, 1)))
-        assert rig.state()["broker"]["connected"] is True
-
-
-def test_test_connection(make_lights, broker):
-    rig = make_lights(env={})
-    test = lambda **body: rig.client.post(f"{ROOT}/broker/test", json=body)
-    good = test(host="127.0.0.1", port=broker.port, user="mqtt_user", password="pw")
-    assert good.get_json() == {"ok": True, "message": f"Connected to 127.0.0.1:{broker.port}"}
-    refused = test(host="127.0.0.1", port=broker.port, user="mqtt_user", password="wrong").get_json()
-    assert refused["ok"] is False and "refused" in refused["message"]
-    with socket.socket() as spare:
-        spare.bind(("127.0.0.1", 0))
-        closed = spare.getsockname()[1]
-    unreachable = test(host="127.0.0.1", port=closed).get_json()
-    assert unreachable["ok"] is False and "Could not reach" in unreachable["message"]
-    assert test(host="").status_code == 400
-    assert rig.client.get(f"{ROOT}/broker").get_json()["host"] == ""        # a test saves nothing
-
-
-def test_test_connection_uses_the_stored_password_for_the_same_host(make_lights, broker):
-    rig = make_lights(env={})
-    save_broker(rig, host="127.0.0.1", port=broker.port, user="mqtt_user", password="pw")
-    answer = rig.client.post(f"{ROOT}/broker/test", json={"host": "127.0.0.1", "port": broker.port, "user": "mqtt_user", "password": ""})
-    assert answer.get_json()["ok"] is True
-
-
-@pytest.mark.parametrize("body", [[], {"host": 5}, {"host": "a b"}, {"host": "http://x"}, {"host": "x", "port": 0}, {"host": "x", "port": "99999"},
-                                  {"host": "x", "port": True}, {"host": "x", "prefix": "home/#"}, {"host": "x", "password": 7}])
-def test_saving_a_broker_refuses_nonsense(make_lights, body):
-    rig = make_lights(env={})
-    assert rig.client.post(f"{ROOT}/broker", json=body).status_code == 400

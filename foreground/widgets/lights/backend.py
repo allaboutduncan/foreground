@@ -2,12 +2,15 @@
 
 Lights are reached over MQTT. They are found through Home Assistant MQTT discovery, as govee2mqtt
 announces them (any light in Home Assistant's JSON schema with RGB colour works the same way), and
-they are told what to do with JSON commands on their command topics. The broker is entered on the
-widget's panel on the control page and kept in data/lights/broker.json; its password is never sent
-back to a page. Without that file, these environment variables are read instead:
+they are told what to do with JSON commands on their command topics. The broker is the "mqtt"
+connection, entered on the settings page next to Home Assistant; its password is never sent to a
+page. Without it, these environment variables are read instead:
 
   GOVEE_MQTT_HOST, GOVEE_MQTT_PORT (1883), GOVEE_MQTT_USER, GOVEE_MQTT_PASSWORD,
   GOVEE_MQTT_DISCOVERY_PREFIX (homeassistant)
+
+The lights to sync and whether syncing is on are this widget's settings (`lights`, `sync`); the
+settings page offers the lights it has found through GET /lights.
 
 What is playing comes from the other widgets: now-playing (record-pi) through its events and `/now`,
 spotify, jellyfin and lastfm through their `/state`. This runs whether or not the widget is placed.
@@ -27,7 +30,7 @@ import urllib.request
 import uuid
 from collections import OrderedDict
 
-from flask import jsonify, request
+from flask import jsonify
 
 # Module level so tests can replace them.
 clock = time.time
@@ -51,6 +54,7 @@ def make_client(client_id: str):
 SOURCES = ("now-playing", "spotify", "jellyfin", "lastfm")
 SOURCE_NAMES = {"now-playing": "Now Playing", "spotify": "Spotify", "jellyfin": "Jellyfin", "lastfm": "Last.fm"}
 TICK_SECONDS = 2
+LIST_WAIT_SECONDS = 3   # how long the settings page's list waits for a broker just saved to announce its lights
 HEARD_FOR = 90               # seconds a now-playing event counts as something playing
 STEP_SECONDS = 0.25          # one fade step, so four commands a second to each light
 MAX_FADE_SECONDS = 30
@@ -62,7 +66,6 @@ ASKS_PER_CONNECTION = 3
 COVER_RETRY_AFTER = 60       # seconds before a cover that could not be read is tried again
 KEPT_COVERS = 64
 MAX_CHOSEN = 100
-TEST_SECONDS = 6             # how long a connection test waits for the broker
 USER_AGENT = "Foreground (https://github.com/allaboutduncan/foreground)"
 
 # Colour picking.
@@ -211,10 +214,8 @@ def setup(ctx):
     lock = threading.RLock()
     busy = threading.Lock()                  # one tick at a time
     catalog_path = ctx.data_dir / "lights.json"
-    choices_path = ctx.data_dir / "choices.json"
 
     lights = {}       # id -> discovered light, plus "state" (dict or None) and "available" (bool or None)
-    choices = {"enabled": True, "lights": []}
     sync = {"source": None, "track": None, "cover": None, "color": None, "how": None, "playing_at": None,
             "taken": {}, "applied": {}, "generation": 0}
     seen = {}         # source -> (what it plays, since when)
@@ -222,7 +223,6 @@ def setup(ctx):
     covers = OrderedDict()   # url -> {"color", "how"} or {"failed_at"}
     link = {"client": None, "connected": False, "error": None, "subscribed": set(), "shown": None, "asked_at": None, "asks": 0,
             "broker": None, "signature": None}
-    broker_path = ctx.data_dir / "broker.json"
     connecting = threading.Lock()
 
     def read_json(path, default):
@@ -236,10 +236,6 @@ def setup(ctx):
         temp.write_text(json.dumps(value))
         temp.replace(path)
 
-    saved = read_json(choices_path, {})
-    if isinstance(saved, dict):
-        choices["enabled"] = saved.get("enabled") is not False
-        choices["lights"] = [i for i in saved.get("lights", []) if isinstance(i, str)][:MAX_CHOSEN] if isinstance(saved.get("lights"), list) else []
     for entry in read_json(catalog_path, []) if isinstance(read_json(catalog_path, []), list) else []:
         if isinstance(entry, dict) and isinstance(entry.get("id"), str) and isinstance(entry.get("command"), str):
             lights[entry["id"]] = {**entry, "state": None, "available": None}
@@ -262,19 +258,12 @@ def setup(ctx):
             "from": "environment",
         }
 
-    def stored() -> dict | None:
-        """What the panel saved: a dict (host may be empty, meaning no broker), or None when nothing was saved."""
-        saved_broker = read_json(broker_path, None)
-        if not isinstance(saved_broker, dict):
-            return None
-        cleaned, problem = clean_broker(saved_broker, None)
-        return None if problem else cleaned
-
     def broker() -> dict | None:
-        """The broker to use: the panel's, else the environment's. None when there is none."""
-        saved_broker = stored()
-        if saved_broker is not None:
-            return {**saved_broker, "from": "panel"} if saved_broker["host"] else None
+        """The broker to use: the mqtt connection from the settings page, else the environment's. None when there is none."""
+        connection = ctx.connection("mqtt")
+        if connection is not None:
+            return {"host": connection.host, "port": connection.port, "user": connection.user,
+                    "password": connection.password, "prefix": connection.prefix, "from": "settings"}
         return from_environment()
 
     def prefix() -> str:
@@ -428,74 +417,6 @@ def setup(ctx):
             disconnect()
             connect(settings)
 
-    def clean_broker(body: dict, before: dict | None):
-        """(broker, None) from what a page sent, or (None, problem). An empty password keeps the stored one
-        while the host is unchanged, so a page never needs it, and a new host cannot be sent the old one."""
-        host = body.get("host", "")
-        host = host.strip() if isinstance(host, str) else None
-        if host is None or len(host) > 253 or any(c.isspace() or c in "/@" for c in host):
-            return None, "The host must be a name or an address, such as 192.168.1.10"
-        port = body.get("port", 1883)
-        if isinstance(port, str) and port.strip().isdigit():
-            port = int(port.strip())
-        if port in ("", None):
-            port = 1883
-        if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
-            return None, "The port must be a number from 1 to 65535"
-        user, password, topic = body.get("user") or "", body.get("password") or "", body.get("prefix") or "homeassistant"
-        if not all(isinstance(v, str) for v in (user, password, topic)) or len(user) > 200 or len(password) > 500:
-            return None, "The user and password must be text"
-        topic = topic.strip().strip("/") or "homeassistant"
-        if len(topic) > 100 or any(c in topic for c in "+#") or any(c.isspace() for c in topic):
-            return None, "The discovery prefix must be a topic such as homeassistant"
-        if not password and before and before.get("password") and before.get("host") == host:
-            password = before["password"]
-        return {"host": host, "port": port, "user": user.strip() or None, "password": password or None, "prefix": topic}, None
-
-    def broker_view() -> dict:
-        settings = broker()
-        return {
-            "host": settings["host"] if settings else "",
-            "port": settings["port"] if settings else 1883,
-            "user": (settings or {}).get("user") or "",
-            "password_set": bool(settings and settings.get("password")),
-            "prefix": settings["prefix"] if settings else "homeassistant",
-            "from": settings["from"] if settings else None,
-        }
-
-    def try_broker(settings: dict) -> dict:
-        """Connect once with these settings and say how it went. Nothing is subscribed or sent."""
-        try:
-            client = make_client(f"foreground-lights-test-{uuid.uuid4().hex[:8]}")
-        except ImportError:
-            return {"ok": False, "message": "The paho-mqtt package is not installed"}
-        configure(client, settings)
-        answered, answer = threading.Event(), {}
-
-        def connected(c, userdata, flags, reason_code, properties=None):
-            answer["code"] = reason_code
-            answered.set()
-
-        client.on_connect = connected
-        try:
-            client.connect(settings["host"], settings["port"], keepalive=10)
-            client.loop_start()
-            answered.wait(TEST_SECONDS)
-        except Exception as exc:  # refused, unknown name, unreachable
-            return {"ok": False, "message": f"Could not reach {settings['host']}:{settings['port']} ({type(exc).__name__}: {exc})"}
-        finally:
-            try:
-                client.disconnect()
-                client.loop_stop()
-            except Exception:
-                pass
-        code = answer.get("code")
-        if code is None:
-            return {"ok": False, "message": f"{settings['host']}:{settings['port']} did not answer as an MQTT broker"}
-        if getattr(code, "is_failure", False):
-            return {"ok": False, "message": f"The broker refused the connection: {code}"}
-        return {"ok": True, "message": f"Connected to {settings['host']}:{settings['port']}"}
-
     # -- what is playing -----------------------------------------------------------------------
 
     def playing_now(settings: dict, now: float) -> dict | None:
@@ -557,6 +478,10 @@ def setup(ctx):
 
     # -- syncing -------------------------------------------------------------------------------
 
+    def chosen_lights(settings: dict) -> list:
+        wanted = settings.get("lights")
+        return list(dict.fromkeys(i for i in wanted if isinstance(i, str)))[:MAX_CHOSEN] if isinstance(wanted, list) else []
+
     def number(settings: dict, key: str, default: float, low: float, high: float) -> float:
         value = settings.get(key)
         if isinstance(value, bool) or not isinstance(value, (int, float)):
@@ -579,7 +504,8 @@ def setup(ctx):
         settings = ctx.settings()
         now = clock()
         # Without a broker or with sync off there is nothing to drive: other widgets are not asked.
-        found = playing_now(settings, now) if link["broker"] is not None and choices["enabled"] else None
+        enabled, chosen_list = settings.get("sync") is not False, chosen_lights(settings)
+        found = playing_now(settings, now) if link["broker"] is not None and enabled else None
         coloured = colour_of(found["cover"]) if found and found["cover"] else None
         targets, restores = {}, {}
         with lock:
@@ -593,16 +519,16 @@ def setup(ctx):
             stopped = sync["playing_at"] is None or now - sync["playing_at"] >= idle
             if stopped:
                 sync.update(cover=None, color=None, how=None)
-            if stopped or not choices["enabled"]:
+            if stopped or not enabled:
                 for lid in list(sync["taken"]):
                     give_back(lid, restores)
             else:
-                chosen = set(choices["lights"])
+                chosen = set(chosen_list)
                 for lid in list(sync["taken"]):
                     if lid not in chosen:
                         give_back(lid, restores)
                 colour = sync["color"]
-                for lid in choices["lights"] if colour else []:
+                for lid in chosen_list if colour else []:
                     light = lights.get(lid)
                     if not usable(light) or sync["applied"].get(lid) == colour:
                         continue
@@ -639,13 +565,14 @@ def setup(ctx):
                 sleep(seconds / steps)
 
     def view() -> dict:
+        settings = ctx.settings()
         with lock:
-            chosen = set(choices["lights"])
+            chosen = set(chosen_lights(settings))
             listed = sorted(lights.values(), key=lambda light: (light["name"].casefold(), light["id"]))
             colour = sync["color"]
             return {
                 "broker": {"configured": link["broker"] is not None, "connected": link["connected"], "error": link["error"]},
-                "enabled": choices["enabled"],
+                "enabled": settings.get("sync") is not False,
                 "playing": sync["source"] is not None,
                 "source": sync["source"],
                 "source_name": SOURCE_NAMES.get(sync["source"]),
@@ -694,65 +621,37 @@ def setup(ctx):
     def state():
         return jsonify(view())
 
-    @ctx.blueprint.post("/choose")
-    def choose():
-        body = request.get_json(silent=True)
-        if not isinstance(body, dict):
-            return jsonify({"error": "Send a JSON object"}), 400
-        enabled, chosen = body.get("enabled"), body.get("lights")
-        if enabled is not None and not isinstance(enabled, bool):
-            return jsonify({"error": "enabled must be true or false"}), 400
-        if chosen is not None and (not isinstance(chosen, list) or len(chosen) > MAX_CHOSEN
-                                   or not all(isinstance(i, str) and 0 < len(i) <= 200 for i in chosen)):
-            return jsonify({"error": f"lights must be a list of up to {MAX_CHOSEN} light ids"}), 400
+    def offered_now() -> list:
         with lock:
-            if enabled is not None:
-                choices["enabled"] = enabled
-            if chosen is not None:
-                choices["lights"] = list(dict.fromkeys(chosen))
-            try:
-                write_json(choices_path, choices)
-            except OSError:
-                ctx.log.warning("could not save the chosen lights")
-        spawn(tick)
-        return jsonify(view())
+            listed = sorted(lights.values(), key=lambda light: (light["name"].casefold(), light["id"]))
+            entities = []
+            for light in listed:
+                state = light["state"] if isinstance(light["state"], dict) else None
+                where = [light["area"]] if light.get("area") else []
+                where.append("not responding" if light["available"] is False or state is None else ("on" if state.get("state") == "ON" else "off"))
+                entities.append({"id": light["id"], "name": light["name"], "detail": " · ".join(where)})
+            return entities
 
-    @ctx.blueprint.post("/find")
-    def find():
-        return jsonify({"asked": ask_for_lights()})
-
-    @ctx.blueprint.get("/broker")
-    def get_broker():
-        return jsonify(broker_view())
-
-    def sent_broker():
-        body = request.get_json(silent=True)
-        if not isinstance(body, dict):
-            return None, "Send a JSON object"
-        return clean_broker(body, broker())
-
-    @ctx.blueprint.post("/broker")
-    def save_broker():
-        settings, problem = sent_broker()
-        if problem:
-            return jsonify({"error": problem}), 400
-        try:
-            broker_path.write_text(json.dumps(settings))
-            broker_path.chmod(0o600)
-        except OSError as exc:
-            return jsonify({"error": f"Could not save: {exc}"}), 500
-        follow_broker()
-        spawn(tick)
-        return jsonify({**broker_view(), "state": view()})
-
-    @ctx.blueprint.post("/broker/test")
-    def test_broker():
-        settings, problem = sent_broker()
-        if problem:
-            return jsonify({"ok": False, "message": problem}), 400
-        if not settings["host"]:
-            return jsonify({"ok": False, "message": "Enter the broker's address first"}), 400
-        return jsonify(try_broker(settings))
+    @ctx.blueprint.get("/lights")
+    def offered():
+        """The lights found on the broker, for the settings page's picker: {ok, entities: [{id, name, detail}], error}."""
+        follow_broker()                          # a broker saved a moment ago is used at once, not at the next tick
+        if link["broker"] is None:
+            return jsonify({"ok": False, "entities": [], "error": "Set up the MQTT broker and save, then pick from a list here."})
+        waited, asked = 0.0, False
+        while True:
+            entities = offered_now()
+            if entities and all(not entity["detail"].endswith("not responding") for entity in entities):
+                break
+            if link["connected"] and not asked:
+                asked = ask_for_lights()
+            if waited >= LIST_WAIT_SECONDS:
+                break
+            threading.Event().wait(0.2)
+            waited += 0.2
+        if not entities and not link["connected"]:
+            return jsonify({"ok": False, "entities": [], "error": link["error"] or "Could not reach the MQTT broker yet. Open this again in a moment."})
+        return jsonify({"ok": True, "entities": entities, "error": None})
 
     def shutdown() -> None:
         disconnect()

@@ -1,4 +1,4 @@
-"""The Lights card and its panel on the control page, against a fake MQTT broker and govee2mqtt."""
+"""The Lights card, and its broker and lights on the settings page, against a fake MQTT broker and govee2mqtt."""
 import http.server
 import io
 import sys
@@ -19,7 +19,7 @@ from mqtt_fake import FakeBroker, FakeGovee, wait_for  # noqa: E402
 CONFIG = """
 theme: __THEME__
 widgets:
-  - {id: lights, col: 1, row: 1, width: 2, settings: {fade_seconds: 0}}
+  - {id: lights, col: 1, row: 1, width: 2, settings: {fade_seconds: 0, lights: [gv2mqtt-A1]}}
   - {id: now-playing, col: 1, row: 2, width: 2}
 """
 LIGHTS = {
@@ -76,7 +76,6 @@ def card(page):
 def test_the_card_shows_the_colour_the_lights_take(page, rig, covers, theme):
     make, govee = rig
     live = make(theme)
-    requests.post(f"{live.url}/api/widgets/lights/choose", json={"lights": ["gv2mqtt-A1"]}, timeout=5)
     page.goto(live.url)
     expect(card(page).locator(".lt-word")).to_have_text("Waiting for music")
     expect(card(page).locator(".lt-count")).to_have_text("1 light chosen")
@@ -92,21 +91,6 @@ def test_the_card_shows_the_colour_the_lights_take(page, rig, covers, theme):
     assert govee.lights["A1"]["state"]["color_mode"] == "rgb"
 
 
-def test_the_panel_picks_lights_and_switches_sync(page, rig):
-    make, govee = rig
-    live = make()
-    page.goto(f"{live.url}/control")
-    panel = page.frame_locator('.fg-control-panel[data-widget="lights"]')
-    lamp = panel.get_by_label("Floor Lamp")
-    expect(lamp).not_to_be_checked()
-    expect(panel.locator(".lt-panel-list")).to_contain_text("Hall Strip · off")
-    lamp.check()
-    wait_for(lambda: live.state()["lights"][0]["chosen"])
-    panel.get_by_label("Match the lights to the cover").uncheck()
-    wait_for(lambda: live.state()["enabled"] is False)
-    assert [l["id"] for l in live.state()["lights"] if l["chosen"]] == ["gv2mqtt-A1"]
-
-
 def test_without_a_broker_the_card_says_so(page, make_live, monkeypatch):
     monkeypatch.delenv("GOVEE_MQTT_HOST", raising=False)
     live = make_live(config_text=CONFIG.replace("__THEME__", "dusk"), widget_dirs=[PACKAGE_DIR / "widgets"])
@@ -115,32 +99,68 @@ def test_without_a_broker_the_card_says_so(page, make_live, monkeypatch):
     expect(card(page).locator("html")).to_have_attribute("data-lights", "unset")
 
 
-def test_the_broker_is_entered_tested_and_saved_on_the_panel(page, make_live, monkeypatch):
+SETTINGS_CONFIG = """
+widgets:
+  - {id: lights, col: 1, row: 1, width: 2, settings: {fade_seconds: 0}}
+"""
+BROKER_ITEM = '.fg-settings-item[data-connection="mqtt"]'
+BROKER_CARD = '.fg-settings-card[data-connection="mqtt"]'
+FIELD = ' [data-setting="%s"] input'
+
+
+def test_the_broker_and_the_lights_are_set_on_the_settings_page(page, make_live, monkeypatch):
     monkeypatch.delenv("GOVEE_MQTT_HOST", raising=False)
     broker = FakeBroker(credentials=("mqtt_user", "s3cret"))
     FakeGovee(broker, LIGHTS)
     try:
-        live = make_live(config_text=CONFIG.replace("__THEME__", "dusk"), widget_dirs=[PACKAGE_DIR / "widgets"])
+        live = make_live(config_text=SETTINGS_CONFIG, widget_dirs=[PACKAGE_DIR / "widgets"])
         page.goto(f"{live.url}/control")
-        panel = page.frame_locator('.fg-control-panel[data-widget="lights"]')
-        expect(panel.locator(".lt-panel-note")).to_have_text("No MQTT broker is set up. Enter it below.")
-        panel.get_by_label("Host").fill("127.0.0.1")
-        panel.get_by_label("Port").fill(str(broker.port))
-        panel.get_by_label("User").fill("mqtt_user")
-        panel.get_by_label("Password").fill("wrong")
-        panel.get_by_role("button", name="Test connection").click()
-        expect(panel.locator(".lt-panel-broker-note")).to_contain_text("refused")
-        expect(panel.locator(".lt-panel-broker-note")).to_have_attribute("data-kind", "bad")
-        panel.get_by_label("Password").fill("s3cret")
-        panel.get_by_role("button", name="Test connection").click()
-        expect(panel.locator(".lt-panel-broker-note")).to_have_text(f"Connected to 127.0.0.1:{broker.port}")
-        panel.get_by_role("button", name="Save").click()
-        expect(panel.get_by_label("Floor Lamp")).to_be_visible(timeout=30000)
-        expect(panel.get_by_label("Password")).to_have_value("")
-        expect(panel.get_by_label("Password")).to_have_attribute("placeholder", "Saved")
-        assert "s3cret" not in requests.get(f"{live.url}/api/widgets/lights/broker", timeout=5).text
-        page.goto(live.url)
-        expect(card(page).locator(".lt-word")).to_have_text("Waiting for music")
+        expect(page.locator('.fg-control-panel[data-widget="lights"]')).to_have_count(0)   # the control page only shows and dismisses
+
+        page.goto(f"{live.url}/settings")
+        page.locator('.fg-settings-item[data-widget="lights"]').click()
+        lights = page.locator('.fg-settings-card[data-widget="lights"]')
+        expect(lights.locator(' [data-setting="lights"] .fg-settings-pick-note')).to_contain_text("Set up the MQTT broker")
+
+        expect(page.locator(BROKER_ITEM + " .fg-settings-item-detail")).to_have_text("Not set up")
+        page.locator(BROKER_ITEM).click()
+        card = page.locator(BROKER_CARD)
+        expect(card).to_be_visible()
+        card.locator(FIELD % "url").fill(f"127.0.0.1:{broker.port}")
+        card.locator(FIELD % "user").fill("mqtt_user")
+        card.locator(FIELD % "password").fill("wrong")
+        card.locator(".fg-btn--test").click()
+        expect(card.locator(".fg-settings-test")).to_have_attribute("data-kind", "bad")
+        expect(card.locator(".fg-settings-test")).to_contain_text("refused")
+        card.locator(FIELD % "password").fill("s3cret")
+        card.locator(".fg-btn--test").click()
+        expect(card.locator(".fg-settings-test")).to_have_attribute("data-kind", "ok")
+        page.locator(".fg-btn--save").click()
+        expect(page.locator(".fg-settings-message")).to_have_attribute("data-kind", "ok")
+        expect(page.locator(BROKER_ITEM + " .fg-settings-item-detail")).to_have_text("Set up")
+
+        page.locator('.fg-settings-item[data-widget="lights"]').click()
+        picker = lights.locator(' [data-setting="lights"] .fg-settings-pick')
+        expect(picker.locator("summary")).to_have_text("None chosen", timeout=15000)
+        picker.locator("summary").click()
+        expect(picker.locator(".fg-settings-pick-option")).to_have_count(2)
+        expect(picker.locator(".fg-settings-pick-option").first).to_contain_text("Living Room · on")
+        expect(picker.locator(".fg-settings-pick-option").nth(1)).to_contain_text("Hall Strip")
+        picker.locator('input[value="gv2mqtt-A1"]').check()
+        expect(picker.locator("summary")).to_have_text("Floor Lamp")
+        lights.locator(' [data-setting="sync"] input').uncheck()
+        page.locator(".fg-btn--save").click()
+        expect(page.locator(".fg-settings-message")).to_have_attribute("data-kind", "ok")
+
+        state = lambda: requests.get(f"{live.url}/api/widgets/lights/state", timeout=5).json()
+        wait_for(lambda: state()["enabled"] is False and [l["id"] for l in state()["lights"] if l["chosen"]] == ["gv2mqtt-A1"])
+        assert state()["broker"]["connected"] is True
+        assert "s3cret" not in requests.get(f"{live.url}/api/settings", timeout=5).text
+        page.reload()
+        page.locator(BROKER_ITEM).click()
+        expect(card.locator(FIELD % "password")).to_have_value("")
+        page.locator('.fg-settings-item[data-widget="lights"]').click()
+        expect(picker.locator("summary")).to_have_text("Floor Lamp", timeout=15000)
     finally:
         sys.modules["foreground_widget_lights"].shutdown_now()
         broker.close()

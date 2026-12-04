@@ -1,9 +1,10 @@
 id: lights
 name: Lights
-version: 0.1.0
+version: 0.2.0
 author: Foreground
-control: {label: Choose the lights to sync, page: control.html}
 settings:
+  sync: {type: bool, default: true, label: Match the lights to the cover, help: "Off puts every synced light back as it was."}
+  lights: {type: list, default: [], format: "options:lights", label: Lights to sync, help: "Found on the MQTT broker (set it up under MQTT broker on this page). Lights that are off are left alone, and brightness is never changed."}
   sources: {type: list, default: [now-playing, spotify, jellyfin, lastfm], label: Follow, help: "Widgets whose cover colours the lights: now-playing, spotify, jellyfin, lastfm. When several play, the one that started last wins."}
   fade_seconds: {type: float, default: 2, label: Fade (seconds), help: "How long each change of colour takes. Each step is one command to every light, four a second; 0 changes at once."}
   idle_seconds: {type: int, default: 60, label: Put lights back after (seconds), help: "How long nothing has to play before the lights go back to how they were before syncing."}
