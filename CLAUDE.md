@@ -224,7 +224,9 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
   Only chosen lights that are on are taken; the state each had is kept and given back (scene, colour
   temperature, or colour by fade) after `idle_seconds` of nothing playing, on sync off or unticking, unless the
   light is off by then. Chosen lights (`lights`) and on/off (`sync`) are the widget's own settings; the list
-  is ticked with `format: "options:lights"`, which the settings page fills from the widget's `GET /lights`.
+  is ticked with `format: "options:lights"`, which the settings page fills from the widget's `GET /lights`. govee2mqtt announces 15 s after
+  `online` (`HASS_REGISTER_DELAY`), so `/lights` answers `pending` while the list is empty or a state is unheard,
+  and the page asks again every 5 s for a minute; `/lights` asks govee2mqtt again at most every 20 s.
   The list found is cached in `data/lights/lights.json`. No manual-override rule yet: Phillip has not decided one.
 - Adding a theme: add `static/themes/<name>.css`, then add the name to `THEMES`, `THEME_INFO`
   and `THEME_SWATCHES` in `config.py`. `tests/test_themes.py` checks palettes and fonts.

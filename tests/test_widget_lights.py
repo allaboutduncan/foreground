@@ -426,7 +426,7 @@ def test_the_picker_is_offered_the_lights_found(make_lights, govee):
     rig = make_lights()
     lights_listed(rig, 3)
     govee.set("CC03", state="OFF")
-    assert rig.offered() == {"ok": True, "error": None, "entities": [
+    assert rig.offered() == {"ok": True, "error": None, "pending": False, "entities": [
         {"id": "gv2mqtt-AA01", "name": "Desk Lamp", "detail": "Office · on"},
         {"id": "gv2mqtt-CC03", "name": "Hall Strip", "detail": "off"},
         {"id": "gv2mqtt-BB02", "name": "Shelf Bar", "detail": "on"},
@@ -438,12 +438,19 @@ def test_the_picker_says_what_is_missing(make_lights, broker):
     assert offered["ok"] is False and offered["entities"] == [] and "MQTT broker" in offered["error"]
 
 
-def test_an_empty_list_asks_for_announcements_again(make_lights, broker):
+def test_an_empty_list_asks_for_announcements_again_but_not_too_often(make_lights, broker):
+    # govee2mqtt waits 15 seconds after "online" before it announces (HASS_REGISTER_DELAY in src/service/hass.rs),
+    # so a list asked for just after saving the broker is empty: the settings page is told to ask again.
     rig = make_lights()                          # no govee2mqtt on this broker: nothing is announced
     wait_for(lambda: rig.state()["broker"]["connected"])
     before = broker.sent("homeassistant/status").count("online")
-    assert rig.offered() == {"ok": True, "entities": [], "error": None}
+    assert rig.offered() == {"ok": True, "entities": [], "error": None, "pending": True}
+    assert broker.sent("homeassistant/status").count("online") == before    # asked on connecting a moment ago
+    rig.now["t"] += 20
+    assert rig.offered()["pending"] is True
     wait_for(lambda: broker.sent("homeassistant/status").count("online") == before + 1)
+    rig.offered()
+    assert broker.sent("homeassistant/status").count("online") == before + 1
 
 
 def test_changing_the_broker_on_the_settings_page_reconnects(make_lights, broker, govee):

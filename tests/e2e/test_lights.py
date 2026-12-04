@@ -111,7 +111,7 @@ FIELD = ' [data-setting="%s"] input'
 def test_the_broker_and_the_lights_are_set_on_the_settings_page(page, make_live, monkeypatch):
     monkeypatch.delenv("GOVEE_MQTT_HOST", raising=False)
     broker = FakeBroker(credentials=("mqtt_user", "s3cret"))
-    FakeGovee(broker, LIGHTS)
+    FakeGovee(broker, LIGHTS, delay=6)          # like govee2mqtt, which announces 15 seconds after it is asked
     try:
         live = make_live(config_text=SETTINGS_CONFIG, widget_dirs=[PACKAGE_DIR / "widgets"])
         page.goto(f"{live.url}/control")
@@ -143,8 +143,10 @@ def test_the_broker_and_the_lights_are_set_on_the_settings_page(page, make_live,
         picker = lights.locator(' [data-setting="lights"] .fg-settings-pick')
         expect(picker.locator("summary")).to_have_text("None chosen", timeout=15000)
         picker.locator("summary").click()
-        expect(picker.locator(".fg-settings-pick-option")).to_have_count(2)
-        expect(picker.locator(".fg-settings-pick-option").first).to_contain_text("Living Room · on")
+        expect(picker).to_contain_text("Still looking")             # nothing announced yet: the page asks again
+        expect(picker.locator(".fg-settings-pick-option")).to_have_count(2, timeout=20000)
+        expect(picker).to_have_attribute("open", "")                # still open after the list filled in
+        expect(picker.locator(".fg-settings-pick-option").first).to_contain_text("Living Room · on", timeout=30000)
         expect(picker.locator(".fg-settings-pick-option").nth(1)).to_contain_text("Hall Strip")
         picker.locator('input[value="gv2mqtt-A1"]').check()
         expect(picker.locator("summary")).to_have_text("Floor Lamp")
