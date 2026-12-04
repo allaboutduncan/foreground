@@ -184,6 +184,10 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
   is shown and a `track` or `audio` event came within 5 minutes (`data-np-spin`). Fullscreen only, its
   `record_image` setting (`data-np-image`) swaps in `.np-sleeve`: `cover` over the record when there is art,
   `combo` beside a record shifted out of its right side; the card always shows the record.
+  The page splits credits off a title (`splitTitle()`: a trailing `(...)`, `[...]` or ` - ...` that starts
+  `feat.`/`ft.`/`with`/`from` or names a remaster, live, edit, mix and the like) into `.np-credit`, and
+  `fitTitle()` shrinks `.np-title` to two lines (to 45% of the theme's size, then cut). Display only: the
+  stored title, history and the collection's matching keep the whole title.
 - `ctx.listen(widget_id, event, handler)` lets one widget's backend hear events posted to another; listeners
   run after the widget's own handlers and are dropped when the listening widget fails.
 - `collection` listens to `now-playing`'s `track` events. A song is pending until it has stood 40 seconds (a

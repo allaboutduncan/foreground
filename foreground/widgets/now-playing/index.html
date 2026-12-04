@@ -33,7 +33,9 @@
   .np-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 0.8em; font-size: min(7vh, 3.2vw); color: var(--fg-accent); }
   .np-label { display: none; }
   .np-unconfirmed { color: var(--fg-text-muted); }
-  .np-title { font-size: min(17vh, 6.5vw); font-weight: 600; line-height: 1.05; overflow-wrap: anywhere; }
+  .np-title { font-size: min(17vh, 6.5vw); font-weight: 600; line-height: 1.05; overflow-wrap: anywhere;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }   /* shrunk by the page to fit two lines; past its smallest, cut */
+  .np-credit { font-size: min(5.5vh, 2.6vw); color: var(--fg-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .np-artist { font-size: min(10vh, 4vw); color: var(--fg-text-muted); overflow-wrap: anywhere; }
   .np-album { display: none; font-size: 3.4vh; color: var(--fg-text-muted); }
   .np-empty { font-size: min(10vh, 4vw); color: var(--fg-text-muted); }
@@ -62,6 +64,7 @@
   html[data-view="fullscreen"] .np-ago { display: none; }
   html[data-view="fullscreen"] .np-meta { font-size: 3.4vh; }
   html[data-view="fullscreen"] .np-title { font-size: min(12vh, 6.5vw); }
+  html[data-view="fullscreen"] .np-credit { font-size: 3.2vh; }
   html[data-view="fullscreen"] .np-artist { font-size: 5.5vh; }
   html[data-view="fullscreen"] .np-album { display: block; }
   html[data-view="fullscreen"] .np-recent { display: block; margin-top: auto; }
@@ -89,6 +92,7 @@
     <span class="np-unconfirmed" hidden>Not confirmed</span>
   </div>
   <div class="np-title" hidden></div>
+  <div class="np-credit" hidden></div>
   <div class="np-artist" hidden></div>
   <div class="np-album" hidden></div>
   <div class="np-lyrics"><div class="np-lines"></div></div>
@@ -147,12 +151,46 @@
       return node;
     }
 
+    /* "Song (feat. Someone) - 2011 Remaster" is "Song", credited "feat. Someone · 2011 Remaster".
+       Only a bracketed or dashed tail that reads like a credit comes off; "(Don't Fear) The Reaper" stays. */
+    var CREDIT_START = /^(feat\.?|ft\.?|featuring|with|from|prod\.?)(\s|$)/i;
+    var CREDIT_WORD = /\b(remaster(ed)?|live|deluxe|edit|version|mix|remix|acoustic|demo|mono|stereo|bonus|instrumental|explicit|anniversary|expanded|edition|unplugged|re-?recorded|single)\b/i;
+    function splitTitle(text) {
+      var main = String(text || "").trim(), credits = [];
+      for (var i = 0; i < 4; i += 1) {
+        var found = /^(.*\S)\s*[(\[]([^()\[\]]+)[)\]]$/.exec(main) || /^(.*\S)\s+[-\u2013\u2014]\s+([^-\u2013\u2014]+)$/.exec(main);
+        var tail = found ? found[2].trim() : "";
+        if (!tail || !(CREDIT_START.test(tail) || CREDIT_WORD.test(tail))) { break; }
+        credits.unshift(tail);
+        main = found[1].trim();
+      }
+      return { main: main, credit: credits.join(" \u00b7 ") };
+    }
+
+    /* The title shrinks until it fits two lines, down to under half its size; the theme sets the size it starts
+       from. A title still longer than that is cut at two lines. */
+    var TITLE_LINES = 2, TITLE_SMALLEST = 0.45;
+    function fitTitle() {
+      var title = el(".np-title");
+      title.style.fontSize = "";
+      if (title.hidden || !title.textContent) { return; }
+      var start = parseFloat(getComputedStyle(title).fontSize), size = start;
+      for (var step = 0; step < 24; step += 1) {
+        var line = parseFloat(getComputedStyle(title).lineHeight) || size * 1.1;
+        if (title.scrollHeight < line * (TITLE_LINES + 0.5) || size <= start * TITLE_SMALLEST) { break; }
+        size = Math.max(start * TITLE_SMALLEST, size * 0.92);
+        title.style.fontSize = size.toFixed(1) + "px";
+      }
+    }
+
     function draw(state) {
       current = state;
       var track = state.track;
       el(".np-empty").hidden = !!track;
       el(".np-meta").hidden = !track;
-      show(el(".np-title"), track && track.title);
+      var named = splitTitle(track ? track.title : "");
+      show(el(".np-title"), named.main);
+      show(el(".np-credit"), named.credit);
       show(el(".np-artist"), track && track.artist);
       show(el(".np-album"), track && track.album);
       el(".np-ago").textContent = track ? "Played " + ago(track.played_at) : "";
@@ -176,13 +214,14 @@
       list.textContent = "";
       earlier.forEach(function (play) {
         var item = document.createElement("li");
-        item.appendChild(span("np-h-title", play.title));
+        item.appendChild(span("np-h-title", splitTitle(play.title).main));
         item.appendChild(span("np-h-artist", play.artist));
         item.appendChild(span("np-h-ago", ago(play.played_at)));
         list.appendChild(item);
       });
       el(".np-recent").hidden = earlier.length === 0;
       spinning();
+      fitTitle();
     }
 
     [el(".np-art"), el(".np-sleeve-img")].forEach(function (art) {
@@ -281,6 +320,9 @@
       }
     });
     Foreground.onView(follow);
+    Foreground.onView(fitTitle);
+    if (window.ResizeObserver) { new ResizeObserver(fitTitle).observe(el(".np-text")); }
+    if (document.fonts && document.fonts.ready) { document.fonts.ready.then(fitTitle); }
     if (window.ResizeObserver) { new ResizeObserver(follow).observe(el(".np-lyrics")); }
     setInterval(follow, FOLLOW_MS);
 
