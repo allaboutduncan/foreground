@@ -461,6 +461,10 @@ Because the count is a formula over the log, you can correct history in Coda: un
 
 The `lights` widget colours lights to match the album cover of whatever is playing. It is built for Govee lights through [govee2mqtt](https://github.com/wez/govee2mqtt), and works with any light that Home Assistant's MQTT discovery announces in the JSON schema with RGB colour.
 
+![The Lights card in the Dusk theme, as a wide and a tall card](docs/images/lights-dusk.png)
+
+![Picking the lights on the control page](docs/images/lights-panel.png)
+
 **What it does**
 
 - **Follows what plays.** The record player (through `now-playing`), Spotify, Jellyfin and Last.fm. When several play, the one that started last wins. `sources` limits the list.
