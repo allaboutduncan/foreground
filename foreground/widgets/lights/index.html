@@ -63,7 +63,7 @@
       var chosen = s.lights.filter(function (l) { return l.chosen; });
       var kind, word, detail = "", count = "";
       if (!s.broker.configured) {
-        kind = "unset"; word = "Not set up"; detail = "Add your MQTT broker to the server";
+        kind = "unset"; word = "Not set up"; detail = "Enter your MQTT broker on the control page";
       } else if (!s.broker.connected) {
         kind = "offline"; word = "No broker"; detail = s.broker.error || "Connecting";
       } else if (!s.enabled) {

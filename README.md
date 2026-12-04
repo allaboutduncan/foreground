@@ -479,22 +479,13 @@ The `lights` widget colours lights to match the album cover of whatever is playi
 
 1. Run [govee2mqtt](https://github.com/wez/govee2mqtt) against your MQTT broker (as a Home Assistant add-on or a container), and check your lights show up in Home Assistant.
 2. **Prefer LAN control.** In the Govee Home app, open each light's settings and switch on **LAN Control**. govee2mqtt then uses the LAN for that light on its own and falls back to Govee's cloud only when it must; the cloud is slower and rate limited, which a fade (four commands a second) can run into. govee2mqtt needs UDP ports 4001 to 4003 to reach the lights, so run its container with host networking. If you cannot turn on LAN control, set `fade_seconds` to 0 so each change is one command.
-3. Give Foreground the broker in `docker-compose.yml`, then rebuild and restart: `docker compose up -d --build`.
-
-   ```yaml
-       environment:
-         GOVEE_MQTT_HOST: 192.168.1.10      # your broker
-         GOVEE_MQTT_PORT: "1883"
-         GOVEE_MQTT_USER: mqtt_user
-         GOVEE_MQTT_PASSWORD: your-password
-         # GOVEE_MQTT_DISCOVERY_PREFIX: homeassistant   # only if you changed Home Assistant's
-   ```
-
-   The password stays on the server and is never sent to a page.
-4. Open the control page (`/control`). Under **Lights**, tick the lights to sync. The list fills itself from the broker; **Find lights** asks for it again. The tick box at the top switches syncing on and off.
+3. Open the control page (`/control`). Under **Lights**, in **MQTT broker**, enter the broker's host, port, user and password, press **Test connection**, then **Save**. Foreground connects at once; no restart is needed. The settings are kept on the server in `data/lights/broker.json`. The password is never sent back to a page: the field shows only that one is stored, and leaving it empty keeps it. A changed host needs the password typed again, so nobody on the network can have it sent to a server of their own.
+4. Above that, tick the lights to sync. The list fills itself from the broker; **Find lights** asks for it again. The tick box at the top switches syncing on and off.
 5. Optionally place the card: `- {id: lights, col: 1, row: 1}`.
 
-On start, Foreground publishes `online` to `homeassistant/status`, as Home Assistant does when it starts. That makes govee2mqtt announce its lights and their state again, because it does not keep them on the broker. Other integrations that watch that topic, such as Zigbee2MQTT, announce theirs again too, which is harmless.
+Older setups can give the broker as `GOVEE_MQTT_HOST`, `GOVEE_MQTT_PORT`, `GOVEE_MQTT_USER`, `GOVEE_MQTT_PASSWORD` and `GOVEE_MQTT_DISCOVERY_PREFIX` in the container's environment. They are read only until a broker is saved on the control page.
+
+On connecting, Foreground publishes `online` to `homeassistant/status`, as Home Assistant does when it starts. That makes govee2mqtt announce its lights and their state again, because it does not keep them on the broker. Other integrations that watch that topic, such as Zigbee2MQTT, announce theirs again too, which is harmless.
 
 ### Companions
 

@@ -10,7 +10,8 @@
   .lt-panel-light { flex: 1 1 auto; }
   .lt-panel-where { color: var(--fg-text-muted); font-weight: 400; }
   .lt-panel-list:empty { display: none; }
-  .lt-panel-error:empty { display: none; }
+  .lt-panel-error:empty, .lt-panel-broker-note:empty { display: none; }
+  .fg-panel-note[data-kind="good"] { color: var(--fg-good); }
 </style>
 </head>
 <body>
@@ -22,6 +23,24 @@
 <div class="lt-panel-list"></div>
 <p class="fg-panel-note lt-panel-note"></p>
 <p class="fg-panel-note lt-panel-error" aria-live="polite"></p>
+
+<p class="fg-panel-title">MQTT broker</p>
+<div class="fg-panel-row">
+  <label>Host <input class="lt-panel-host" type="text" maxlength="253" placeholder="192.168.1.10" autocomplete="off"></label>
+  <label>Port <input class="lt-panel-port" type="number" min="1" max="65535" step="1" placeholder="1883"></label>
+</div>
+<div class="fg-panel-row">
+  <label>User <input class="lt-panel-user" type="text" maxlength="200" autocomplete="off"></label>
+  <label title="Leave empty to keep the saved password">Password <input class="lt-panel-password" type="password" maxlength="500" autocomplete="new-password"></label>
+</div>
+<div class="fg-panel-row">
+  <label>Discovery prefix <input class="lt-panel-prefix" type="text" maxlength="100" placeholder="homeassistant"></label>
+</div>
+<div class="fg-panel-row">
+  <button type="button" class="fg-btn lt-panel-test">Test connection</button>
+  <button type="button" class="fg-btn lt-panel-save">Save</button>
+</div>
+<p class="fg-panel-note lt-panel-broker-note" aria-live="polite"></p>
 
 <script src="/static/sdk.js"></script>
 <script>
@@ -70,7 +89,7 @@
       });
       var text = "";
       if (!s.broker.configured) {
-        text = "No MQTT broker is set up. Add GOVEE_MQTT_HOST and the others to docker-compose.yml.";
+        text = "No MQTT broker is set up. Enter it below.";
       } else if (!s.broker.connected) {
         text = s.broker.error || "Connecting to the broker…";
       } else if (!s.lights.length) {
@@ -93,6 +112,56 @@
       }).then(function (s) { draw(s); note(""); }).catch(function () { note("Could not save. Try again.", true); });
     }
 
+    // The broker. Its password is never sent here: the field stays empty and says whether one is stored.
+    function brokerNote(text, kind) {
+      el("broker-note").textContent = text || "";
+      el("broker-note").dataset.kind = kind || "";
+    }
+
+    function drawBroker(b) {
+      el("host").value = b.host;
+      el("port").value = b.port;
+      el("user").value = b.user;
+      el("password").value = "";
+      el("password").placeholder = b.password_set ? "Saved" : "";
+      el("prefix").value = b.prefix;
+      if (b.from === "environment") { brokerNote("Read from docker-compose.yml. Saving here replaces it."); }
+    }
+
+    function brokerBody() {
+      return JSON.stringify({ host: el("host").value, port: el("port").value, user: el("user").value,
+                              password: el("password").value, prefix: el("prefix").value });
+    }
+
+    function loadBroker() {
+      Foreground.api("broker").then(drawBroker).catch(function () { brokerNote("Could not reach Foreground.", "bad"); });
+    }
+
+    el("save").addEventListener("click", function () {
+      brokerNote("Saving…");
+      fetch("/api/widgets/lights/broker?instance=" + encodeURIComponent(Foreground.instanceId), {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: brokerBody()
+      }).then(function (response) {
+        return response.json().then(function (answer) {
+          if (!response.ok) { brokerNote(answer.error || "Not saved.", "bad"); return; }
+          drawBroker(answer);
+          draw(answer.state);
+          brokerNote(answer.host ? "Saved. Connecting…" : "Saved. No broker: syncing is off.");
+          setTimeout(refresh, 3000);
+        });
+      }).catch(function () { brokerNote("Could not reach Foreground.", "bad"); });
+    });
+
+    el("test").addEventListener("click", function () {
+      brokerNote("Testing…");
+      el("test").disabled = true;
+      fetch("/api/widgets/lights/broker/test?instance=" + encodeURIComponent(Foreground.instanceId), {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: brokerBody()
+      }).then(function (response) {
+        return response.json().then(function (answer) { brokerNote(answer.message, answer.ok ? "good" : "bad"); });
+      }).catch(function () { brokerNote("Could not reach Foreground.", "bad"); }).then(function () { el("test").disabled = false; });
+    });
+
     el("enabled").addEventListener("change", save);
     el("find").addEventListener("click", function () {
       Foreground.api("find", { method: "POST" }).then(function () {
@@ -102,6 +171,7 @@
     });
     Foreground.on("changed", refresh);
     refresh();
+    loadBroker();
   });
 </script>
 </body>

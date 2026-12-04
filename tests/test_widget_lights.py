@@ -1,5 +1,6 @@
 """The Lights widget: colours MQTT lights (govee2mqtt) from the cover of what is playing, and puts them back."""
 import io
+import socket
 import time
 import sys
 from pathlib import Path
@@ -421,3 +422,85 @@ def test_pages_are_told_when_something_changes(make_lights, govee):
     assert ("lights", "changed") in told
     rig.tick()
     assert subscription.get(0.05) is None        # nothing new: nothing said
+
+
+# -- the broker, entered on the panel -----------------------------------------------------------------
+
+def save_broker(rig, **body):
+    return rig.client.post(f"{ROOT}/broker", json=body)
+
+
+def test_the_broker_is_entered_on_the_panel_and_its_password_never_comes_back(make_lights, broker, govee, tmp_path):
+    rig = make_lights(env={})
+    assert rig.client.get(f"{ROOT}/broker").get_json() == {"host": "", "port": 1883, "user": "", "password_set": False, "prefix": "homeassistant", "from": None}
+    answer = save_broker(rig, host="127.0.0.1", port=str(broker.port), user="mqtt_user", password="pw")
+    assert answer.status_code == 200
+    body = answer.get_json()
+    assert {k: body[k] for k in ("host", "port", "user", "password_set", "from")} == {"host": "127.0.0.1", "port": broker.port, "user": "mqtt_user", "password_set": True, "from": "panel"}
+    assert "pw" not in answer.get_data(as_text=True).replace("gv2mqtt", "")
+    lights_listed(rig, 3)
+    assert "pw" not in rig.client.get(f"{ROOT}/broker").get_data(as_text=True)
+    stored = tmp_path / "data" / "lights" / "broker.json"
+    assert stored.stat().st_mode & 0o077 == 0     # only the server's own user can read it
+
+
+def test_the_panels_broker_wins_over_the_environment_and_an_empty_host_switches_it_off(make_lights, broker, govee):
+    rig = make_lights(env={"GOVEE_MQTT_HOST": "127.0.0.1", "GOVEE_MQTT_PORT": "1", "GOVEE_MQTT_USER": "x", "GOVEE_MQTT_PASSWORD": "y"})
+    assert rig.client.get(f"{ROOT}/broker").get_json()["from"] == "environment"
+    save_broker(rig, host="127.0.0.1", port=broker.port, user="mqtt_user", password="pw")
+    lights_listed(rig, 3)
+    save_broker(rig, host="")
+    state = rig.state()
+    assert state["broker"] == {"configured": False, "connected": False, "error": None}
+    assert rig.client.get(f"{ROOT}/broker").get_json()["from"] is None
+
+
+def test_an_empty_password_keeps_the_stored_one_only_for_the_same_host(make_lights, broker, govee):
+    rig = make_lights(env={})
+    save_broker(rig, host="127.0.0.1", port=broker.port, user="mqtt_user", password="pw")
+    lights_listed(rig, 3)
+    save_broker(rig, host="127.0.0.1", port=broker.port, user="mqtt_user", password="")   # e.g. the user changed only the port
+    assert rig.client.get(f"{ROOT}/broker").get_json()["password_set"] is True
+    save_broker(rig, host="localhost", port=broker.port, user="mqtt_user", password="")
+    assert rig.client.get(f"{ROOT}/broker").get_json()["password_set"] is False   # a new host is not sent the old password
+
+
+def test_changing_the_broker_reconnects_at_once(make_lights, broker, govee):
+    rig = make_lights()
+    lights_listed(rig, 3)
+    with FakeBroker() as other:
+        FakeGovee(other, {"ZZ09": {"name": "Porch", "state": {"state": "ON", "color_mode": "rgb", "color": {"r": 1, "g": 2, "b": 3}}}})
+        save_broker(rig, host="127.0.0.1", port=other.port)
+        wait_for(lambda: other.connects)
+        wait_for(lambda: any(l["name"] == "Porch" for l in lights_listed(rig, 1)))
+        assert rig.state()["broker"]["connected"] is True
+
+
+def test_test_connection(make_lights, broker):
+    rig = make_lights(env={})
+    test = lambda **body: rig.client.post(f"{ROOT}/broker/test", json=body)
+    good = test(host="127.0.0.1", port=broker.port, user="mqtt_user", password="pw")
+    assert good.get_json() == {"ok": True, "message": f"Connected to 127.0.0.1:{broker.port}"}
+    refused = test(host="127.0.0.1", port=broker.port, user="mqtt_user", password="wrong").get_json()
+    assert refused["ok"] is False and "refused" in refused["message"]
+    with socket.socket() as spare:
+        spare.bind(("127.0.0.1", 0))
+        closed = spare.getsockname()[1]
+    unreachable = test(host="127.0.0.1", port=closed).get_json()
+    assert unreachable["ok"] is False and "Could not reach" in unreachable["message"]
+    assert test(host="").status_code == 400
+    assert rig.client.get(f"{ROOT}/broker").get_json()["host"] == ""        # a test saves nothing
+
+
+def test_test_connection_uses_the_stored_password_for_the_same_host(make_lights, broker):
+    rig = make_lights(env={})
+    save_broker(rig, host="127.0.0.1", port=broker.port, user="mqtt_user", password="pw")
+    answer = rig.client.post(f"{ROOT}/broker/test", json={"host": "127.0.0.1", "port": broker.port, "user": "mqtt_user", "password": ""})
+    assert answer.get_json()["ok"] is True
+
+
+@pytest.mark.parametrize("body", [[], {"host": 5}, {"host": "a b"}, {"host": "http://x"}, {"host": "x", "port": 0}, {"host": "x", "port": "99999"},
+                                  {"host": "x", "port": True}, {"host": "x", "prefix": "home/#"}, {"host": "x", "password": 7}])
+def test_saving_a_broker_refuses_nonsense(make_lights, body):
+    rig = make_lights(env={})
+    assert rig.client.post(f"{ROOT}/broker", json=body).status_code == 400
