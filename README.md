@@ -141,7 +141,7 @@ widgets:
 | `jellyfin` | What a [Jellyfin](https://jellyfin.org) server is playing, music or video: title, details, cover and progress over a blurred copy of the cover. With nothing playing it steps through the last few items played. Can take the screen while something plays. See [Jellyfin](#jellyfin). | `address`, `api_key`, `username`, `recent_count`, `carousel_seconds`, `take_screen`, `poll_seconds` |
 | `spotify` | What a [Spotify](https://www.spotify.com) account is playing: title, artist, album, cover and progress over a blurred copy of the cover. With nothing playing it steps through the last few tracks. Can take the screen while something plays. Needs a one-time sign-in. See [Spotify](#spotify). | `client_id`, `client_secret`, `account`, `recent_count`, `carousel_seconds`, `take_screen`, `poll_seconds` |
 | `collection` | Your record collection, kept in a Coda doc. Matches each song the record player identifies to the record it is on, logs every song to Coda, and counts plays. Shows the record on the turntable with its play count, or your recently and most played records. See [Record collection](#record-collection). | `api_token`, `doc`, `records_table`, `songs_table`, `key_column`, `session_hours`, `songs_for_play`, `show` |
-| `now-playing` | The last recognized track. Goes fullscreen when audio is detected and returns after 5 minutes of silence. Can show the track's lyrics when fullscreen; see [Lyrics](#lyrics). | `history_size`, `unconfirmed_after`, `lyrics` |
+| `now-playing` | The last recognized track, on a muted record with the album art as its label, turning while something plays. Goes fullscreen when audio is detected and returns after 5 minutes of silence. Can show the track's lyrics when fullscreen; see [Lyrics](#lyrics). | `history_size`, `unconfirmed_after`, `lyrics` |
 | `status` | Shown as **Focus**. Busy, in a meeting, a status of your own, a timer, or free. Goes fullscreen when you are busy, in a meeting, or have set a status. See [Focus](#focus). | `busy_entity`, `busy_match`, `busy_states`, `meeting_calendars`, `focus_keywords`, `lost_contact_seconds` |
 | `iframe` | Any http or https page | `url` (required), `refresh`, `title` |
 | `stream` | A camera or video from an address: an MJPEG stream, a snapshot reloaded on a timer, or a video the browser can play. Shows "No signal" and retries every 10 seconds when it cannot be loaded. | `url` (required), `kind` (`auto`, `image` or `video`), `fit` (`contain` or `cover`), `refresh`, `title` |
@@ -454,7 +454,7 @@ Because the count is a formula over the log, you can correct history in Coda: un
 
 **Settings:** an API token from your Coda account settings (it can be limited to the one doc, with read and write access) and the doc's address. The token stays on the server and is never sent to the screen.
 
-**On screen:** while a record from the collection plays, its cover, the position and title of the song, its play count and when it was last played. Otherwise the most recently played records, and the most played as well when fullscreen. The widget never takes the screen by itself.
+**On screen:** while a record from the collection plays, a muted record turning with its cover as the label and the groove of the song lit, the position and title of the song, its play count and when it was last played. Otherwise the record at rest with the size of the collection on its label, the most recently played records, and the most played as well when fullscreen. The widget never takes the screen by itself.
 
 ### Companions
 

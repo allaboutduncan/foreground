@@ -149,23 +149,17 @@ html[data-widget="stocks"] .stk-change { font-weight: 500; }
 
 /* ---- record collection ---- */
 
-html[data-widget="collection"] .col-cover { border-radius: var(--fg-radius); box-shadow: var(--fg-shadow); }
+html[data-widget="collection"] .col-record { box-shadow: var(--fg-shadow); }
 html[data-widget="collection"] .col-label, html[data-widget="collection"] .col-list-title { font-weight: 600; }
 html[data-widget="collection"] .col-album { letter-spacing: -0.02em; }
 html[data-widget="collection"] .col-artist, html[data-widget="collection"] .col-row-album { font-weight: 500; }
 html[data-widget="collection"] .col-heading { font-weight: 600; }
-html[data-widget="collection"][data-view="fullscreen"] .col-cover { border-radius: 40px; }
 html[data-widget="collection"][data-view="fullscreen"] .col-row { background: var(--fg-surface); border-radius: 20px; box-shadow: var(--fg-shadow); padding: 1.6vh 1.6vw; }
 
 /* ---- now playing ---- */
 
 html[data-widget="now-playing"] .np-cover { border-radius: var(--fg-radius); }
-html[data-widget="now-playing"] .np-record {
-  background:
-    radial-gradient(circle, var(--fg-accent) 0 16%, transparent 16.5%),
-    conic-gradient(from 20deg, transparent 0 18%, rgba(255, 255, 255, 0.1) 24%, transparent 30% 68%, rgba(255, 255, 255, 0.1) 74%, transparent 80%),
-    repeating-radial-gradient(circle, #16161a 0 4px, #26262c 4px 6px);
-}
+html[data-widget="now-playing"] .np-record { box-shadow: var(--fg-shadow); }
 html[data-widget="now-playing"] .np-meta { font-weight: 600; }
 html[data-widget="now-playing"] .np-title { font-weight: 500; letter-spacing: -0.02em; }
 html[data-widget="now-playing"] .np-unconfirmed { font-size: 0.85em; font-weight: 500; padding: 0.3em 0.8em; border-radius: 999px; background: var(--fg-surface-raised); }

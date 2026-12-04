@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-np-lyrics="off" data-np-sync="off">
+<html lang="en" data-np-lyrics="off" data-np-sync="off" data-np-spin="off">
 <head>
 <meta charset="utf-8">
 <title>Now Playing</title>
@@ -7,8 +7,18 @@
   /* Layout only. The record's look, fonts and colours come from the theme stylesheet. */
   body { display: flex; align-items: center; gap: 5vmin; padding: 5vmin; }
   .np-cover { position: relative; flex: none; height: 100%; aspect-ratio: 1; max-width: 45%; display: flex; align-items: center; justify-content: center; overflow: hidden; background: var(--fg-surface-raised); }
-  .np-record { width: 86%; aspect-ratio: 1; border-radius: 50%; }
+  /* The record is always there: muted vinyl in the theme's own colours with the album art as its label.
+     It turns at 33 1/3 while something is playing, on the card and fullscreen. */
+  .np-record { position: relative; width: 86%; aspect-ratio: 1; border-radius: 50%; overflow: hidden; background: color-mix(in oklab, var(--fg-text) 12%, var(--fg-surface-raised)); }
+  .np-grooves { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .np-grooves circle { fill: none; stroke: var(--fg-text); stroke-opacity: 0.08; stroke-width: 0.5; }
+  .np-record-label { position: absolute; inset: 31%; border-radius: 50%; overflow: hidden; background: color-mix(in oklab, var(--fg-accent) 28%, var(--fg-surface-raised)); }
+  .np-record-label::after { content: ""; position: absolute; inset: 0; background: var(--fg-surface-raised); opacity: 0.35; }   /* mutes the art */
   .np-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .np-spindle { position: absolute; inset: 48.6%; border-radius: 50%; background: var(--fg-surface); }
+  .np-sheen { position: absolute; width: 86%; aspect-ratio: 1; border-radius: 50%; pointer-events: none;
+    background: conic-gradient(from 30deg, transparent 0 14%, color-mix(in srgb, var(--fg-text) 7%, transparent) 20%, transparent 27% 64%, color-mix(in srgb, var(--fg-text) 7%, transparent) 70%, transparent 77%); }
+  html[data-np-spin="on"] .np-record { animation: np-spin 1.8s linear infinite; }
   .np-text { flex: 1; min-width: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: center; gap: 1.5vmin; }
   .np-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 0.8em; font-size: min(7vh, 3.2vw); color: var(--fg-accent); }
   .np-label { display: none; }
@@ -34,7 +44,7 @@
   html[data-np-lyrics="plain"] .np-line { opacity: 0.85; }
   [hidden] { display: none !important; }
 
-  /* Fullscreen: the record spins, with the track and recent plays beside it. */
+  /* Fullscreen: the record, with the track and recent plays beside it. */
   html[data-view="fullscreen"] body { gap: 5vw; padding: 7vh 4vw; }
   html[data-view="fullscreen"] .np-cover { max-width: none; }
   html[data-view="fullscreen"] .np-text { justify-content: flex-start; gap: 1.4vh; }
@@ -47,15 +57,18 @@
   html[data-view="fullscreen"] .np-recent { display: block; margin-top: auto; }
   html[data-view="fullscreen"][data-np-lyrics="synced"] .np-lyrics, html[data-view="fullscreen"][data-np-lyrics="plain"] .np-lyrics { display: block; }
   html[data-view="fullscreen"][data-np-lyrics="synced"] .np-recent, html[data-view="fullscreen"][data-np-lyrics="plain"] .np-recent { display: none; }
-  html[data-view="fullscreen"] .np-record { animation: np-spin 6s linear infinite; }
   @keyframes np-spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .np-record { animation: none !important; } .np-lines { transition: none; } }
 </style>
 </head>
 <body>
 <div class="np-cover">
-  <div class="np-record" role="img" aria-label="Record"></div>
-  <img class="np-art" alt="" hidden>
+  <div class="np-record" role="img" aria-label="Record">
+    <svg class="np-grooves" viewBox="0 0 200 200" aria-hidden="true"></svg>
+    <div class="np-record-label"><img class="np-art" alt="" hidden></div>
+    <div class="np-spindle"></div>
+  </div>
+  <div class="np-sheen"></div>
 </div>
 <div class="np-text">
   <div class="np-empty">Nothing played yet</div>
@@ -78,6 +91,25 @@
   Foreground.ready(function () {
     var el = function (name) { return document.querySelector(name); };
     var current = null;
+    var root = document.documentElement;
+    var SPIN_FOR_MS = 5 * 60 * 1000;  // like release_after: this long without a sound, the record stops
+    var heard = null;                 // performance.now() of the last sign that something is playing
+
+    (function grooves() {             // fine grooves from the edge to the label
+      var svg = el(".np-grooves");
+      for (var r = 93.9; r > 42; r -= 2.2) {
+        var circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        circle.setAttribute("cx", "100");
+        circle.setAttribute("cy", "100");
+        circle.setAttribute("r", r.toFixed(2));
+        svg.appendChild(circle);
+      }
+    })();
+
+    function spinning() {
+      var on = !!(current && current.track) && heard !== null && performance.now() - heard < SPIN_FOR_MS;
+      root.dataset.npSpin = on ? "on" : "off";
+    }
 
     function ago(playedAt) {
       var minutes = Math.max(0, Math.round((Date.now() / 1000 - playedAt) / 60));
@@ -133,12 +165,12 @@
         list.appendChild(item);
       });
       el(".np-recent").hidden = earlier.length === 0;
+      spinning();
     }
 
     el(".np-art").addEventListener("error", function () { this.hidden = true; });
 
     /* ---- lyrics ---- */
-    var root = document.documentElement;
     var FOLLOW_MS = 250;
     var POSITION_GOOD_FOR = 90;     // seconds a position is trusted without a newer one
     var VIEW_AT = 0.35;             // the current line sits this far down the lyrics area
@@ -215,12 +247,15 @@
       if (track !== playing) {      // a new track: its position is not known yet
         playing = track;
         anchor = null;
+        if (track) { heard = performance.now(); }
         loadLyrics();
       }
       draw(state);
     });
     Foreground.on("lyrics", loadLyrics);
     Foreground.on("audio", function (data) {
+      heard = performance.now();    // any sound, matched or not, means the record is still on
+      spinning();
       if (data && data.matched === true && typeof data.position === "number" && data.position >= 0) {
         anchor = { seconds: data.position, at: performance.now() };
         follow();
@@ -232,10 +267,15 @@
 
     Foreground.api("now").then(function (state) {
       playing = state.track ? state.track.title + "\n" + state.track.artist : null;
+      if (state.track) {            // a track that started a moment ago is still playing
+        var ago = Math.max(0, Date.now() - state.track.played_at * 1000);
+        if (ago < SPIN_FOR_MS) { heard = performance.now() - ago; }
+      }
       draw(state);
       loadLyrics();
     }).catch(function () {});
     setInterval(function () { if (current) { draw(current); } }, 60 * 1000);  // keep "min ago" fresh
+    setInterval(spinning, 10 * 1000);
   });
 </script>
 </body>

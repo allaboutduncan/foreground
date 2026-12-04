@@ -126,6 +126,18 @@ def test_track_list_lines_become_positions_and_titles_and_headings_are_skipped(c
     assert col[1].parse_tracks(None) == [] and col[1].parse_tracks(7) == []
 
 
+@pytest.mark.parametrize("tracks,position,expected", [
+    (TRACKS_A, "A2", {"track": 2, "tracks": 2}),
+    (TRACKS_A, "B1", {"track": 1, "tracks": 2}),
+    ("A1: a ()\nA2: b ()\nA3: c ()\nB1: d ()\n", "A3", {"track": 3, "tracks": 3}),
+    ("1: One ()\n2: Two ()\n3: Three ()\n", "2", {"track": 2, "tracks": 3}),
+    ("a1: Lower ()\nA2: Upper ()\n", "A2", {"track": 2, "tracks": 2}),
+    (TRACKS_A, "", None), (TRACKS_A, None, None), (TRACKS_A, "C1", None), ("", "A1", None),
+])
+def test_the_side_says_which_groove_the_track_is_and_how_many_there_are(col, tracks, position, expected):
+    assert col[1].side_of(col[1].parse_tracks(tracks), position) == expected
+
+
 @pytest.mark.parametrize("a,b", [
     ("Opening Number", "opening number"), ("Opening Number - Remastered 2011", "Opening Number"),
     ("Opening Number (Live)", "Opening Number"), ("Opening Number [Mono]", "Opening Number"),
@@ -391,7 +403,8 @@ def test_the_record_on_the_turntable_is_shown_as_soon_as_a_song_matches(col):
     play(c, "Second Song", album="First Album")
     current = state(c)["current"]
     assert current == {"album": "First Album", "artist": "The Examples", "cover": "https://codahosted.io/docs/x/blobs/cover.jpg",
-                       "plays": 4, "last_played": "2026-11-20", "title": "Second Song", "position": "A2", "counted": False}
+                       "plays": 4, "last_played": "2026-11-20", "title": "Second Song", "position": "A2",
+                       "side": {"track": 2, "tracks": 2}, "counted": False}
 
 
 def test_a_counted_play_shows_at_once_without_waiting_for_coda(col):

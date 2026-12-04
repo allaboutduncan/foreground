@@ -205,6 +205,9 @@ html[data-widget="stocks"] .stk-dot { border-radius: 0; }
 html[data-widget="collection"] .col-label, html[data-widget="collection"] .col-album, html[data-widget="collection"] .col-heading, html[data-widget="collection"] .col-list-title, html[data-widget="collection"] .col-plays, html[data-widget="collection"] .col-row-album { font-family: var(--fg-font-display); font-weight: 700; text-transform: uppercase; }
 html[data-widget="collection"] .col-label, html[data-widget="collection"] .col-heading, html[data-widget="collection"] .col-list-title { letter-spacing: 0.08em; }
 html[data-widget="collection"] .col-heading { color: var(--fg-accent); }
+html[data-widget="collection"] .col-record-count, html[data-widget="collection"] .col-record-unit { font-family: var(--fg-font-display); font-weight: 700; text-transform: uppercase; }
+html[data-widget="collection"] .col-record-count { font-size: 36cqh; }
+html[data-widget="collection"] .col-groove[data-state="current"] { stroke-opacity: 0.3; }
 html[data-widget="collection"] .col-album { font-size: min(16vh, 7.4vw); line-height: 0.95; }
 html[data-widget="collection"] .col-row-album { font-size: 1.15em; line-height: 1; }
 html[data-widget="collection"][data-view="fullscreen"] .col-label, html[data-widget="collection"][data-view="fullscreen"] .col-list-title { font-size: 4.2vh; }
@@ -215,13 +218,7 @@ html[data-widget="collection"][data-view="fullscreen"] .col-row { background: va
 
 html[data-widget="now-playing"] body { gap: 0; padding: 0; align-items: stretch; }
 html[data-widget="now-playing"] .np-cover { max-width: 50%; }
-html[data-widget="now-playing"] .np-record {
-  width: 88%;
-  background:
-    radial-gradient(circle, var(--fg-accent) 0 18%, transparent 18.5%),
-    conic-gradient(from 20deg, transparent 0 18%, rgba(255, 255, 255, 0.12) 24%, transparent 30% 68%, rgba(255, 255, 255, 0.12) 74%, transparent 80%),
-    repeating-radial-gradient(circle, #101010 0 4px, #262626 4px 6px);
-}
+html[data-widget="now-playing"] .np-record { width: 88%; }
 html[data-widget="now-playing"] .np-text { justify-content: flex-start; gap: 2vh; padding: 8vh 4vw; }
 html[data-widget="now-playing"] .np-meta { font-family: var(--fg-font-display); font-weight: 700; font-size: min(7.6vh, 2.8vw); letter-spacing: 0.08em; text-transform: uppercase; }
 html[data-widget="now-playing"] .np-title { font-family: var(--fg-font-display); font-weight: 700; font-size: min(33vh, 9vw); line-height: 0.9; text-transform: uppercase; }
