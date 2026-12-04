@@ -222,6 +222,7 @@ html[data-widget="now-playing"][data-np-image="combo"] .np-sleeve { border: 1px 
 html[data-widget="now-playing"] .np-meta { font-family: var(--fg-font-mono); font-size: min(5.2vh, 2.4vw); letter-spacing: 0.1em; text-transform: uppercase; }
 html[data-widget="now-playing"] .np-title { letter-spacing: -0.01em; font-size: min(14vh, 6vw); }
 html[data-widget="now-playing"] .np-artist { font-size: min(8.3vh, 3.6vw); }
+html[data-widget="now-playing"] .np-credit { font-family: var(--fg-font-mono); font-size: min(4.6vh, 2.2vw); letter-spacing: 0.06em; text-transform: uppercase; }
 html[data-widget="now-playing"] .np-unconfirmed { padding: 0.15em 0.6em; border: 1px dashed var(--fg-text-muted); border-radius: 2px; }
 html[data-widget="now-playing"] .np-history-title { margin: 0; padding: 1.7vh 2.8vw; border-top: 1px solid var(--fg-border); font-family: var(--fg-font-mono); font-size: 2.2vh; letter-spacing: 0.1em; text-transform: uppercase; }
 html[data-widget="now-playing"] .np-history li { padding: 1.9vh 2.8vw; border-top: 1px solid var(--fg-border); }
@@ -236,6 +237,7 @@ html[data-widget="now-playing"][data-view="fullscreen"] .np-text { gap: 0; }
 html[data-widget="now-playing"][data-view="fullscreen"] .np-meta { padding: 4.4vh 2.8vw 1.4vh; font-size: 2.5vh; }
 html[data-widget="now-playing"][data-view="fullscreen"] .np-title { padding: 0 2.8vw; font-size: min(10.5vh, 6vw); line-height: 1; letter-spacing: -0.02em; }
 html[data-widget="now-playing"][data-view="fullscreen"] .np-artist { padding: 1.4vh 2.8vw 0; font-size: 5vh; }
+html[data-widget="now-playing"][data-view="fullscreen"] .np-credit { padding: 1vh 2.8vw 0; font-size: 2.6vh; }
 html[data-widget="now-playing"][data-view="fullscreen"] .np-album { padding: 0.8vh 2.8vw 0; }
 html[data-widget="now-playing"][data-view="fullscreen"] .np-empty { padding: 4.4vh 2.8vw; }
 
