@@ -17,9 +17,4 @@ services:
       FOREGROUND_APPEARANCE: dark     # dark, light or auto
       # Your time zone, used by widgets that take the screen on a schedule. Example: America/Chicago
       TZ: UTC
-      # The Lights widget's MQTT broker, where govee2mqtt announces your lights. Leave out to not use it.
-      # GOVEE_MQTT_HOST: 192.168.1.10
-      # GOVEE_MQTT_PORT: "1883"
-      # GOVEE_MQTT_USER: mqtt_user
-      # GOVEE_MQTT_PASSWORD: change-me
     restart: unless-stopped

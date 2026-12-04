@@ -206,8 +206,13 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
   2026-12-02, where reading the collection, matching, covers and logging rows were reported working.
 - `ctx.read(widget_id, path)` reads another widget's `GET` route in process (through `app.test_client()`,
   kept on `registry.app`); `None` on an error status. `lights` uses it to follow spotify, jellyfin and lastfm.
-- `lights` colours MQTT lights from the cover of what plays. Broker from `GOVEE_MQTT_HOST`, `_PORT`, `_USER`,
-  `_PASSWORD`, `_DISCOVERY_PREFIX` in the environment, never a page. Lights come from Home Assistant discovery
+- `lights` colours MQTT lights from the cover of what plays. The broker is entered on its control panel
+  (`GET`/`POST /broker`, `POST /broker/test`) and kept in `data/lights/broker.json` (mode 600); an empty host
+  there means no broker. Like the Home Assistant token, the password is never sent to a page (`password_set`
+  only), an empty one keeps the stored one, and a changed host drops it. Without that file, `GOVEE_MQTT_HOST`,
+  `_PORT`, `_USER`, `_PASSWORD`, `_DISCOVERY_PREFIX` from the environment are used (Phillip's compose edits
+  kept conflicting on pull, so they left docker-compose.yml). Every tick compares the broker in use with the
+  one wanted and reconnects when they differ; callbacks from an old client are ignored. Lights come from Home Assistant discovery
   (`<prefix>/light/+/config`, JSON schema, RGB, with a state topic; optimistic ones such as govee2mqtt's
   segments are left out). govee2mqtt retains neither configs nor states, so on connecting the backend
   publishes `online` to `<prefix>/status`, and asks again (every 10 s, 3 times) while a light's state is
@@ -261,6 +266,8 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - A stocks symbol Yahoo answers 404 for is "No quote" for `refresh_minutes`, even if it had a price before.
 - The stocks page's own once-a-minute refresh has no browser test (the stale test reloads the page).
 - A Yahoo answer without `meta.symbol` counts as unavailable, though the configured symbol would do.
+- Lights: the broker routes have no login, like the control page; anyone on the network can point the
+  widget at another broker (without the stored password).
 - Lights: publishing `online` to `homeassistant/status` makes every discovery integration on the broker announce
   again, not only govee2mqtt.
 - Lights: a fade sends four commands a second per light; a light govee2mqtt can only reach through Govee's cloud

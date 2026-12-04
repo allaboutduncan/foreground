@@ -2,8 +2,9 @@
 
 Lights are reached over MQTT. They are found through Home Assistant MQTT discovery, as govee2mqtt
 announces them (any light in Home Assistant's JSON schema with RGB colour works the same way), and
-they are told what to do with JSON commands on their command topics. The broker comes from the
-environment, never from a page:
+they are told what to do with JSON commands on their command topics. The broker is entered on the
+widget's panel on the control page and kept in data/lights/broker.json; its password is never sent
+back to a page. Without that file, these environment variables are read instead:
 
   GOVEE_MQTT_HOST, GOVEE_MQTT_PORT (1883), GOVEE_MQTT_USER, GOVEE_MQTT_PASSWORD,
   GOVEE_MQTT_DISCOVERY_PREFIX (homeassistant)
@@ -61,6 +62,7 @@ ASKS_PER_CONNECTION = 3
 COVER_RETRY_AFTER = 60       # seconds before a cover that could not be read is tried again
 KEPT_COVERS = 64
 MAX_CHOSEN = 100
+TEST_SECONDS = 6             # how long a connection test waits for the broker
 USER_AGENT = "Foreground (https://github.com/allaboutduncan/foreground)"
 
 # Colour picking.
@@ -218,7 +220,10 @@ def setup(ctx):
     seen = {}         # source -> (what it plays, since when)
     heard = {"at": None}
     covers = OrderedDict()   # url -> {"color", "how"} or {"failed_at"}
-    link = {"client": None, "connected": False, "error": None, "subscribed": set(), "shown": None, "asked_at": None, "asks": 0}
+    link = {"client": None, "connected": False, "error": None, "subscribed": set(), "shown": None, "asked_at": None, "asks": 0,
+            "broker": None, "signature": None}
+    broker_path = ctx.data_dir / "broker.json"
+    connecting = threading.Lock()
 
     def read_json(path, default):
         try:
@@ -241,7 +246,7 @@ def setup(ctx):
 
     # -- the broker ----------------------------------------------------------------------------
 
-    def broker() -> dict | None:
+    def from_environment() -> dict | None:
         host = (environ.get("GOVEE_MQTT_HOST") or "").strip()
         if not host:
             return None
@@ -254,10 +259,26 @@ def setup(ctx):
             "user": (environ.get("GOVEE_MQTT_USER") or "").strip() or None,
             "password": environ.get("GOVEE_MQTT_PASSWORD") or None,
             "prefix": (environ.get("GOVEE_MQTT_DISCOVERY_PREFIX") or "homeassistant").strip().strip("/") or "homeassistant",
+            "from": "environment",
         }
 
-    settings_of_broker = broker()
-    prefix = settings_of_broker["prefix"] if settings_of_broker else "homeassistant"
+    def stored() -> dict | None:
+        """What the panel saved: a dict (host may be empty, meaning no broker), or None when nothing was saved."""
+        saved_broker = read_json(broker_path, None)
+        if not isinstance(saved_broker, dict):
+            return None
+        cleaned, problem = clean_broker(saved_broker, None)
+        return None if problem else cleaned
+
+    def broker() -> dict | None:
+        """The broker to use: the panel's, else the environment's. None when there is none."""
+        saved_broker = stored()
+        if saved_broker is not None:
+            return {**saved_broker, "from": "panel"} if saved_broker["host"] else None
+        return from_environment()
+
+    def prefix() -> str:
+        return (link["broker"] or {}).get("prefix") or "homeassistant"
 
     def publish(topic: str, payload) -> None:
         client = link["client"]
@@ -276,7 +297,7 @@ def setup(ctx):
         if not link["connected"]:
             return False
         link.update(asked_at=clock(), asks=link["asks"] + 1)
-        publish(f"{prefix}/status", "online")
+        publish(f"{prefix()}/status", "online")
         return True
 
     def ask_again_if_states_are_missing() -> None:
@@ -289,18 +310,22 @@ def setup(ctx):
         ask_for_lights()
 
     def on_connect(client, userdata, flags, reason_code, properties=None):
+        if client is not link["client"]:   # a client for a broker no longer used
+            return
         if getattr(reason_code, "is_failure", False):
             with lock:
                 link.update(connected=False, error=f"The broker refused the connection: {reason_code}")
             return
         with lock:
             link.update(connected=True, error=None, subscribed=set(), asks=0)
-            client.subscribe(f"{prefix}/light/+/config")
+            client.subscribe(f"{prefix()}/light/+/config")
             for light in list(lights.values()):
                 subscribe_light(light)
         ask_for_lights()   # govee2mqtt does not retain configs or states
 
     def on_disconnect(client, userdata, flags, reason_code, properties=None):
+        if client is not link["client"]:
+            return
         with lock:
             link["connected"] = False
             if getattr(reason_code, "is_failure", True) and not link["error"]:
@@ -314,6 +339,8 @@ def setup(ctx):
             ctx.log.warning("could not save the list of lights")
 
     def on_message(client, userdata, message):
+        if client is not link["client"]:
+            return
         try:
             handle(message.topic, message.payload)
         except Exception:  # one odd message must not stop the client's thread
@@ -322,7 +349,7 @@ def setup(ctx):
     def handle(topic: str, payload: bytes) -> None:
         parts = topic.split("/")
         with lock:
-            if topic.startswith(f"{prefix}/light/") and parts[-1] == "config":
+            if topic.startswith(f"{prefix()}/light/") and parts[-1] == "config":
                 found = parse_config(payload) if payload else None
                 unique = None
                 if found is None and payload:
@@ -353,8 +380,16 @@ def setup(ctx):
                 if topic == light.get("availability"):
                     light["available"] = text == light.get("online", "online")
 
-    def connect() -> None:
-        if settings_of_broker is None:
+    def signature(settings: dict | None):
+        return None if settings is None else tuple(settings.get(k) for k in ("host", "port", "user", "password", "prefix"))
+
+    def configure(client, settings: dict) -> None:
+        if settings["user"]:
+            client.username_pw_set(settings["user"], settings["password"])
+
+    def connect(settings: dict | None) -> None:
+        link.update(broker=settings, signature=signature(settings), connected=False, error=None, subscribed=set(), asks=0)
+        if settings is None:
             return
         try:
             client = make_client(f"foreground-lights-{uuid.uuid4().hex[:8]}")
@@ -362,19 +397,104 @@ def setup(ctx):
             link["error"] = "The paho-mqtt package is not installed"
             ctx.log.error("lights: the paho-mqtt package is not installed")
             return
-        if settings_of_broker["user"]:
-            client.username_pw_set(settings_of_broker["user"], settings_of_broker["password"])
+        configure(client, settings)
         client.on_connect = on_connect
         client.on_disconnect = on_disconnect
         client.on_message = on_message
         client.reconnect_delay_set(1, 30)
         link["client"] = client
         try:
-            client.connect_async(settings_of_broker["host"], settings_of_broker["port"], keepalive=60)
+            client.connect_async(settings["host"], settings["port"], keepalive=60)
             client.loop_start()
         except Exception as exc:  # a name that cannot be looked up, and the like: the loop keeps trying
             link["error"] = f"{type(exc).__name__}: {exc}"
             ctx.log.warning("lights: could not reach the broker: %s", exc)
+
+    def disconnect() -> None:
+        client, link["client"] = link["client"], None
+        if client is not None:
+            try:
+                client.disconnect()
+                client.loop_stop()
+            except Exception:  # it was going away anyway
+                pass
+
+    def follow_broker() -> None:
+        """Connect to the broker in use, and again whenever it is changed."""
+        with connecting:
+            settings = broker()
+            if signature(settings) == link["signature"] and (settings is None or link["client"] is not None or link["error"]):
+                return
+            disconnect()
+            connect(settings)
+
+    def clean_broker(body: dict, before: dict | None):
+        """(broker, None) from what a page sent, or (None, problem). An empty password keeps the stored one
+        while the host is unchanged, so a page never needs it, and a new host cannot be sent the old one."""
+        host = body.get("host", "")
+        host = host.strip() if isinstance(host, str) else None
+        if host is None or len(host) > 253 or any(c.isspace() or c in "/@" for c in host):
+            return None, "The host must be a name or an address, such as 192.168.1.10"
+        port = body.get("port", 1883)
+        if isinstance(port, str) and port.strip().isdigit():
+            port = int(port.strip())
+        if port in ("", None):
+            port = 1883
+        if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
+            return None, "The port must be a number from 1 to 65535"
+        user, password, topic = body.get("user") or "", body.get("password") or "", body.get("prefix") or "homeassistant"
+        if not all(isinstance(v, str) for v in (user, password, topic)) or len(user) > 200 or len(password) > 500:
+            return None, "The user and password must be text"
+        topic = topic.strip().strip("/") or "homeassistant"
+        if len(topic) > 100 or any(c in topic for c in "+#") or any(c.isspace() for c in topic):
+            return None, "The discovery prefix must be a topic such as homeassistant"
+        if not password and before and before.get("password") and before.get("host") == host:
+            password = before["password"]
+        return {"host": host, "port": port, "user": user.strip() or None, "password": password or None, "prefix": topic}, None
+
+    def broker_view() -> dict:
+        settings = broker()
+        return {
+            "host": settings["host"] if settings else "",
+            "port": settings["port"] if settings else 1883,
+            "user": (settings or {}).get("user") or "",
+            "password_set": bool(settings and settings.get("password")),
+            "prefix": settings["prefix"] if settings else "homeassistant",
+            "from": settings["from"] if settings else None,
+        }
+
+    def try_broker(settings: dict) -> dict:
+        """Connect once with these settings and say how it went. Nothing is subscribed or sent."""
+        try:
+            client = make_client(f"foreground-lights-test-{uuid.uuid4().hex[:8]}")
+        except ImportError:
+            return {"ok": False, "message": "The paho-mqtt package is not installed"}
+        configure(client, settings)
+        answered, answer = threading.Event(), {}
+
+        def connected(c, userdata, flags, reason_code, properties=None):
+            answer["code"] = reason_code
+            answered.set()
+
+        client.on_connect = connected
+        try:
+            client.connect(settings["host"], settings["port"], keepalive=10)
+            client.loop_start()
+            answered.wait(TEST_SECONDS)
+        except Exception as exc:  # refused, unknown name, unreachable
+            return {"ok": False, "message": f"Could not reach {settings['host']}:{settings['port']} ({type(exc).__name__}: {exc})"}
+        finally:
+            try:
+                client.disconnect()
+                client.loop_stop()
+            except Exception:
+                pass
+        code = answer.get("code")
+        if code is None:
+            return {"ok": False, "message": f"{settings['host']}:{settings['port']} did not answer as an MQTT broker"}
+        if getattr(code, "is_failure", False):
+            return {"ok": False, "message": f"The broker refused the connection: {code}"}
+        return {"ok": True, "message": f"Connected to {settings['host']}:{settings['port']}"}
 
     # -- what is playing -----------------------------------------------------------------------
 
@@ -459,7 +579,7 @@ def setup(ctx):
         settings = ctx.settings()
         now = clock()
         # Without a broker or with sync off there is nothing to drive: other widgets are not asked.
-        found = playing_now(settings, now) if settings_of_broker is not None and choices["enabled"] else None
+        found = playing_now(settings, now) if link["broker"] is not None and choices["enabled"] else None
         coloured = colour_of(found["cover"]) if found and found["cover"] else None
         targets, restores = {}, {}
         with lock:
@@ -524,7 +644,7 @@ def setup(ctx):
             listed = sorted(lights.values(), key=lambda light: (light["name"].casefold(), light["id"]))
             colour = sync["color"]
             return {
-                "broker": {"configured": settings_of_broker is not None, "connected": link["connected"], "error": link["error"]},
+                "broker": {"configured": link["broker"] is not None, "connected": link["connected"], "error": link["error"]},
                 "enabled": choices["enabled"],
                 "playing": sync["source"] is not None,
                 "source": sync["source"],
@@ -553,6 +673,7 @@ def setup(ctx):
         if not busy.acquire(blocking=False):
             return
         try:
+            follow_broker()
             ask_again_if_states_are_missing()
             _tick()
         except Exception:
@@ -600,11 +721,41 @@ def setup(ctx):
     def find():
         return jsonify({"asked": ask_for_lights()})
 
+    @ctx.blueprint.get("/broker")
+    def get_broker():
+        return jsonify(broker_view())
+
+    def sent_broker():
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict):
+            return None, "Send a JSON object"
+        return clean_broker(body, broker())
+
+    @ctx.blueprint.post("/broker")
+    def save_broker():
+        settings, problem = sent_broker()
+        if problem:
+            return jsonify({"error": problem}), 400
+        try:
+            broker_path.write_text(json.dumps(settings))
+            broker_path.chmod(0o600)
+        except OSError as exc:
+            return jsonify({"error": f"Could not save: {exc}"}), 500
+        follow_broker()
+        spawn(tick)
+        return jsonify({**broker_view(), "state": view()})
+
+    @ctx.blueprint.post("/broker/test")
+    def test_broker():
+        settings, problem = sent_broker()
+        if problem:
+            return jsonify({"ok": False, "message": problem}), 400
+        if not settings["host"]:
+            return jsonify({"ok": False, "message": "Enter the broker's address first"}), 400
+        return jsonify(try_broker(settings))
+
     def shutdown() -> None:
-        client = link["client"]
-        if client is not None:
-            client.loop_stop()
-            client.disconnect()
+        disconnect()
 
     globals().update(tick_now=tick, shutdown_now=shutdown, handle_now=handle)
-    connect()
+    follow_broker()

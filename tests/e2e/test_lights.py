@@ -113,3 +113,34 @@ def test_without_a_broker_the_card_says_so(page, make_live, monkeypatch):
     page.goto(live.url)
     expect(card(page).locator(".lt-word")).to_have_text("Not set up")
     expect(card(page).locator("html")).to_have_attribute("data-lights", "unset")
+
+
+def test_the_broker_is_entered_tested_and_saved_on_the_panel(page, make_live, monkeypatch):
+    monkeypatch.delenv("GOVEE_MQTT_HOST", raising=False)
+    broker = FakeBroker(credentials=("mqtt_user", "s3cret"))
+    FakeGovee(broker, LIGHTS)
+    try:
+        live = make_live(config_text=CONFIG.replace("__THEME__", "dusk"), widget_dirs=[PACKAGE_DIR / "widgets"])
+        page.goto(f"{live.url}/control")
+        panel = page.frame_locator('.fg-control-panel[data-widget="lights"]')
+        expect(panel.locator(".lt-panel-note")).to_have_text("No MQTT broker is set up. Enter it below.")
+        panel.get_by_label("Host").fill("127.0.0.1")
+        panel.get_by_label("Port").fill(str(broker.port))
+        panel.get_by_label("User").fill("mqtt_user")
+        panel.get_by_label("Password").fill("wrong")
+        panel.get_by_role("button", name="Test connection").click()
+        expect(panel.locator(".lt-panel-broker-note")).to_contain_text("refused")
+        expect(panel.locator(".lt-panel-broker-note")).to_have_attribute("data-kind", "bad")
+        panel.get_by_label("Password").fill("s3cret")
+        panel.get_by_role("button", name="Test connection").click()
+        expect(panel.locator(".lt-panel-broker-note")).to_have_text(f"Connected to 127.0.0.1:{broker.port}")
+        panel.get_by_role("button", name="Save").click()
+        expect(panel.get_by_label("Floor Lamp")).to_be_visible(timeout=30000)
+        expect(panel.get_by_label("Password")).to_have_value("")
+        expect(panel.get_by_label("Password")).to_have_attribute("placeholder", "Saved")
+        assert "s3cret" not in requests.get(f"{live.url}/api/widgets/lights/broker", timeout=5).text
+        page.goto(live.url)
+        expect(card(page).locator(".lt-word")).to_have_text("Waiting for music")
+    finally:
+        sys.modules["foreground_widget_lights"].shutdown_now()
+        broker.close()
