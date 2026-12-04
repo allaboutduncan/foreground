@@ -34,9 +34,10 @@
   html[data-col-state="playing"] .col-now .col-record { animation: col-spin 1.8s linear infinite; }
 
   /* A record is playing: the record, and what the collection knows about it. */
-  .col-now { display: none; flex: 1; min-height: 0; align-items: center; gap: 6vmin; }
+  .col-now { display: none; flex: 1; min-height: 0; align-items: center; gap: 6vmin; container-type: size; }
   html[data-col-state="playing"] .col-now { display: flex; }
-  .col-cover { height: 100%; max-width: 42%; }
+  /* Sized from whichever of height and width runs out first, so the record stays round on any card. */
+  .col-cover { width: min(100cqh, 42cqw); }
   .col-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1.6vmin; }
   .col-label { font-size: min(6vh, 3.4vw); color: var(--fg-accent); }
   .col-album { font-size: min(12vh, 5.6vw); font-weight: 600; line-height: 1.1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
@@ -48,9 +49,9 @@
   .col-last:empty { display: none; }
 
   /* Nothing is playing: the record at rest with the size of the collection on its label, and the lists. */
-  .col-idle { display: none; flex: 1; min-height: 0; align-items: center; gap: 10vmin; }   /* room for the parked arm */
+  .col-idle { display: none; flex: 1; min-height: 0; align-items: center; gap: 10vmin; container-type: size; }   /* room for the parked arm */
   html[data-col-state="idle"] .col-idle, html[data-col-state="empty"] .col-idle { display: flex; }
-  .col-idle-record { height: 80%; max-width: 34%; }
+  .col-idle-record { width: min(80cqh, 34cqw); }
   .col-idle-main { flex: 1; min-width: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: center; gap: 3vmin; }
   .col-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1em; }
   .col-heading { font-size: min(7vh, 4.4vw); color: var(--fg-text-muted); white-space: nowrap; }

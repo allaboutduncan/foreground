@@ -2,6 +2,8 @@
 import json
 import time
 
+import requests
+
 from playwright.sync_api import expect
 
 from tests.e2e.test_collection import frame as collection_frame, live_collection  # noqa: F401  (fixture)
@@ -101,3 +103,35 @@ def test_a_sound_with_no_track_shown_does_not_start_the_record(page, live_lyrics
     live.post("audio", {"matched": False})
     page.wait_for_timeout(500)
     expect(f.locator("html")).to_have_attribute("data-np-spin", "off")
+
+
+NARROW = ("widgets:\n  - {id: now-playing, col: 1, row: 1}\n"
+          "  - {id: collection, col: 2, row: 1, settings: %s}\n"
+          "  - {id: clock, col: 3, row: 1}\n  - {id: clock, col: 4, row: 1}\n")
+
+
+def roundness(locator):
+    box = locator.bounding_box()
+    return box["width"] / box["height"]
+
+
+def test_the_record_stays_round_on_a_card_one_column_wide(page, make_live):
+    import sys
+    from foreground import PACKAGE_DIR
+    from tests.test_widget_collection import DOC, Coda
+    live = make_live(config_text=NARROW % json.dumps({"api_token": "t0ken", "doc": DOC}), widget_dirs=[PACKAGE_DIR / "widgets"])
+    module = sys.modules["foreground_widget_collection"]
+    module.opener = Coda()
+    module.spawn = lambda work: work()
+    module.tick()
+    page.set_viewport_size({"width": 1600, "height": 900})
+    page.goto(live.url)
+    f = collection_frame(page)
+    expect(f.locator("html")).to_have_attribute("data-col-state", "idle")
+    assert abs(roundness(f.locator(".col-idle .col-record")) - 1) < 0.02
+    requests.post(f"{live.url}/api/events/now-playing", json={"event": "track", "data": {"title": "Opening Number", "artist": "The Examples", "album": "First Album"}},
+                  headers={"Authorization": "Bearer secret"}, timeout=5).raise_for_status()
+    requests.post(f"{live.url}/api/control/dismiss", json={"instance_id": "now-playing"}, timeout=5)
+    expect(f.locator("html")).to_have_attribute("data-col-state", "playing", timeout=3000)
+    assert abs(roundness(f.locator(".col-now .col-record")) - 1) < 0.02
+    assert abs(roundness(np_frame(page).locator(".np-record")) - 1) < 0.02
