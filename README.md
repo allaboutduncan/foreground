@@ -143,7 +143,7 @@ widgets:
 | `collection` | Your record collection, kept in a Coda doc. Matches each song the record player identifies to the record it is on, logs every song to Coda, and counts plays. Shows the record on the turntable with its play count, or your recently and most played records. See [Record collection](#record-collection). | `api_token`, `doc`, `records_table`, `songs_table`, `key_column`, `session_hours`, `songs_for_play`, `show` |
 | `now-playing` | The last recognized track (credits such as `(feat. ...)` or `- 2011 Remaster` shown on their own small line, and a long title shrunk to two lines), on a muted record with the album art as its label, turning while something plays. Fullscreen, `record_image` picks what stands beside the track: `spinning` (the record), `cover` (the album art, as before the record) or `combo` (the album art with the record sliding out of its right side). Goes fullscreen when audio is detected and returns after 5 minutes of silence. Can show the track's lyrics when fullscreen; see [Lyrics](#lyrics). | `history_size`, `unconfirmed_after`, `lyrics`, `record_image` |
 | `status` | Shown as **Focus**. Busy, in a meeting, a status of your own, a timer, or free. Goes fullscreen when you are busy, in a meeting, or have set a status. See [Focus](#focus). | `busy_entity`, `busy_match`, `busy_states`, `meeting_calendars`, `focus_keywords`, `lost_contact_seconds` |
-| `lights` | Colours your lights to match the cover of what is playing (record player, Spotify, Jellyfin or Last.fm), and puts them back when the music stops. The card shows the colour and which track it came from; lights are picked on the control page. Needs an MQTT broker with [govee2mqtt](https://github.com/wez/govee2mqtt). See [Lights](#lights). | `sources`, `fade_seconds`, `idle_seconds` |
+| `lights` | Colours your lights to match the cover of what is playing (record player, Spotify, Jellyfin or Last.fm), and puts them back when the music stops. The card shows the colour and which track it came from; the broker and the lights are set on the settings page. Needs an MQTT broker with [govee2mqtt](https://github.com/wez/govee2mqtt). See [Lights](#lights). | `sync`, `lights`, `sources`, `fade_seconds`, `idle_seconds` |
 | `iframe` | Any http or https page | `url` (required), `refresh`, `title` |
 | `stream` | A camera or video from an address: an MJPEG stream, a snapshot reloaded on a timer, or a video the browser can play. Shows "No signal" and retries every 10 seconds when it cannot be loaded. | `url` (required), `kind` (`auto`, `image` or `video`), `fit` (`contain` or `cover`), `refresh`, `title` |
 | `slideshow` | Images from `data/slideshow/images` | `folder`, `interval`, `shuffle` |
@@ -463,7 +463,7 @@ The `lights` widget colours lights to match the album cover of whatever is playi
 
 ![The Lights card in the Dusk theme, as a wide and a tall card](docs/images/lights-dusk.png)
 
-![Picking the lights on the control page](docs/images/lights-panel.png)
+![The MQTT broker and the Lights widget's settings on the settings page](docs/images/lights-settings.png)
 
 **What it does**
 
@@ -479,11 +479,11 @@ The `lights` widget colours lights to match the album cover of whatever is playi
 
 1. Run [govee2mqtt](https://github.com/wez/govee2mqtt) against your MQTT broker (as a Home Assistant add-on or a container), and check your lights show up in Home Assistant.
 2. **Prefer LAN control.** In the Govee Home app, open each light's settings and switch on **LAN Control**. govee2mqtt then uses the LAN for that light on its own and falls back to Govee's cloud only when it must; the cloud is slower and rate limited, which a fade (four commands a second) can run into. govee2mqtt needs UDP ports 4001 to 4003 to reach the lights, so run its container with host networking. If you cannot turn on LAN control, set `fade_seconds` to 0 so each change is one command.
-3. Open the control page (`/control`). Under **Lights**, in **MQTT broker**, enter the broker's host, port, user and password, press **Test connection**, then **Save**. Foreground connects at once; no restart is needed. The settings are kept on the server in `data/lights/broker.json`. The password is never sent back to a page: the field shows only that one is stored, and leaving it empty keeps it. A changed host needs the password typed again, so nobody on the network can have it sent to a server of their own.
-4. Above that, tick the lights to sync. The list fills itself from the broker; **Find lights** asks for it again. The tick box at the top switches syncing on and off.
+3. Open the settings page (`/settings`). Under **MQTT broker**, enter the broker's address (such as `192.168.1.10`, or `192.168.1.10:1884` for a port other than 1883), user and password, press **Test connection**, then **Save**. Foreground connects at once; no restart is needed. The broker is kept under `connections:` in `foreground.yaml`. The password is never sent back to a page: the field shows only that one is stored, and leaving it empty keeps it. A changed address needs the password typed again, so nobody on the network can have it sent to a server of their own.
+4. In the **Lights** widget's settings on the same page, tick the lights to sync under **Lights to sync**, then **Save**. The list comes from the broker; if it is empty, wait a few seconds and open it again. **Match the lights to the cover** switches syncing on and off.
 5. Optionally place the card: `- {id: lights, col: 1, row: 1}`.
 
-Older setups can give the broker as `GOVEE_MQTT_HOST`, `GOVEE_MQTT_PORT`, `GOVEE_MQTT_USER`, `GOVEE_MQTT_PASSWORD` and `GOVEE_MQTT_DISCOVERY_PREFIX` in the container's environment. They are read only until a broker is saved on the control page.
+Older setups can give the broker as `GOVEE_MQTT_HOST`, `GOVEE_MQTT_PORT`, `GOVEE_MQTT_USER`, `GOVEE_MQTT_PASSWORD` and `GOVEE_MQTT_DISCOVERY_PREFIX` in the container's environment. They are read only while no broker is saved on the settings page. Anything saved on the control page's old Lights panel (before this moved to the settings page) is no longer read: enter the broker and tick the lights again.
 
 On connecting, Foreground publishes `online` to `homeassistant/status`, as Home Assistant does when it starts. That makes govee2mqtt announce its lights and their state again, because it does not keep them on the broker. Other integrations that watch that topic, such as Zigbee2MQTT, announce theirs again too, which is harmless.
 

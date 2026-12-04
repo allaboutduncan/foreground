@@ -326,9 +326,24 @@
     return entityLists[domain];
   }
 
-  /* A setting whose manifest says format: "entity:<domain>". A drop-down of tick boxes when Home
-     Assistant can be asked; otherwise the ids are typed, with a line saying why. */
+  var optionLists = {};   // widget/path -> promise of { ok, entities, error }, from the widget's own backend
+
+  function optionList(widgetId, path) {
+    var key = widgetId + "/" + path;
+    if (!optionLists[key]) {
+      optionLists[key] = fetch("/api/widgets/" + encodeURIComponent(widgetId) + "/" + path, { cache: "no-store" })
+        .then(function (response) { return response.json(); })
+        .catch(function () { return { ok: false, entities: [], error: "Could not reach Foreground." }; });
+    }
+    return optionLists[key];
+  }
+
+  /* A setting whose manifest says format: "entity:<domain>" (ticked from Home Assistant) or
+     "options:<path>" (ticked from what the widget's backend lists at that path). A drop-down of tick
+     boxes when the list can be had; otherwise the ids are typed, with a line saying why. */
   function buildEntityField(entry, spec) {
+    var own = spec.format.indexOf("options:") === 0;
+    var source = own ? "the widget" : "Home Assistant";
     var field = make("div", "fg-settings-field");
     field.dataset.setting = spec.key;
     var caption = spec.label || spec.key;
@@ -356,7 +371,7 @@
       var names = {};
       entities.forEach(function (entity) { names[entity.id] = entity.name; });
       var offered = entities.slice();
-      chosen().forEach(function (id) {   // chosen earlier and gone from Home Assistant: still shown, so it can be unticked
+      chosen().forEach(function (id) {   // chosen earlier and gone from the list: still shown, so it can be unticked
         if (!names.hasOwnProperty(id)) { offered.push({ id: id, name: id, missing: true }); }
       });
 
@@ -388,10 +403,10 @@
         });
         option.appendChild(box);
         option.appendChild(make("span", "fg-settings-pick-name", entity.name));
-        option.appendChild(make("span", "fg-settings-pick-id", entity.missing ? "not in Home Assistant" : entity.id));
+        option.appendChild(make("span", "fg-settings-pick-id", entity.missing ? (own ? "not found now" : "not in " + source) : (entity.detail || entity.id)));
         options.appendChild(option);
       });
-      if (!offered.length) { options.appendChild(make("div", "fg-settings-help", "Home Assistant has none.")); }
+      if (!offered.length) { options.appendChild(make("div", "fg-settings-help", own ? "None found yet." : "Home Assistant has none.")); }
       describe();
 
       body.textContent = "";
@@ -400,15 +415,17 @@
     }
 
     body.appendChild(make("div", "fg-settings-pick-caption", caption));
-    body.appendChild(make("div", "fg-settings-help", "Asking Home Assistant…"));   // nothing to type into yet: it would be replaced
-    entityList(spec.format.slice("entity:".length)).then(function (result) {
-      if (result.ok) { picker(result.entities); } else { typed(result.error || "Home Assistant could not be asked."); }
+    body.appendChild(make("div", "fg-settings-help", "Asking " + source + "…"));   // nothing to type into yet: it would be replaced
+    var asked = own ? optionList(entry.widget_id, spec.format.slice("options:".length))
+                    : entityList(spec.format.slice("entity:".length));
+    asked.then(function (result) {
+      if (result.ok) { picker(result.entities); } else { typed(result.error || source + " could not be asked."); }
     });
     return field;
   }
 
   function buildField(entry, spec) {
-    if (spec.type === "list" && /^entity:[a-z0-9_]+$/.test(spec.format || "")) { return buildEntityField(entry, spec); }
+    if (spec.type === "list" && /^(entity:[a-z0-9_]+|options:[A-Za-z0-9_\/-]+)$/.test(spec.format || "")) { return buildEntityField(entry, spec); }
     var value = entry.settings[spec.key];
     var field = make("div", "fg-settings-field");
     field.dataset.setting = spec.key;
@@ -491,7 +508,7 @@
 
   function isSetUp(connection) {
     return connection.fields.every(function (field) {
-      if (typed[connection.id][field.key]) { return true; }
+      if (typed[connection.id][field.key] || !field.required) { return true; }
       return field.secret && field.set && !addressChanged(connection);
     });
   }
@@ -823,6 +840,7 @@
     var openConnection = isConnection(selected) ? selected.id : null;
     connections = view.connections;
     entityLists = {};   // the connection may have just been saved: ask Home Assistant again
+    optionLists = {};   // and widgets, whose lists can depend on a connection too
     typed = {};
     connections.forEach(function (connection) {
       typed[connection.id] = {};

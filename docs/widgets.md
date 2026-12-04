@@ -61,7 +61,7 @@ Each setting may also carry these optional fields. They shape its field on the s
 | `help` | One line of guidance under the field |
 | `choices` | A list of allowed values. The field becomes a drop-down, and any other value makes the placement invalid. |
 | `secret` | `true` for tokens and passwords. The value is typed as a password and reaches your backend through `ctx.settings()`, but is never sent to your page in `info.settings`. |
-| `format` | `timezone` offers the browser's list of time zone names. On a `list` setting, `entity:<domain>` (such as `"entity:calendar"`) lets the user tick entities of that domain from their Home Assistant; your backend gets a list of entity ids, in the order they were chosen. Without the Home Assistant connection the ids are typed instead. |
+| `format` | `timezone` offers the browser's list of time zone names. On a `list` setting, `entity:<domain>` (such as `"entity:calendar"`) lets the user tick entities of that domain from their Home Assistant; your backend gets a list of entity ids, in the order they were chosen. Without the Home Assistant connection the ids are typed instead. `options:<path>` (such as `"options:lights"`) lets the user tick from a list your own backend offers: the settings page asks `GET /api/widgets/<id>/<path>`, which answers `{"ok": true, "entities": [{"id", "name", "detail"}], "error": null}` (`detail` is optional, shown after the name) or `{"ok": false, "entities": [], "error": "what to do"}`; your backend gets the chosen ids. The path is letters, digits, `-`, `_` and `/`. |
 
 Settings are saved without a restart. The display reloads, so your page starts again with the new `info.settings`. Your backend keeps running: call `ctx.settings()` each time you need a value instead of keeping a copy from `setup`.
 
@@ -242,7 +242,7 @@ Handlers and scheduled functions run on background threads. Guard shared state w
 
 ### Connections
 
-A connection is an address and a token that the user enters once on the settings page, for any widget to use. It is stored under `connections:` in `foreground.yaml`, and its token is never sent to a page. There is one today: `home_assistant`.
+A connection is an address and a secret that the user enters once on the settings page, for any widget to use. It is stored under `connections:` in `foreground.yaml`, and its secret is never sent to a page. There are two: `home_assistant` and `mqtt`.
 
 ```python
 def setup(ctx):
@@ -266,6 +266,17 @@ Ask for the connection each time you use it instead of keeping the client: the u
 | `ping()` | `True` when Home Assistant answers and accepts the token |
 
 Every method raises when Home Assistant cannot be reached or refuses the token, so call them inside a `try` and show the user something useful. Calls time out after 5 seconds; make them from a route or a `ctx.every` function, never from `setup`.
+
+`ctx.connection("mqtt")` is an MQTT broker. It holds no client of its own, since a widget that uses MQTT keeps its connection open; it tells you where the broker is and how to sign in:
+
+| Member | What it is |
+| --- | --- |
+| `host`, `port` | Where the broker is (port 1883 unless the address names another) |
+| `user`, `password` | The sign-in, or `None` when the broker needs none |
+| `prefix` | Home Assistant's MQTT discovery prefix, `homeassistant` unless set |
+| `ping()` | `True` when the broker answers and accepts the sign-in; needs the `paho-mqtt` package |
+
+Compare these each time you use them and reconnect when they change, since the user can change the broker without a restart.
 
 ### Extra Python packages
 

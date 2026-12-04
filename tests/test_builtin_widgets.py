@@ -57,11 +57,12 @@ def test_lights_is_themed_documented_and_ships_its_requirements():
     for theme in ("dusk", "instrument", "marquee"):
         assert 'html[data-widget="lights"] .lt-word' in (root / "static" / "themes" / f"{theme}.css").read_text()
     theming = (root.parent / "docs" / "theming.md").read_text()
-    for hook in (".lt-swatch", ".lt-word", "--lt-color", "data-lights", ".lt-panel-list"):
+    for hook in (".lt-swatch", ".lt-word", "--lt-color", "data-lights"):
         assert hook in theming, hook
     assert "| `lights` |" in (root.parent / "README.md").read_text()
     requirements = (WIDGETS_DIR / "lights" / "requirements.txt").read_text()
     assert "paho-mqtt" in requirements and "Pillow" in requirements
     assert "foreground/widgets/*/requirements.txt" in (root.parent / "Dockerfile").read_text()
     m = load_manifest(WIDGETS_DIR / "lights")
-    assert m.control is not None and m.settings["fade_seconds"].default == 2 and m.triggers == ()
+    assert m.control is None and m.settings["fade_seconds"].default == 2 and m.triggers == ()
+    assert m.settings["lights"].type == "list" and m.settings["lights"].format == "options:lights"

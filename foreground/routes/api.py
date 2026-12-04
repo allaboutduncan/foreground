@@ -228,6 +228,7 @@ def _settings_view():
                         "label": field.label,
                         "help": field.help,
                         "secret": field.secret,
+                        "required": field.required,
                         # A secret is never sent to a page: only whether one is stored.
                         "value": "" if field.secret else config.connections.get(name, {}).get(field.key, ""),
                         "set": bool(config.connections.get(name, {}).get(field.key)),
@@ -383,7 +384,7 @@ def test_connection(name: str):
     if fields is None:
         return _error(400, "the body must be a JSON object of text fields")
     kind = connection_kinds.CONNECTIONS[name]
-    missing = [field.label.lower() for field in kind.fields if not fields.get(field.key)]
+    missing = [field.label.lower() for field in kind.fields if field.required and not fields.get(field.key)]
     if missing:
         return jsonify({"ok": False, "error": f"Enter the {' and the '.join(missing)} first."})
     try:

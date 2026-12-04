@@ -1,6 +1,7 @@
 """App-level connections: one address and token that any widget can use."""
 import io
 import json
+import socket
 import urllib.error
 from datetime import datetime, timedelta, timezone
 
@@ -319,3 +320,61 @@ def test_the_entities_route_wants_a_plain_domain_and_a_known_connection(make_app
     assert c.get("/api/connections/home_assistant/entities").status_code == 400
     assert c.get("/api/connections/home_assistant/entities?domain=../x").status_code == 400
     assert c.get("/api/connections/carrier_pigeon/entities?domain=calendar").status_code == 404
+
+
+# -- the MQTT broker -----------------------------------------------------------------
+
+
+@pytest.fixture
+def mqtt_broker():
+    from .mqtt_fake import FakeBroker
+
+    with FakeBroker(credentials=("mqtt_user", "pw")) as fake:
+        yield fake
+
+
+def test_mqtt_needs_only_an_address():
+    client = connections.build("mqtt", {"url": "192.168.68.82"})
+    assert (client.host, client.port, client.user, client.password, client.prefix) == ("192.168.68.82", 1883, None, None, "homeassistant")
+    client = connections.build("mqtt", {"url": "broker.local:1884", "user": "u", "password": "p", "prefix": "/ha/"})
+    assert (client.host, client.port, client.user, client.password, client.prefix) == ("broker.local", 1884, "u", "p", "ha")
+    assert connections.build("mqtt", {"url": "", "user": "u"}) is None
+
+
+def test_mqtt_is_on_the_settings_page_with_a_write_only_password(make_app, mqtt_broker):
+    c = make_app(config_text="connections:\n  mqtt: {url: '127.0.0.1', user: mqtt_user, password: hunter2}\n").test_client()
+    mqtt = view_of(c)["mqtt"]
+    fields = fields_of(mqtt)
+    assert mqtt["name"] == "MQTT broker" and list(fields) == ["url", "user", "password", "prefix"]
+    assert fields["password"]["secret"] is True and fields["password"]["set"] is True and fields["password"]["value"] == ""
+    assert [key for key, field in fields.items() if field["required"]] == ["url"]
+    assert "hunter2" not in c.get("/api/settings").get_data(as_text=True)
+
+
+def test_mqtt_keeps_its_password_only_for_the_same_address(make_app):
+    app = make_app(config_text="connections:\n  mqtt: {url: '127.0.0.1', user: mqtt_user, password: hunter2}\n")
+    c = app.test_client()
+    c.put("/api/settings", json={"widgets": [], "connections": {"mqtt": {"url": "127.0.0.1", "user": "mqtt_user", "password": ""}}})
+    assert saved_file(app)["connections"]["mqtt"]["password"] == "hunter2"
+    c.put("/api/settings", json={"widgets": [], "connections": {"mqtt": {"url": "evil.local", "user": "mqtt_user", "password": ""}}})
+    assert saved_file(app)["connections"]["mqtt"]["password"] == ""
+
+
+def test_the_test_route_signs_in_to_an_mqtt_broker(make_app, mqtt_broker):
+    c = make_app().test_client()
+    test = lambda **body: c.post("/api/connections/mqtt/test", json=body).get_json()
+    assert test(url=f"127.0.0.1:{mqtt_broker.port}", user="mqtt_user", password="pw") == {"ok": True, "error": None}
+    refused = test(url=f"127.0.0.1:{mqtt_broker.port}", user="mqtt_user", password="wrong")
+    assert refused["ok"] is False and "refused" in refused["error"]
+    with socket.socket() as spare:
+        spare.bind(("127.0.0.1", 0))
+        closed = spare.getsockname()[1]
+    unreachable = test(url=f"127.0.0.1:{closed}")
+    assert unreachable["ok"] is False and "Could not reach" in unreachable["error"]
+    assert test(url="")["ok"] is False
+
+
+def test_the_mqtt_test_uses_the_stored_password_for_the_same_address(make_app, mqtt_broker):
+    app = make_app(config_text=f"connections:\n  mqtt: {{url: '127.0.0.1:{mqtt_broker.port}', user: mqtt_user, password: pw}}\n")
+    answer = app.test_client().post("/api/connections/mqtt/test", json={"url": f"127.0.0.1:{mqtt_broker.port}", "user": "mqtt_user", "password": ""})
+    assert answer.get_json() == {"ok": True, "error": None}

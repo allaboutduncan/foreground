@@ -150,6 +150,9 @@ def load_manifest(folder: Path) -> Manifest:
         choices = spec.get("choices") or []
         if not isinstance(choices, list):
             raise fail(field, "choices must be a list")
+        hint = str(spec.get("format") or "")
+        if hint.startswith("options:") and (kind != "list" or not SETUP_PATH.fullmatch(hint[len("options:"):])):
+            raise fail(field, "format options:<path> needs a list setting and a path of letters, digits, '-', '_' and '/'")
         settings[str(key)] = SettingSpec(
             kind,
             spec.get("default"),

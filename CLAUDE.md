@@ -106,7 +106,7 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - Priorities: status 80, now-playing 50, lastfm, jellyfin and spotify 40 (they claim only when `take_screen` is on), others 0.
 - `/api/state` carries `boot_id`. Pages reload themselves when it changes after a reconnect.
 - Schedule triggers run in the container's `TZ`.
-- Home Assistant is a connection (`connections.py`), entered once on the settings page and stored under
+- Home Assistant is a connection (`connections.py`; the MQTT broker is the other), entered once on the settings page and stored under
   `connections:` in `foreground.yaml`. Widgets get a client with `ctx.connection("home_assistant")`; it is
   REST only, polled, with `urllib`. The token is never sent to a page (`GET /api/settings` reports only
   `set`), an empty token on save keeps the stored one, and a changed address drops it, so nobody on the
@@ -206,10 +206,10 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
   2026-12-02, where reading the collection, matching, covers and logging rows were reported working.
 - `ctx.read(widget_id, path)` reads another widget's `GET` route in process (through `app.test_client()`,
   kept on `registry.app`); `None` on an error status. `lights` uses it to follow spotify, jellyfin and lastfm.
-- `lights` colours MQTT lights from the cover of what plays. The broker is entered on its control panel
-  (`GET`/`POST /broker`, `POST /broker/test`) and kept in `data/lights/broker.json` (mode 600); an empty host
-  there means no broker. Like the Home Assistant token, the password is never sent to a page (`password_set`
-  only), an empty one keeps the stored one, and a changed host drops it. Without that file, `GOVEE_MQTT_HOST`,
+- `lights` colours MQTT lights from the cover of what plays. Everything is set on the settings page, not
+  the control page (which is for show and dismiss only). The broker is the `mqtt` connection (`connections.py`,
+  `Mqtt`: host, port, user, password, prefix, `ping()`; only the address is required), with the same
+  write-only password rule as the Home Assistant token. Without it, `GOVEE_MQTT_HOST`,
   `_PORT`, `_USER`, `_PASSWORD`, `_DISCOVERY_PREFIX` from the environment are used (Phillip's compose edits
   kept conflicting on pull, so they left docker-compose.yml). Every tick compares the broker in use with the
   one wanted and reconnects when they differ; callbacks from an old client are ignored. Lights come from Home Assistant discovery
@@ -223,8 +223,9 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
   brightness; a fade is `fade_seconds` of steps 0.25 s apart, and a newer change stops an older one (`generation`).
   Only chosen lights that are on are taken; the state each had is kept and given back (scene, colour
   temperature, or colour by fade) after `idle_seconds` of nothing playing, on sync off or unticking, unless the
-  light is off by then. Chosen lights and on/off live in `data/lights/choices.json`, the list in `lights.json`;
-  both are set from its control panel. No manual-override rule yet: Phillip has not decided one.
+  light is off by then. Chosen lights (`lights`) and on/off (`sync`) are the widget's own settings; the list
+  is ticked with `format: "options:lights"`, which the settings page fills from the widget's `GET /lights`.
+  The list found is cached in `data/lights/lights.json`. No manual-override rule yet: Phillip has not decided one.
 - Adding a theme: add `static/themes/<name>.css`, then add the name to `THEMES`, `THEME_INFO`
   and `THEME_SWATCHES` in `config.py`. `tests/test_themes.py` checks palettes and fonts.
 - Old configs with `theme: dark|light|auto` are read as the appearance; keep that working.
@@ -266,8 +267,8 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - A stocks symbol Yahoo answers 404 for is "No quote" for `refresh_minutes`, even if it had a price before.
 - The stocks page's own once-a-minute refresh has no browser test (the stale test reloads the page).
 - A Yahoo answer without `meta.symbol` counts as unavailable, though the configured symbol would do.
-- Lights: the broker routes have no login, like the control page; anyone on the network can point the
-  widget at another broker (without the stored password).
+- Lights: the settings page has no login; anyone on the network can point the widget at another broker
+  (without the stored password).
 - Lights: publishing `online` to `homeassistant/status` makes every discovery integration on the broker announce
   again, not only govee2mqtt.
 - Lights: a fade sends four commands a second per light; a light govee2mqtt can only reach through Govee's cloud

@@ -55,6 +55,23 @@ def test_manifest_defaults_for_the_new_fields(tmp_widget):
     assert m.multiple is False and (x.label, x.help, x.choices, x.secret, x.format) == ("", "", (), False, "")
 
 
+def test_manifest_options_format_names_a_route_of_the_widget(tmp_widget):
+    m = load_manifest(tmp_widget("w", "id: w\nname: W\nsettings:\n  pick: {type: list, format: \"options:found/lights\"}\n"))
+    assert m.settings["pick"].format == "options:found/lights"
+
+
+@pytest.mark.parametrize("spec", [
+    "{type: str, format: \"options:lights\"}",          # only a list is ticked from options
+    "{type: list, format: \"options:\"}",
+    "{type: list, format: \"options:../api\"}",
+    "{type: list, format: \"options:/lights\"}",
+    "{type: list, format: \"options:a?b\"}",
+])
+def test_manifest_refuses_a_bad_options_format(tmp_widget, spec):
+    with pytest.raises(ManifestError):
+        load_manifest(tmp_widget("w", f"id: w\nname: W\nsettings:\n  pick: {spec}\n"))
+
+
 def test_manifest_choices_must_be_a_list(tmp_widget):
     with pytest.raises(ManifestError):
         load_manifest(tmp_widget("w", "id: w\nname: W\nsettings:\n  x: {type: str, choices: nope}\n"))

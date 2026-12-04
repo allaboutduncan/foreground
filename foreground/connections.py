@@ -17,6 +17,7 @@ opener = urllib.request.urlopen
 
 TIMEOUT_SECONDS = 5
 HOME_ASSISTANT_PORT = 8123
+MQTT_PORT = 1883
 ZERO_LENGTH_MINUTES = 30  # an event that ends when it starts, or before, is given this long
 
 
@@ -129,12 +130,64 @@ class HomeAssistant:
         return events
 
 
+class Mqtt:
+    """An MQTT broker: where it is and how to sign in. Widgets keep their own client; this one only tests."""
+
+    def __init__(self, url: str, user: str = "", password: str = "", prefix: str = ""):
+        base = base_url(url, MQTT_PORT)
+        if base is None:
+            raise ValueError("The broker has no address")
+        parts = urllib.parse.urlsplit(base)
+        self.host, self.port = parts.hostname, parts.port or MQTT_PORT
+        self.user = user or None
+        self.password = password or None
+        self.prefix = (prefix or "homeassistant").strip().strip("/") or "homeassistant"
+
+    def ping(self) -> bool:
+        """True when the broker answers and accepts the sign-in. Raises otherwise."""
+        try:
+            import paho.mqtt.client as mqtt
+        except ImportError:
+            raise RuntimeError("The paho-mqtt package is not installed") from None
+        import threading
+
+        client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="foreground-test")
+        if self.user:
+            client.username_pw_set(self.user, self.password)
+        answered, answer = threading.Event(), {}
+
+        def connected(c, userdata, flags, reason_code, properties=None):
+            answer["code"] = reason_code
+            answered.set()
+
+        client.on_connect = connected
+        try:
+            client.connect(self.host, self.port, keepalive=10)
+            client.loop_start()
+            answered.wait(TIMEOUT_SECONDS)
+        except OSError as exc:
+            raise ConnectionError(f"Could not reach {self.host}:{self.port} ({exc.strerror or exc})") from None
+        finally:
+            try:
+                client.disconnect()
+                client.loop_stop()
+            except Exception:
+                pass
+        code = answer.get("code")
+        if code is None:
+            raise ConnectionError(f"{self.host}:{self.port} did not answer as an MQTT broker")
+        if getattr(code, "is_failure", False):
+            raise PermissionError(f"The broker refused the sign-in: {code}")
+        return True
+
+
 @dataclass(frozen=True)
 class Field:
     key: str
     label: str
     help: str = ""
     secret: bool = False
+    required: bool = True
 
 
 @dataclass(frozen=True)
@@ -154,6 +207,17 @@ CONNECTIONS: dict[str, Kind] = {
         ),
         client=HomeAssistant,
         default_port=HOME_ASSISTANT_PORT,
+    ),
+    "mqtt": Kind(
+        name="MQTT broker",
+        fields=(
+            Field("url", "Address", "The broker's host, such as 192.168.1.10. Port 1883 is assumed; add :port for another."),
+            Field("user", "User", "Leave empty when the broker needs no sign-in.", required=False),
+            Field("password", "Password", "", secret=True, required=False),
+            Field("prefix", "Discovery prefix", "Where Home Assistant's MQTT discovery lives. Empty means homeassistant.", required=False),
+        ),
+        client=Mqtt,
+        default_port=MQTT_PORT,
     ),
 }
 
@@ -198,9 +262,9 @@ def parse(raw: object, problems: list[str]) -> dict[str, dict]:
 def build(name: str, fields: dict | None):
     """A client for a connection, or None when it is unknown or not fully filled in."""
     kind = CONNECTIONS.get(name)
-    if kind is None or not fields or not all(fields.get(field.key) for field in kind.fields):
+    if kind is None or not fields or not all(fields.get(field.key) for field in kind.fields if field.required):
         return None
-    return kind.client(**{field.key: fields[field.key] for field in kind.fields})
+    return kind.client(**{field.key: fields.get(field.key) or "" for field in kind.fields})
 
 
 def explain(exc: Exception) -> str:
@@ -211,6 +275,8 @@ def explain(exc: Exception) -> str:
         return f"It answered with an error ({exc.code}). Is this the right address?"
     if isinstance(exc, urllib.error.URLError):
         return f"Could not reach it: {exc.reason}"
+    if isinstance(exc, (ConnectionError, PermissionError)) and exc.args:
+        return str(exc.args[0])
     if isinstance(exc, (json.JSONDecodeError, UnicodeDecodeError)):
         return "Something answered, but not as expected. Is this the right address?"
     return str(exc) or type(exc).__name__
