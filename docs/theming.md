@@ -197,6 +197,10 @@ To show the header strip in another theme, add to `custom.css`:
 | `.fg-panel-row` | One line of fields and buttons inside a panel. A `label` in it holds a field; `label.fg-panel-check` holds a checkbox. |
 | `.fg-panel-note` | A line of text inside a panel, with `data-kind="bad"` when it reports a failure |
 | `.fg-control-problems` | The list of config problems |
+| `.fg-control-layout` | Holds `.fg-control` and `.fg-control-devices`. Has `data-devices` (how many) while any device is set up; then on a screen 900px or wider the devices sit in a column to the right of the widget list, and under it on a phone. |
+| `.fg-control-devices` | The column of device panels: an `aside`, hidden while no device is set up |
+| `.fg-device` | One device's panel, with `data-device` (`yamaha`). Inside: `.fg-device-title` (its name in an `h2`, and its power button), `.fg-device-row` (one line of a label and its controls) and `.fg-device-note` (what went wrong, with `data-kind="bad"`; empty and hidden otherwise). A button that is on (power, mute) has `aria-pressed="true"`. |
+| `.fg-device[data-device="yamaha"]` | The Yamaha receiver. `data-yam` is `on`, `standby`, `offline` or `loading`. Its parts: `.yam-model`, `.yam-power`, `.yam-body`, `.yam-label`, `.yam-input` (a select), `.yam-volume-text`, `.yam-mute`, `.yam-down`, `.yam-volume` (a range), `.yam-up`, `.yam-program` (a select), and `.yam-tone` (a `details`: `.yam-tone-summary` with `.yam-tone-text`, then `.yam-bass`, `.yam-bass-text`, `.yam-treble`, `.yam-treble-text`), hidden when the receiver has no tone control. |
 | `.fg-btn` | Any button |
 | `.fg-btn--show` | A widget's Show button |
 | `.fg-btn--dismiss` | The Dismiss button |

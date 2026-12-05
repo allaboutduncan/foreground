@@ -77,6 +77,8 @@ def state():
             "focus": fg.arbiter.snapshot(),
             "sleep": fg.sleep.snapshot(),
             "problems": list(registry.config.problems),
+            # Devices set up on the settings page: each gets a panel beside the widget list on the control page.
+            "devices": [name for name in connection_kinds.DEVICES if connection_kinds.build(name, registry.config.connections.get(name))],
             "boot_id": fg.boot_id,
         }
     )
@@ -388,10 +390,11 @@ def test_connection(name: str):
     if missing:
         return jsonify({"ok": False, "error": f"Enter the {' and the '.join(missing)} first."})
     try:
-        connection_kinds.build(name, fields).ping()
+        answer = connection_kinds.build(name, fields).ping()
     except Exception as exc:  # unreachable, refused, not Home Assistant
         return jsonify({"ok": False, "error": connection_kinds.explain(exc)})
-    return jsonify({"ok": True, "error": None})
+    # A ping may name what answered (a receiver's model), for the settings page to show.
+    return jsonify({"ok": True, "error": None, "detail": answer if isinstance(answer, str) else None})
 
 
 @bp.get("/connections/<name>/entities")

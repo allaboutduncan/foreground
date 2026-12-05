@@ -4,6 +4,8 @@
   "use strict";
 
   var list = document.querySelector(".fg-control-list");
+  var layout = document.querySelector(".fg-control-layout");
+  var devices = document.querySelector(".fg-control-devices");
   var problems = document.querySelector(".fg-control-problems");
   var dismiss = document.querySelector(".fg-btn--dismiss");
   var holderLine = document.querySelector(".fg-control-holder");
@@ -123,6 +125,22 @@
     });
   }
 
+  /* One section per device set up on the settings page, in the right-hand column. Its own script fills it. */
+  function buildDevices(names) {
+    devices.textContent = "";
+    var registry = window.fgDevices || {};
+    names.forEach(function (name) {
+      if (typeof registry[name] !== "function") { return; }
+      var section = document.createElement("section");
+      section.className = "fg-device";
+      section.dataset.device = name;
+      devices.appendChild(section);
+      try { registry[name](section); } catch (e) { section.remove(); }
+    });
+    devices.hidden = devices.children.length === 0;
+    if (devices.hidden) { delete layout.dataset.devices; } else { layout.dataset.devices = String(devices.children.length); }
+  }
+
   function applyState(state) {
     takeSleep(state.sleep);
     applyFocus(state.focus);
@@ -216,6 +234,7 @@
       look = { theme: resolveTheme(state.appearance), style: state.theme };
       instances = state.instances;
       buildRows();
+      buildDevices(state.devices || []);
       showProblems(state.problems);
       applyState(state);
       openStream();

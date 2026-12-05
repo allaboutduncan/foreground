@@ -11,7 +11,8 @@ def holder(client):
 
 def test_state_shape(client):
     s = client.get("/api/state").get_json()
-    assert set(s) == {"theme", "appearance", "grid", "instances", "focus", "sleep", "problems", "boot_id"}
+    assert set(s) == {"theme", "appearance", "grid", "instances", "focus", "sleep", "problems", "devices", "boot_id"}
+    assert s["devices"] == []
     assert s["grid"] == {"columns": 4, "rows": 3}
     assert (s["theme"], s["appearance"]) == ("dusk", "dark")
     assert s["focus"] == {"holder": None, "pinned": None, "claims": []}

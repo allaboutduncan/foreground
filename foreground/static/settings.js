@@ -581,7 +581,7 @@
       })
         .then(function (response) { return response.json(); })
         .then(function (answer) {
-          result.textContent = answer.ok ? connection.name + " answered." : (answer.error || "It did not work.");
+          result.textContent = answer.ok ? (answer.detail || connection.name) + " answered." : (answer.error || "It did not work.");
           result.dataset.kind = answer.ok ? "ok" : "bad";
         })
         .catch(function () {
