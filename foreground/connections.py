@@ -198,6 +198,8 @@ class Kind:
     default_port: int
 
 
+from .yamaha import PORT as YAMAHA_PORT, Yamaha  # noqa: E402
+
 CONNECTIONS: dict[str, Kind] = {
     "home_assistant": Kind(
         name="Home Assistant",
@@ -219,7 +221,18 @@ CONNECTIONS: dict[str, Kind] = {
         client=Mqtt,
         default_port=MQTT_PORT,
     ),
+    "yamaha": Kind(
+        name="Yamaha receiver",
+        fields=(
+            Field("url", "Address", "The receiver's IP address, such as 192.168.1.20. Its controls then show on the control page."),
+        ),
+        client=Yamaha,
+        default_port=YAMAHA_PORT,
+    ),
 }
+
+# Connections that are devices with live controls in the right-hand column of the control page, in that order.
+DEVICES: tuple[str, ...] = ("yamaha",)
 
 
 def parse(raw: object, problems: list[str]) -> dict[str, dict]:

@@ -240,7 +240,7 @@ def test_an_unknown_connection_in_the_file_does_not_block_saving(make_app):
 def test_the_test_route_tries_the_saved_connection(make_app, ha):
     ha.answers["/api/"] = {"message": "API running."}
     r = make_app(config_text=HA).test_client().post("/api/connections/home_assistant/test", json={})
-    assert r.get_json() == {"ok": True, "error": None}
+    assert r.get_json() == {"ok": True, "error": None, "detail": None}
     assert ha.requests[0].get_header("Authorization") == "Bearer abc"
 
 
@@ -363,7 +363,7 @@ def test_mqtt_keeps_its_password_only_for_the_same_address(make_app):
 def test_the_test_route_signs_in_to_an_mqtt_broker(make_app, mqtt_broker):
     c = make_app().test_client()
     test = lambda **body: c.post("/api/connections/mqtt/test", json=body).get_json()
-    assert test(url=f"127.0.0.1:{mqtt_broker.port}", user="mqtt_user", password="pw") == {"ok": True, "error": None}
+    assert test(url=f"127.0.0.1:{mqtt_broker.port}", user="mqtt_user", password="pw") == {"ok": True, "error": None, "detail": None}
     refused = test(url=f"127.0.0.1:{mqtt_broker.port}", user="mqtt_user", password="wrong")
     assert refused["ok"] is False and "refused" in refused["error"]
     with socket.socket() as spare:
@@ -377,4 +377,4 @@ def test_the_test_route_signs_in_to_an_mqtt_broker(make_app, mqtt_broker):
 def test_the_mqtt_test_uses_the_stored_password_for_the_same_address(make_app, mqtt_broker):
     app = make_app(config_text=f"connections:\n  mqtt: {{url: '127.0.0.1:{mqtt_broker.port}', user: mqtt_user, password: pw}}\n")
     answer = app.test_client().post("/api/connections/mqtt/test", json={"url": f"127.0.0.1:{mqtt_broker.port}", "user": "mqtt_user", "password": ""})
-    assert answer.get_json() == {"ok": True, "error": None}
+    assert answer.get_json() == {"ok": True, "error": None, "detail": None}

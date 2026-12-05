@@ -11,6 +11,8 @@
   <link rel="stylesheet" href="/custom.css">
 </head>
 <body>
+  <!-- The widget list, and beside it on a wide screen (under it on a phone) a panel per device set up on the settings page. -->
+  <div class="fg-control-layout">
   <main class="fg-control">
     <header class="fg-control-header">
       <h1>Foreground</h1>
@@ -25,6 +27,10 @@
     <ul class="fg-control-problems" hidden></ul>
     <ul class="fg-control-list"></ul>
   </main>
+  <aside class="fg-control-devices" aria-label="Devices" hidden></aside>
+  </div>
+  <!-- Each device's panel registers window.fgDevices[name]; control.js calls it with the device's section. -->
+  <script src="/static/devices/yamaha.js"></script>
   <script src="/static/control.js"></script>
 </body>
 </html>

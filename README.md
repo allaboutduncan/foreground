@@ -216,8 +216,22 @@ Open `http://<server-ip>:8080/control`.
 - A widget can add controls of its own under its row. **Focus** has them: set a status in your own words, and start a timer. See [Focus](#focus).
 - Problems with your config file are listed at the top.
 - During a sleep time the line at the top says until when, and **Wake** brings the dashboard back until the next sleep time starts (`POST /api/control/wake`). See [Sleep schedule](#sleep-schedule).
+- Devices set up on the settings page get a panel of their own: to the right of the widgets on a wide screen, under them on a phone. See [Yamaha receiver](#yamaha-receiver).
 
 There is no login. Foreground is meant for a home or office network you trust. Do not expose it to the internet.
+
+### Yamaha receiver
+
+Control a Yamaha AV receiver from the control page: power, input, volume and mute, the sound program (DSP), and bass and treble.
+
+![The receiver's panel beside the widget list](docs/images/yamaha-control.png)
+
+1. On the settings page pick **Yamaha receiver**, enter its IP address (such as `192.168.1.20`), press **Test connection** and **Save**. The test names the model that answered.
+2. Open `/control`. The receiver's panel is there, and follows the receiver every 3 seconds, so a change made with its remote shows too.
+
+Foreground speaks both of Yamaha's network APIs and picks the one the receiver answers: MusicCast units (most from 2016 on, such as the RX-V485 and later) use Yamaha Extended Control, and older RX-V and RX-A units use the XML API at `/YamahaRemoteControl/ctrl`. The inputs, sound programs and ranges are the receiver's own, read once and again every 10 minutes; tone is offered only when the receiver has it. The page never talks to the receiver: Foreground does, so the address stays on the server. To switch the receiver on over the network while it is in standby, turn on **Network Standby** in the receiver's own setup menu.
+
+Like the rest of the control page, the receiver's controls have no login.
 
 ## Sending events
 

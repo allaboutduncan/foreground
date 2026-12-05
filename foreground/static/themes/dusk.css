@@ -63,9 +63,11 @@
 
 /* ---- control and settings pages ---- */
 
-.fg-control { --fg-gap: 14px; --fg-radius: 20px; }
+.fg-control, .fg-control-devices { --fg-gap: 14px; --fg-radius: 20px; }
 .fg-control-header h1 { font-size: 1.75rem; font-weight: 600; letter-spacing: -0.01em; }
-.fg-control-row, .fg-settings-card, .fg-settings-item { border: 0; background: var(--fg-surface); }
+.fg-control-row, .fg-settings-card, .fg-settings-item, .fg-device { border: 0; background: var(--fg-surface); }
+.fg-device select { border: 0; border-radius: 999px; padding: 0 14px; }
+.fg-device-title h2 { font-size: 1.15rem; }
 .fg-settings-item[aria-current="true"] { background: var(--fg-surface-raised); outline: 2px solid var(--fg-accent); }
 .fg-settings-item[data-clash] { box-shadow: inset 5px 0 0 var(--fg-bad); }
 .fg-control-row[data-state="holding"] { background: var(--fg-surface-raised); outline: 2px solid var(--fg-accent); }

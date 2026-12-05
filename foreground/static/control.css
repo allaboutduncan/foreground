@@ -234,3 +234,180 @@ html[data-panel] *::after {
 }
 
 .fg-panel-note[data-kind="bad"] { color: var(--fg-bad); }
+
+/* ---- devices: a panel per device set up on the settings page, beside the widget list ---- */
+
+.fg-control-devices {
+  box-sizing: border-box;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 0 var(--fg-gap) var(--fg-gap);
+}
+
+.fg-control-devices[hidden] { display: none; }
+
+@media (min-width: 900px) {
+  .fg-control-layout[data-devices] {
+    display: grid;
+    grid-template-columns: minmax(0, 560px) 360px;
+    justify-content: center;
+    align-items: start;
+  }
+
+  .fg-control-layout[data-devices] .fg-control { margin: 0; }
+
+  .fg-control-layout[data-devices] .fg-control-devices {
+    position: sticky;
+    top: 0;
+    max-width: none;
+    margin: 0;
+    padding: var(--fg-gap) var(--fg-gap) var(--fg-gap) 0;
+  }
+}
+
+.fg-device {
+  box-sizing: border-box;
+  margin-bottom: calc(var(--fg-gap) / 2);
+  padding: var(--fg-gap);
+  background: var(--fg-surface);
+  border: 1px solid var(--fg-border);
+  border-radius: var(--fg-radius);
+  box-shadow: var(--fg-shadow);
+}
+
+.fg-device *,
+.fg-device *::before,
+.fg-device *::after { box-sizing: border-box; }
+
+.fg-device-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fg-gap);
+  margin-bottom: calc(var(--fg-gap) / 1.5);
+}
+
+.fg-device-title h2 {
+  min-width: 0;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.fg-device-row {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--fg-gap) / 2);
+  min-height: 40px;
+  margin-bottom: calc(var(--fg-gap) / 2);
+}
+
+.fg-device-row[hidden] { display: none; }
+
+.fg-device-note {
+  min-height: 1.2em;
+  margin: calc(var(--fg-gap) / 2) 0 0;
+  color: var(--fg-text-muted);
+  font-size: 0.85rem;
+}
+
+.fg-device-note:empty { display: none; }
+
+.fg-device-note[data-kind="bad"] { color: var(--fg-bad); }
+
+.fg-device .fg-btn {
+  min-height: 40px;
+  min-width: 0;
+  padding: 0 14px;
+}
+
+.fg-device .fg-btn[aria-pressed="true"] {
+  background: var(--fg-accent);
+  border-color: var(--fg-accent);
+  color: var(--fg-on-status);
+}
+
+.fg-device select {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 10px;
+  font: inherit;
+  color: var(--fg-text);
+  background: var(--fg-surface-raised);
+  border: 1px solid var(--fg-border);
+  border-radius: calc(var(--fg-radius) / 2);
+}
+
+.fg-device input[type="range"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  accent-color: var(--fg-accent);
+}
+
+.fg-device :disabled { cursor: default; }
+
+.fg-device select:disabled,
+.fg-device input[type="range"]:disabled { opacity: 0.45; }
+
+/* ---- the Yamaha receiver ---- */
+
+.yam-label {
+  flex: 0 0 4.5em;
+  color: var(--fg-text-muted);
+  font-size: 0.85rem;
+}
+
+.yam-volume-text,
+.yam-bass-text,
+.yam-treble-text,
+.yam-tone-text {
+  font-variant-numeric: tabular-nums;
+}
+
+.yam-volume-text { flex: 1 1 auto; font-weight: 600; }
+
+.yam-bass-text,
+.yam-treble-text {
+  flex: 0 0 4.5em;
+  text-align: right;
+  font-size: 0.85rem;
+}
+
+.fg-device .yam-down,
+.fg-device .yam-up {
+  flex: 0 0 40px;
+  padding: 0;
+  font-size: 1.2rem;
+}
+
+.yam-tone[hidden] { display: none; }
+
+.yam-tone-summary {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--fg-gap) / 2);
+  min-height: 40px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.yam-tone-summary::-webkit-details-marker { display: none; }
+
+.yam-tone-summary::after {
+  content: "▸";
+  margin-left: auto;
+  color: var(--fg-text-muted);
+}
+
+.yam-tone[open] > .yam-tone-summary::after { content: "▾"; }
+
+.yam-tone-text {
+  color: var(--fg-text-muted);
+  font-size: 0.85rem;
+}
+
+.fg-device[data-yam="standby"] .yam-body,
+.fg-device[data-yam="offline"] .yam-body { opacity: 0.6; }

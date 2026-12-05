@@ -42,8 +42,10 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 | `foreground/context.py` | The `ctx` object handed to a widget backend |
 | `foreground/scheduler.py` | APScheduler wrapper |
 | `foreground/routes/api.py` | JSON API: state, events, stream, control, focus |
+| `foreground/yamaha.py` | The Yamaha receiver client (`yamaha` connection): MusicCast and YNC APIs, one state |
+| `foreground/routes/yamaha.py` | `/api/devices/yamaha`: the receiver panel's state and actions |
 | `foreground/routes/pages.py` | Display page, control page, widget files, `custom.css` |
-| `foreground/static/` | `theme.css` (base tokens), `sdk.js` (widget SDK), `sleep.js` (the display's sleep screens), display, control and settings page JS and CSS |
+| `foreground/static/` | `theme.css` (base tokens), `sdk.js` (widget SDK), `sleep.js` (the display's sleep screens), display, control and settings page JS and CSS, `devices/` (one script per device panel on the control page) |
 | `foreground/static/themes/` | One stylesheet per theme: `dusk.css`, `instrument.css`, `marquee.css` |
 | `foreground/static/fonts/` | Bundled theme fonts (OFL) and their `LICENSES.md` |
 | `foreground/widgets/` | Built-in widgets: clock, iframe, weather, stocks, calendar, lastfm, jellyfin, spotify, now-playing, collection, status, stream, slideshow, lights |
@@ -228,6 +230,16 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
   `online` (`HASS_REGISTER_DELAY`), so `/lights` answers `pending` while the list is empty or a state is unheard,
   and the page asks again every 5 s for a minute; `/lights` asks govee2mqtt again at most every 20 s.
   The list found is cached in `data/lights/lights.json`. No manual-override rule yet: Phillip has not decided one.
+- Devices: a connection named in `DEVICES` (`connections.py`) gets a panel in the control page's right-hand column
+  (`.fg-control-devices`, beside the list at 900px and up, under it on a phone) once set up; `/api/state` lists them in
+  `devices`. Each panel is `static/devices/<name>.js`, which sets `window.fgDevices[name]`, and its routes are under
+  `/api/devices/<name>`. Setup (address, Test connection) stays on the settings page. A Roku panel is planned beside it.
+- `yamaha` (the receiver): `Yamaha.ping()` returns the model, shown by the settings page's test (`detail`). The API is
+  picked by asking, MusicCast (`/YamahaExtendedControl/v1`) first, then YNC XML (`/YamahaRemoteControl/ctrl`); what the
+  receiver has (inputs, programs, ranges, tone) is cached per address for 10 minutes and dropped on any failure, status
+  is asked on every poll (the panel polls every 3 s while visible). YNC programs come from `desc.xml`, else a fixed
+  RX-V list; "Straight" is a switch of its own there. Actions are checked against the receiver's own lists and ranges.
+  Phillip's receiver is an RX-V; which API it answers is not known yet.
 - Adding a theme: add `static/themes/<name>.css`, then add the name to `THEMES`, `THEME_INFO`
   and `THEME_SWATCHES` in `config.py`. `tests/test_themes.py` checks palettes and fonts.
 - Old configs with `theme: dark|light|auto` are read as the appearance; keep that working.
@@ -275,10 +287,14 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
   again, not only govee2mqtt.
 - Lights: a fade sends four commands a second per light; a light govee2mqtt can only reach through Govee's cloud
   can hit its rate limit.
+- The receiver routes have no login, like the control page. Volume goes as high as the receiver allows (+16.5 dB on YNC).
 - Double-clicking Finish on the Spotify connect page can show "Connected" beside "expired".
 - A second Spotify poll waits for the first; with Spotify slow, a forced poll can queue behind the timer's.
 
 ## Never verified
+
+- The Yamaha receiver has only run against stand-ins for both APIs (`tests/yamaha_fake.py`), written from Yamaha's
+  YXC specification and from what YNC clients send, never against a receiver.
 
 - The Lights widget has only run against a stand-in for govee2mqtt written from its source code
   (`src/hass_mqtt/light.rs`, `src/service/hass.rs`), never against govee2mqtt or real lights. Whether its
