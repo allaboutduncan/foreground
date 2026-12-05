@@ -1,4 +1,5 @@
 /* The Raspberry Pi panel on the control page: the CPU temperature, whether the fan runs, and its mode.
+   Temperatures arrive in the unit chosen on the settings page (°C or °F).
    The on and off temperatures are set on the settings page; here the fan is put on Auto, On or Off.
    The section carries data-pi ("ready", "offline" or "loading"), data-fan ("on", "off" or "none")
    and data-heat ("cool", "warm" at or above the fan's on temperature, "hot" at the safety limit). */
@@ -15,7 +16,6 @@
     return node;
   }
 
-  function degrees(value) { return Math.round(value) + " °C"; }
 
   function build(section) {
     var state = null;
@@ -65,6 +65,8 @@
       if (bad) { note.dataset.kind = "bad"; } else { delete note.dataset.kind; }
     }
 
+    function degrees(value) { return Math.round(value) + " °" + (state.unit || "C"); }
+
     function explain() {
       if (state.error) { return state.error; }
       var hot = state.temperature !== null && state.temperature >= state.safety;
@@ -86,7 +88,7 @@
       }
       section.dataset.pi = "ready";
       var t = state.temperature;
-      temp.textContent = t === null ? "Unknown" : t.toFixed(1) + " °C";
+      temp.textContent = t === null ? "Unknown" : t.toFixed(1) + " °" + (state.unit || "C");
       section.dataset.heat = t === null ? "cool" : t >= state.safety ? "hot" : (state.controlled && t >= state.on_at) ? "warm" : "cool";
       fanRow.hidden = !state.controlled;
       if (!state.controlled) {

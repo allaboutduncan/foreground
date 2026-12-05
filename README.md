@@ -85,7 +85,7 @@ A widget's panel has:
 
 **Schedule** sets the times the screen sleeps, and what it shows while asleep: Black, Logo or Starfield. **Preview** opens that screen in a new tab. See [Sleep schedule](#sleep-schedule).
 
-**Fan** switches a Raspberry Pi's fan by temperature: the GPIO pin of its control wire, and the temperatures it starts and stops at. See [Raspberry Pi temperature and fan](#raspberry-pi-temperature-and-fan).
+**Fan** switches a Raspberry Pi's fan by temperature: the GPIO pin of its control wire, the temperatures it starts and stops at, and whether temperatures are in °C or °F. See [Raspberry Pi temperature and fan](#raspberry-pi-temperature-and-fan).
 
 **Add widget**, at the end of the list, offers every installed widget that is not in use, and another of those that make sense more than once, such as Web page and Weather. A widget you removed comes back with its settings, where it was.
 
@@ -266,17 +266,18 @@ The fan must be one that can be switched: it has a third (control) wire besides 
 
    Then `docker compose up -d`. The temperature needs nothing: a container can read it already.
 2. If the Pi's own fan setting is on (`dtoverlay=gpio-fan` in `/boot/firmware/config.txt`, which `raspi-config`'s Fan option writes), remove that line and reboot: the Pi holds the pin, and Foreground cannot switch it.
-3. On the settings page pick **Fan**, tick **Switch the fan by temperature**, check the pin, and set **On at** and **Off at** (65 °C and 55 °C to start). Save.
+3. On the settings page pick **Fan**, choose **Celsius** or **Fahrenheit**, tick **Switch the fan by temperature**, check the pin, and set **On at** and **Off at** (65 °C and 55 °C, or 149 °F and 131 °F, to start). Save. The unit is also how the control page shows the temperature; switching it converts the numbers already typed.
 
-On the control page the panel shows the temperature, whether the fan runs, and **Auto**, **On** and **Off**. Auto starts the fan at the on temperature and stops it at the off temperature, which is lower, so it does not flick on and off. On and Off hold until you change them or Foreground restarts. Whatever is chosen, the fan runs at 80 °C and above (where a Pi 4 starts slowing itself down), and Auto runs it when the temperature cannot be read. While Foreground is stopped (during an update, say) the pin is left alone, so the fan most likely stays as it was last set.
+On the control page the panel shows the temperature, whether the fan runs, and **Auto**, **On** and **Off**. Auto starts the fan at the on temperature and stops it at the off temperature, which is lower, so it does not flick on and off. On and Off hold until you change them or Foreground restarts. Whatever is chosen, the fan runs at 80 °C (176 °F) and above (where a Pi 4 starts slowing itself down), and Auto runs it when the temperature cannot be read. While Foreground is stopped (during an update, say) the pin is left alone, so the fan most likely stays as it was last set.
 
 In `foreground.yaml` it is:
 
 ```yaml
+temperature_unit: C   # C or F: how temperatures are shown, and the unit of on_at and off_at
 fan:
   pin: 14      # GPIO number of the control wire
-  on_at: 65    # °C
-  off_at: 55   # °C, lower than on_at
+  on_at: 65    # whole degrees
+  off_at: 55   # lower than on_at
 ```
 
 GPIO 14 is also the Pi's serial port; switching the fan from it ends a serial console on that port. Like the rest of the control page, the fan's controls have no login.

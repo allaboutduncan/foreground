@@ -253,7 +253,9 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - `pi` (the Raspberry Pi Foreground runs on): not a connection. `/api/state` lists it in `devices`, after the connections,
   while `Fan.present()`: a temperature can be read (`pi.thermal_path`, the kernel's millidegrees; readable in a container
   as is) or a fan pin is set. The fan section is `fan: {pin, on_at, off_at}` in `foreground.yaml`, edited on the settings
-  page's Fan panel; no section means Foreground switches nothing. `Fan` is ticked every 5 s and on each `/state`. Auto is
+  page's Fan panel; no section means Foreground switches nothing. `temperature_unit: C|F` (top level, so it outlives
+  the fan section) is how pages show temperatures and the unit `on_at` and `off_at` are written in; `FanConfig.on_c`/`off_c`
+  convert, and `/state` and `/api/settings` answer in the unit. `Fan` is ticked every 5 s and on each `/state`. Auto is
   on at `on_at`, off at `off_at`, unchanged between; On and Off are set on the control page, held in memory (back to Auto
   on restart). The fan runs at `SAFETY_C` (80) whatever the mode, and in Auto when no temperature can be read. The pin is
   driven with the GPIO uAPI v1 ioctls on `/dev/gpiochip0` (no package), held open while Foreground runs; the container

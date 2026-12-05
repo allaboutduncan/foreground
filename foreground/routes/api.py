@@ -248,9 +248,15 @@ def _settings_view():
             "shows": [{"id": s, "name": sleep_times.SHOW_INFO[s][0], "description": sleep_times.SHOW_INFO[s][1]} for s in sleep_times.SHOWS],
             "server_time": sleep_times.clock().strftime("%H:%M"),
         },
-        "fan": {**pi_fan.to_view(config.fan), "temperature": pi_fan.read_temperature(), "safety": pi_fan.SAFETY_C},
+        "fan": {**pi_fan.to_view(config.fan), "temperature": _fan_temperature(config.fan.unit),
+                "safety": round(pi_fan.in_unit(pi_fan.SAFETY_C, config.fan.unit))},
         "problems": list(config.problems),
     }
+
+
+def _fan_temperature(unit: str) -> float | None:
+    celsius = pi_fan.read_temperature()
+    return None if celsius is None else round(pi_fan.in_unit(celsius, unit), 1)
 
 
 def _typed_connection(name: str, sent: object, stored: dict) -> dict | None:
@@ -350,6 +356,11 @@ def put_settings():
             raw["sleep"] = sleep_times.to_view(registry.config.sleep)
         # Fan: switched off on the page, the section goes; otherwise its pin and temperatures, checked below.
         if sent_fan is not None:
+            unit = sent_fan.get("unit", "C")
+            if unit == "C":
+                raw.pop("temperature_unit", None)
+            else:
+                raw["temperature_unit"] = unit   # anything but C or F is caught with the rest below
             if sent_fan.get("enabled") is True:
                 raw["fan"] = {key: sent_fan.get(key) for key in ("pin", "on_at", "off_at")}
             else:

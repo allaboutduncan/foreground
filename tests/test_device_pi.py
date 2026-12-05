@@ -70,6 +70,36 @@ def test_a_section_with_defaults_uses_gpio_14():
     assert pi.parse({}, []) == FanConfig(14, 65, 55)
 
 
+def test_in_fahrenheit_the_defaults_and_limits_are_fahrenheit():
+    assert pi.parse({}, [], "F") == FanConfig(14, 149, 131, "F")
+    assert pi.parse({"on_at": 150, "off_at": 130}, [], "F") == FanConfig(14, 150, 130, "F")
+    problems = []
+    assert pi.parse({"on_at": 65, "off_at": 55}, problems, "F").pin is None   # 55 °F is below 86 °F (30 °C)
+    assert "86" in problems[0] and "176" in problems[0]
+
+
+@pytest.mark.parametrize("raw, unit", [(None, "C"), ("F", "F"), ("f", "F"), ("c", "C")])
+def test_the_temperature_unit(raw, unit):
+    assert pi.parse_unit(raw, []) == unit
+
+
+def test_a_bad_temperature_unit_falls_back_to_celsius():
+    problems = []
+    assert pi.parse_unit("kelvin", problems) == "C" and problems[0].startswith("temperature_unit:")
+
+
+def test_fahrenheit_thresholds_switch_the_fan_at_the_same_heat(board):
+    fan = Fan(FanConfig(14, 149, 131, "F"))   # 65 °C and 55 °C
+    board.heat(64)
+    fan.tick()
+    assert fan.snapshot()["running"] is False
+    board.heat(65.1)
+    fan.tick()
+    snapshot = fan.snapshot()
+    assert snapshot["running"] is True and snapshot["unit"] == "F"
+    assert snapshot["temperature"] == 149.2 and snapshot["safety"] == 176 and snapshot["on_at"] == 149
+
+
 @pytest.mark.parametrize("raw", [
     {"pin": 40}, {"pin": "14"}, {"pin": True}, {"on_at": 50, "off_at": 55}, {"on_at": 60, "off_at": 60},
     {"on_at": 90}, {"off_at": 20}, {"on_at": 65.5}, "yes",
@@ -230,7 +260,7 @@ def test_mode_route_without_a_fan(make_app, board):
 
 def test_the_settings_page_gets_the_fan_section(make_app, board):
     view = make_app().test_client().get("/api/settings").get_json()
-    assert view["fan"] == {"enabled": False, "pin": 14, "on_at": 65, "off_at": 55, "temperature": 48.0, "safety": 80}
+    assert view["fan"] == {"enabled": False, "pin": 14, "on_at": 65, "off_at": 55, "unit": "C", "temperature": 48.0, "safety": 80}
 
 
 def _save(client, fan):
@@ -260,3 +290,27 @@ def test_bad_fan_temperatures_are_not_saved(make_app, board):
     response = _save(make_app().test_client(), {"enabled": True, "pin": 14, "on_at": 50, "off_at": 60})
     assert response.status_code == 400
     assert any(p.startswith("fan:") for p in response.get_json()["problems"])
+
+
+def test_fahrenheit_is_saved_and_shown(make_app, board, config_dir):
+    client = make_app().test_client()
+    response = _save(client, {"enabled": True, "pin": 14, "on_at": 120, "off_at": 110, "unit": "F"})
+    assert response.status_code == 200, response.get_json()
+    saved = yaml.safe_load((config_dir / "foreground.yaml").read_text())
+    assert saved["temperature_unit"] == "F" and saved["fan"] == {"pin": 14, "on_at": 120, "off_at": 110}
+    assert response.get_json()["fan"]["temperature"] == 118.4 and response.get_json()["fan"]["safety"] == 176
+    state = client.get("/api/devices/pi/state").get_json()
+    assert state["unit"] == "F" and state["temperature"] == 118.4 and state["running"] is False
+
+
+def test_fahrenheit_without_fan_control_is_kept(make_app, board, config_dir):
+    client = make_app().test_client()
+    assert _save(client, {"enabled": False, "pin": 14, "on_at": 149, "off_at": 131, "unit": "F"}).status_code == 200
+    saved = yaml.safe_load((config_dir / "foreground.yaml").read_text())
+    assert saved["temperature_unit"] == "F" and "fan" not in saved
+    assert client.get("/api/devices/pi/state").get_json()["temperature"] == 118.4
+
+
+def test_a_bad_unit_is_not_saved(make_app, board):
+    response = _save(make_app().test_client(), {"enabled": False, "unit": "K"})
+    assert response.status_code == 400

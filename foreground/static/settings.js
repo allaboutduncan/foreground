@@ -44,8 +44,8 @@
   var serverTime = "";     // the server's clock when the page was loaded, "HH:MM"
 
   // The Raspberry Pi's fan: the working copy of { enabled, pin, on_at, off_at }, and what the server reads now.
-  var fan = { enabled: false, pin: 14, on_at: 65, off_at: 55 };
-  var fanInfo = { temperature: null, safety: 80 };
+  var fan = { enabled: false, pin: 14, on_at: 65, off_at: 55, unit: "C" };
+  var fanInfo = { celsius: null };   // the CPU temperature when the page was loaded, in °C
 
   function resolveTheme(configured) {
     if (configured === "auto") {
@@ -822,8 +822,12 @@
 
   // -- the Raspberry Pi's fan -------------------------------------------------
 
+  function inUnit(celsius, unit) { return unit === "F" ? celsius * 9 / 5 + 32 : celsius; }
+  function toCelsius(value, unit) { return unit === "F" ? (value - 32) * 5 / 9 : value; }
+
   function fanText() {
-    return fan.enabled ? "On at " + fan.on_at + " °C · off at " + fan.off_at + " °C" : "Off";
+    var u = " °" + fan.unit;
+    return fan.enabled ? "On at " + fan.on_at + u + " · off at " + fan.off_at + u : "Off";
   }
 
   function renderFanItem() {
@@ -833,11 +837,36 @@
 
   function buildFanCard() {
     var card = make("section", "fg-settings-card fg-settings-fan");
+    var u = " °" + fan.unit;
+    var safety = Math.round(inUnit(80, fan.unit));
     card.appendChild(make("h2", "", "Fan"));
     card.appendChild(make("div", "fg-settings-help",
-      fanInfo.temperature === null
+      fanInfo.celsius === null
         ? "Foreground cannot read a CPU temperature here. On a Raspberry Pi it reads it by itself."
-        : "The CPU is at " + fanInfo.temperature.toFixed(1) + " °C now."));
+        : "The CPU is at " + inUnit(fanInfo.celsius, fan.unit).toFixed(1) + u + " now."));
+
+    card.appendChild(make("h2", "fg-settings-section-title", "Temperatures in"));
+    var units = make("div", "fg-segment fg-fan-units");
+    units.setAttribute("role", "group");
+    units.setAttribute("aria-label", "Temperatures in");
+    [["C", "Celsius (°C)"], ["F", "Fahrenheit (°F)"]].forEach(function (pair) {
+      var button = make("button", "fg-segment-btn", pair[1]);
+      button.type = "button";
+      button.dataset.unit = pair[0];
+      button.setAttribute("aria-pressed", fan.unit === pair[0] ? "true" : "false");
+      button.addEventListener("click", function () {
+        if (fan.unit === pair[0]) { return; }
+        // The numbers typed keep their heat: 65 °C becomes 149 °F.
+        ["on_at", "off_at"].forEach(function (key) {
+          if (fan[key] !== null) { fan[key] = Math.round(inUnit(toCelsius(fan[key], fan.unit), pair[0])); }
+        });
+        fan.unit = pair[0];
+        render();
+      });
+      units.appendChild(button);
+    });
+    card.appendChild(units);
+    card.appendChild(make("div", "fg-settings-help", "Also how the control page shows the temperature."));
 
     var check = make("div", "fg-settings-field fg-settings-field--check");
     check.dataset.setting = "enabled";
@@ -854,8 +883,8 @@
 
     var numbers = [];
     [["pin", "GPIO pin", "The control wire's pin as a GPIO number. The official case fan uses GPIO 14 (pin 8).", 0, 27],
-     ["on_at", "On at (°C)", "In Auto the fan starts at this temperature.", 31, fanInfo.safety],
-     ["off_at", "Off at (°C)", "And stops once it is down to this one. Keep it a few degrees lower so the fan does not flick on and off.", 30, fanInfo.safety - 1]
+     ["on_at", "On at (°" + fan.unit + ")", "In Auto the fan starts at this temperature.", Math.round(inUnit(30, fan.unit)) + 1, safety],
+     ["off_at", "Off at (°" + fan.unit + ")", "And stops once it is down to this one. Keep it a few degrees lower so the fan does not flick on and off.", Math.round(inUnit(30, fan.unit)), safety - 1]
     ].forEach(function (spec) {
       var box = make("div", "fg-settings-field");
       box.dataset.setting = spec[0];
@@ -878,7 +907,7 @@
       numbers.push(input);
     });
     card.appendChild(make("div", "fg-settings-help",
-      "Whatever is chosen here or on the control page, the fan runs at " + fanInfo.safety + " °C and above. " +
+      "Whatever is chosen here or on the control page, the fan runs at " + safety + u + " and above. " +
       "The container needs the Pi's GPIO device: see Raspberry Pi temperature and fan in the README."));
 
     function lock() { numbers.forEach(function (input) { input.disabled = !fan.enabled; }); }
@@ -943,8 +972,8 @@
     schedule = JSON.parse(JSON.stringify({ show: view.sleep.show, times: view.sleep.times }));
     shows = view.sleep.shows;
     serverTime = view.sleep.server_time;
-    fan = { enabled: view.fan.enabled, pin: view.fan.pin, on_at: view.fan.on_at, off_at: view.fan.off_at };
-    fanInfo = { temperature: view.fan.temperature, safety: view.fan.safety };
+    fan = { enabled: view.fan.enabled, pin: view.fan.pin, on_at: view.fan.on_at, off_at: view.fan.off_at, unit: view.fan.unit };
+    fanInfo = { celsius: view.fan.temperature === null ? null : toCelsius(view.fan.temperature, view.fan.unit) };
     widgets = view.widgets;
     columnsInput.value = view.grid.columns;
     rowsInput.value = view.grid.rows;

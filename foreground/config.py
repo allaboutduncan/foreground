@@ -71,7 +71,8 @@ class Config:
     connections: dict = dataclasses.field(default_factory=dict)
     # The "sleep:" section: what the screen shows while asleep, and when.
     sleep: sleep_times.SleepConfig = sleep_times.SleepConfig()
-    # The "fan:" section: which GPIO pin switches the Raspberry Pi's fan, and at what temperatures.
+    # The "fan:" section: which GPIO pin switches the Raspberry Pi's fan, and at what temperatures,
+    # in the unit of "temperature_unit:" (C or F), which is also how pages show temperatures.
     fan: pi_fan.FanConfig = pi_fan.FanConfig()
 
 
@@ -225,7 +226,7 @@ def parse_config(
     theme, appearance = _resolve_theme(raw, env, problems)
     connections = connection_kinds.parse(raw.get("connections"), problems)
     sleep = sleep_times.parse(raw.get("sleep"), problems)
-    fan = pi_fan.parse(raw.get("fan"), problems)
+    fan = pi_fan.parse(raw.get("fan"), problems, pi_fan.parse_unit(raw.get("temperature_unit"), problems))
 
     grid = raw.get("grid") if isinstance(raw.get("grid"), dict) else {}
     columns, rows = grid.get("columns", DEFAULT_COLUMNS), grid.get("rows", DEFAULT_ROWS)

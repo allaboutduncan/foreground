@@ -111,7 +111,7 @@ def test_sleep_schedule_is_documented():
 
 def test_the_pi_fan_is_documented():
     readme = (ROOT / "README.md").read_text()
-    for needle in ("### Raspberry Pi temperature and fan", "/dev/gpiochip0", "docker-compose.override.yml", "dtoverlay=gpio-fan", "on_at:", "off_at:"):
+    for needle in ("### Raspberry Pi temperature and fan", "/dev/gpiochip0", "docker-compose.override.yml", "dtoverlay=gpio-fan", "on_at:", "off_at:", "temperature_unit:", "Fahrenheit"):
         assert needle in readme, needle
     assert "docker-compose.override.yml" in (ROOT / ".gitignore").read_text()
     assert "pi.py" in (ROOT / "CLAUDE.md").read_text()

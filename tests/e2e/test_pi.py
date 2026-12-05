@@ -96,3 +96,22 @@ def test_an_off_temperature_above_the_on_one_is_not_saved(page, make_live, board
     card.locator('[data-setting="off_at"] input').fill("70")
     page.locator(".fg-btn--save").click()
     expect(page.locator(".fg-settings-message")).to_contain_text("below its on temperature")
+
+
+def test_fahrenheit_converts_the_numbers_and_reaches_the_control_page(page, make_live, board):
+    live = make_live(config_text=FAN)
+    page.goto(live.url + "/settings")
+    page.locator('.fg-settings-item[data-item="fan"]').click()
+    card = page.locator(".fg-settings-fan")
+    card.get_by_role("button", name="Fahrenheit (°F)").click()
+    expect(card.locator('[data-setting="on_at"] input')).to_have_value("149")
+    expect(card.locator('[data-setting="off_at"] input')).to_have_value("131")
+    expect(card).to_contain_text("126.1 °F")
+    expect(page.locator('.fg-settings-item[data-item="fan"] .fg-settings-item-detail')).to_have_text("On at 149 °F · off at 131 °F")
+    page.locator(".fg-btn--save").click()
+    expect(page.locator(".fg-settings-message")).to_have_text("Saved. The display is updating.")
+    assert yaml.safe_load((live.config_dir / "foreground.yaml").read_text())["temperature_unit"] == "F"
+    page.goto(live.url + "/control")
+    panel = page.locator(PANEL)
+    expect(panel.locator(".pi-temp")).to_have_text("126.1 °F")
+    expect(panel.locator(".fg-device-note")).to_have_text("Auto: on at 149 °F, off at 131 °F.")
