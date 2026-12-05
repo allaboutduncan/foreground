@@ -234,6 +234,12 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
   `online` (`HASS_REGISTER_DELAY`), so `/lights` answers `pending` while the list is empty or a state is unheard,
   and the page asks again every 5 s for a minute; `/lights` asks govee2mqtt again at most every 20 s.
   The list found is cached in `data/lights/lights.json`. No manual-override rule yet: Phillip has not decided one.
+  Music mode: lights ticked in `music_lights` (`format: "options:music-lights"`, only lights whose discovery `effect_list` has
+  `Music: <mode>` entries) get one `{"state":"ON","effect":"Music: <mode>"}` while now-playing leads (`sync["leader"]`, which
+  outlives a quiet spell until `idle_seconds`), and are put back like the rest. `music_mode()` picks the setting's mode, else
+  Energic, Rhythm, Dynamic, Spectrum, else the first. A light in both lists takes the cover's colour when another source leads;
+  one only in `music_lights` is put back. govee2mqtt lists and sets music modes only through Govee's cloud (`GOVEE_API_KEY`);
+  its LAN path cannot, and it always sends `autoColor`, so the cover colour cannot seed a music mode.
 - Devices: a connection named in `DEVICES` (`connections.py`) gets a panel in the control page's right-hand column
   (`.fg-control-devices`, beside the list at 900px and up, under it on a phone) once set up; `/api/state` lists them in
   `devices`. Each panel is `static/devices/<name>.js`, which sets `window.fgDevices[name]`, and its routes are under
@@ -325,6 +331,8 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - The Yamaha receiver has only run against stand-ins for both APIs (`tests/yamaha_fake.py`), written from Yamaha's
   YXC specification and from what YNC clients send, never against a receiver.
 
+- Lights music mode has only run against the govee2mqtt stand-in, never an H618A. The `Music: <mode>` names come from
+  govee2mqtt's `list_scene_names`; which modes the H618A's cloud capability lists is not known.
 - The Lights widget has only run against a stand-in for govee2mqtt written from its source code
   (`src/hass_mqtt/light.rs`, `src/service/hass.rs`), never against govee2mqtt or real lights. Whether its
   state's `effect` is cleared when a colour is set is not known; a stale one would be put back as a scene.

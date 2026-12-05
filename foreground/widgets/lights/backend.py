@@ -16,7 +16,11 @@ What is playing comes from the other widgets: now-playing (record-pi) through it
 spotify, jellyfin and lastfm through their `/state`. This runs whether or not the widget is placed.
 
 On a new cover, each chosen light that is on fades to the cover's colour; its brightness is never
-sent, so it keeps its own. The state each light had before is kept, and once nothing has played for
+sent, so it keeps its own. A light ticked under `music_lights` instead turns on one of its own music
+modes while the record player (now-playing) leads: lights with a microphone, such as Govee's H618A,
+then move with the record by themselves, from one command. govee2mqtt lists those modes among a
+light's effects as "Music: <mode>", and only when it has a Govee API key, because it sets them through
+Govee's cloud (platform_api.rs); over the LAN it cannot. The state each light had before is kept, and once nothing has played for
 `idle_seconds` (or syncing is switched off, or the light is unticked) the light is put back.
 """
 import colorsys
@@ -67,6 +71,9 @@ ASKS_PER_CONNECTION = 3
 COVER_RETRY_AFTER = 60       # seconds before a cover that could not be read is tried again
 KEPT_COVERS = 64
 MAX_CHOSEN = 100
+MUSIC_PREFIX = "Music: "     # how govee2mqtt names a music mode among a light's effects
+PREFERRED_MUSIC = ("Energic", "Rhythm", "Dynamic", "Spectrum")   # when the chosen mode is not one the light has
+MAX_MUSIC_MODES = 30
 USER_AGENT = "Foreground (https://github.com/allaboutduncan/foreground)"
 
 # Colour picking.
@@ -185,6 +192,8 @@ def parse_config(payload: bytes) -> dict | None:
     own_name = config.get("name") if isinstance(config.get("name"), str) else ""
     name = " ".join(part for part in (device_name.strip(), own_name.strip()) if part) or unique
     availability = config.get("availability_topic")
+    effects = config.get("effect_list") if isinstance(config.get("effect_list"), list) else []
+    music = [e[len(MUSIC_PREFIX):].strip()[:60] for e in effects if isinstance(e, str) and e.startswith(MUSIC_PREFIX) and e[len(MUSIC_PREFIX):].strip()]
     return {
         "id": unique[:200],
         "name": name[:100],
@@ -193,7 +202,20 @@ def parse_config(payload: bytes) -> dict | None:
         "state_topic": state_topic,
         "availability": availability if isinstance(availability, str) and availability and "+" not in availability and "#" not in availability else None,
         "online": config.get("payload_available") if isinstance(config.get("payload_available"), str) else "online",
+        "music": list(dict.fromkeys(music))[:MAX_MUSIC_MODES],
     }
+
+
+def music_mode(modes: list, wanted) -> str | None:
+    """The music mode to use on a light with these modes: the one asked for, else a lively one it has, else its first."""
+    if not modes:
+        return None
+    by_name = {mode.casefold(): mode for mode in modes}
+    asked = wanted.strip().casefold() if isinstance(wanted, str) else ""
+    for name in (asked, *(p.casefold() for p in PREFERRED_MUSIC)):
+        if name and name in by_name:
+            return by_name[name]
+    return modes[0]
 
 
 def restore_plan(saved: dict, now_state: dict | None):
@@ -217,7 +239,7 @@ def setup(ctx):
     catalog_path = ctx.data_dir / "lights.json"
 
     lights = {}       # id -> discovered light, plus "state" (dict or None) and "available" (bool or None)
-    sync = {"source": None, "track": None, "cover": None, "color": None, "how": None, "playing_at": None,
+    sync = {"source": None, "leader": None, "track": None, "cover": None, "color": None, "how": None, "playing_at": None,
             "taken": {}, "applied": {}, "generation": 0}
     seen = {}         # source -> (what it plays, since when)
     heard = {"at": None}
@@ -239,7 +261,8 @@ def setup(ctx):
 
     for entry in read_json(catalog_path, []) if isinstance(read_json(catalog_path, []), list) else []:
         if isinstance(entry, dict) and isinstance(entry.get("id"), str) and isinstance(entry.get("command"), str):
-            lights[entry["id"]] = {**entry, "state": None, "available": None}
+            music = entry.get("music") if isinstance(entry.get("music"), list) else []
+            lights[entry["id"]] = {**entry, "music": [m for m in music if isinstance(m, str)], "state": None, "available": None}
 
     # -- the broker ----------------------------------------------------------------------------
 
@@ -322,7 +345,7 @@ def setup(ctx):
                 link["error"] = "Lost the broker; trying again"
 
     def save_catalog() -> None:
-        keep = ("id", "name", "area", "command", "state_topic", "availability", "online")
+        keep = ("id", "name", "area", "command", "state_topic", "availability", "online", "music")
         try:
             write_json(catalog_path, [{k: light.get(k) for k in keep} for light in lights.values()])
         except OSError:
@@ -479,8 +502,8 @@ def setup(ctx):
 
     # -- syncing -------------------------------------------------------------------------------
 
-    def chosen_lights(settings: dict) -> list:
-        wanted = settings.get("lights")
+    def chosen_lights(settings: dict, key: str = "lights") -> list:
+        wanted = settings.get(key)
         return list(dict.fromkeys(i for i in wanted if isinstance(i, str)))[:MAX_CHOSEN] if isinstance(wanted, list) else []
 
     def number(settings: dict, key: str, default: float, low: float, high: float) -> float:
@@ -508,10 +531,10 @@ def setup(ctx):
         enabled, chosen_list = settings.get("sync") is not False, chosen_lights(settings)
         found = playing_now(settings, now) if link["broker"] is not None and enabled else None
         coloured = colour_of(found["cover"]) if found and found["cover"] else None
-        targets, restores = {}, {}
+        targets, restores, effects = {}, {}, {}
         with lock:
             if found:
-                sync.update(source=found["source"], track={"title": found["title"], "artist": found["artist"]}, playing_at=now)
+                sync.update(source=found["source"], leader=found["source"], track={"title": found["title"], "artist": found["artist"]}, playing_at=now)
                 if coloured:
                     sync.update(cover=found["cover"], color=coloured[0], how=coloured[1])
             else:
@@ -519,35 +542,52 @@ def setup(ctx):
             idle = number(settings, "idle_seconds", 60, 0, MAX_IDLE_SECONDS)
             stopped = sync["playing_at"] is None or now - sync["playing_at"] >= idle
             if stopped:
-                sync.update(cover=None, color=None, how=None)
+                sync.update(cover=None, color=None, how=None, leader=None)
             if stopped or not enabled:
                 for lid in list(sync["taken"]):
                     give_back(lid, restores)
             else:
-                chosen = set(chosen_list)
+                music_list = chosen_lights(settings, "music_lights")
+                chosen, musical = set(chosen_list), set(music_list)
                 for lid in list(sync["taken"]):
-                    if lid not in chosen:
+                    if lid not in chosen and lid not in musical:
                         give_back(lid, restores)
                 colour = sync["color"]
-                for lid in chosen_list if colour else []:
+                # The record leads (now, or last before a quiet spell such as turning it over): music lights dance.
+                record = sync["leader"] == "now-playing"
+                for lid in dict.fromkeys(chosen_list + music_list):
                     light = lights.get(lid)
-                    if not usable(light) or sync["applied"].get(lid) == colour:
+                    mode = music_mode(light.get("music") or [], settings.get("music_mode")) if light and record and lid in musical else None
+                    if mode:
+                        want = ("music", mode)
+                    elif lid in chosen and colour:
+                        want = colour
+                    else:
+                        if lid in sync["taken"] and lid not in chosen:   # a music-only light while something else leads
+                            give_back(lid, restores)
+                        continue
+                    if not usable(light) or sync["applied"].get(lid) == want:
                         continue
                     if lid not in sync["taken"]:
                         sync["taken"][lid] = dict(light["state"])
-                    targets[lid] = (shown(light["state"]) or colour, colour)
-                    sync["applied"][lid] = colour
-            if not (targets or restores):
+                    if mode:
+                        effects[lid] = MUSIC_PREFIX + mode
+                    else:
+                        targets[lid] = (shown(light["state"]) or colour, colour)
+                    sync["applied"][lid] = want
+            if not (targets or restores or effects):
                 return
             sync["generation"] += 1
             generation = sync["generation"]
-            commands = {lid: lights[lid]["command"] for lid in list(targets) + list(restores) if lid in lights}
+            commands = {lid: lights[lid]["command"] for lid in list(targets) + list(restores) + list(effects) if lid in lights}
             starts = {lid: shown(lights[lid]["state"]) for lid in restores if lid in lights}
         fade = number(settings, "fade_seconds", 2, 0, MAX_FADE_SECONDS)
-        spawn(lambda: change(targets, restores, starts, commands, fade, generation))
+        spawn(lambda: change(targets, restores, starts, commands, fade, generation, effects))
 
-    def change(targets: dict, restores: dict, starts: dict, commands: dict, seconds: float, generation: int) -> None:
+    def change(targets: dict, restores: dict, starts: dict, commands: dict, seconds: float, generation: int, effects: dict | None = None) -> None:
         """Send the commands, fading colours over `seconds`. A newer change stops this one."""
+        for lid, effect in (effects or {}).items():
+            publish(commands[lid], {"state": "ON", "effect": effect})
         fades = dict(targets)
         for lid, (kind, value) in restores.items():
             if kind == "send":
@@ -564,6 +604,11 @@ def setup(ctx):
                 publish(commands[lid], {"state": "ON", "color": {"r": r, "g": g, "b": b}})
             if step < steps:
                 sleep(seconds / steps)
+
+    def music_of(lid: str) -> str | None:
+        """The music mode a light was put in, while it is in one."""
+        applied = sync["applied"].get(lid)
+        return applied[1] if lid in sync["taken"] and isinstance(applied, tuple) and len(applied) == 2 and applied[0] == "music" else None
 
     def view() -> dict:
         settings = ctx.settings()
@@ -585,8 +630,10 @@ def setup(ctx):
                     "available": light["available"] is not False and light["state"] is not None,
                     "on": isinstance(light["state"], dict) and light["state"].get("state") == "ON",
                     "chosen": light["id"] in chosen, "synced": light["id"] in sync["taken"],
+                    "music": music_of(light["id"]),
                 } for light in listed],
                 "synced": len(sync["taken"]),
+                "music": sum(1 for light in listed if music_of(light["id"])),
             }
 
     def tell_pages() -> None:
@@ -622,27 +669,40 @@ def setup(ctx):
     def state():
         return jsonify(view())
 
-    def offered_now() -> list:
+    def offered_now(musical: bool = False) -> list:
         with lock:
             listed = sorted(lights.values(), key=lambda light: (light["name"].casefold(), light["id"]))
             entities = []
             for light in listed:
+                if musical and not light.get("music"):
+                    continue
                 state = light["state"] if isinstance(light["state"], dict) else None
                 where = [light["area"]] if light.get("area") else []
                 where.append("not responding" if light["available"] is False or state is None else ("on" if state.get("state") == "ON" else "off"))
+                if musical:
+                    where.append(", ".join(light["music"]))
                 entities.append({"id": light["id"], "name": light["name"], "detail": " · ".join(where)})
             return entities
 
     @ctx.blueprint.get("/lights")
     def offered():
         """The lights found on the broker, for the settings page's picker: {ok, entities: [{id, name, detail}], error}."""
+        return offer(False)
+
+    @ctx.blueprint.get("/music-lights")
+    def offered_music():
+        """The lights that have music modes, for the music picker; their modes are the detail."""
+        return offer(True)
+
+    def offer(musical: bool):
+        responding = (lambda entity: "not responding" not in entity["detail"].split(" · "))
         follow_broker()                          # a broker saved a moment ago is used at once, not at the next tick
         if link["broker"] is None:
             return jsonify({"ok": False, "entities": [], "error": "Set up the MQTT broker and save, then pick from a list here."})
         waited, asked = 0.0, False
         while True:
             entities = offered_now()
-            if entities and all(not entity["detail"].endswith("not responding") for entity in entities):
+            if entities and all(responding(entity) for entity in entities):
                 break
             if link["connected"] and not asked and (link["asked_at"] is None or clock() - link["asked_at"] >= ASK_AGAIN_FROM_LIST):
                 asked = ask_for_lights()
@@ -654,7 +714,13 @@ def setup(ctx):
             return jsonify({"ok": False, "entities": [], "error": link["error"] or "Could not reach the MQTT broker yet. Open this again in a moment."})
         # govee2mqtt announces 15 seconds after it is asked, so an empty list now may fill soon: the page asks again.
         # A light's state can be unheard for a while too (it is sent once, with its config). Both make the page ask again.
-        waiting = not entities or any(entity["detail"].endswith("not responding") for entity in entities)
+        waiting = not entities or any(not responding(entity) for entity in entities)
+        if musical:
+            entities = offered_now(True)
+            if not entities and not waiting:
+                return jsonify({"ok": False, "entities": [], "error": (
+                    "None of your lights offers Govee's music modes here. govee2mqtt lists them (as effects named "
+                    "\"Music: …\") only when it has a Govee API key, because it sets them through Govee's cloud.")})
         return jsonify({"ok": True, "entities": entities, "error": None, "pending": waiting and link["connected"]})
 
     def shutdown() -> None:

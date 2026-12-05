@@ -99,7 +99,7 @@ def test_discovery_keeps_colour_lights_with_state_and_drops_segments(lights_modu
     import json
 
     govee = FakeGovee.__new__(FakeGovee)
-    govee.lights = {"AB12": {"name": "Desk Lamp", "state": {}, "room": "Office"}}
+    govee.lights = {"AB12": {"name": "Desk Lamp", "state": {}, "room": "Office", "effects": ["Sunrise"]}}
     config = FakeGovee.config(govee, "AB12")
     found = lights_module.parse_config(json.dumps(config).encode())
     assert found["id"] == "gv2mqtt-AB12" and found["name"] == "Desk Lamp" and found["area"] == "Office"
@@ -499,3 +499,154 @@ def test_pages_are_told_when_something_changes(make_lights, govee):
     assert ("lights", "changed") in told
     rig.tick()
     assert subscription.get(0.05) is None        # nothing new: nothing said
+
+
+# -- music mode: lights with a microphone (H618A and the like) follow the record themselves -------------
+
+STRING = {"name": "String Lights", "state": {"state": "ON", "color_mode": "rgb", "color": {"r": 250, "g": 120, "b": 20}, "brightness": 60, "effect": None},
+          "effects": ["", "Sunrise", "Music: Energic", "Music: Rhythm", "Music: Spectrum"]}
+ENERGIC = {"state": "ON", "effect": "Music: Energic"}
+
+
+@pytest.fixture
+def music_govee(broker):
+    return FakeGovee(broker, {"AA01": DESK, "DD04": STRING})
+
+
+def spotify_playing(monkeypatch, image=BLUE_COVER):
+    original = WidgetContext.read
+    spotify = {"playing": True, "track": {"title": "Pelota", "artist": "Khruangbin", "image": image, "paused": False}}
+    monkeypatch.setattr(WidgetContext, "read", lambda self, w, p, instance_id=None: spotify if w == "spotify" else original(self, w, p, instance_id))
+    return spotify
+
+
+def test_discovery_keeps_a_lights_music_modes(lights_module):
+    govee = FakeGovee.__new__(FakeGovee)
+    govee.lights = {"DD04": {"name": "String Lights", "state": {}, "room": None, "effects": STRING["effects"]}}
+    found = lights_module.parse_config(json.dumps(FakeGovee.config(govee, "DD04")).encode())
+    assert found["music"] == ["Energic", "Rhythm", "Spectrum"]
+    govee.lights["DD04"]["effects"] = ["Sunrise"]
+    assert lights_module.parse_config(json.dumps(FakeGovee.config(govee, "DD04")).encode())["music"] == []
+
+
+def test_a_music_light_turns_on_its_music_mode_while_a_record_plays_and_goes_back_after(make_lights, music_govee):
+    rig = make_lights()
+    lights_listed(rig, 2)
+    rig.configure(music_lights=["gv2mqtt-DD04"])
+    play(rig)
+    wait_for(lambda: commands(music_govee, "DD04"))
+    assert commands(music_govee, "DD04") == [ENERGIC]       # one command: the light's microphone does the rest
+    assert commands(music_govee, "AA01") == []
+    state = rig.state()
+    assert state["music"] == 1 and state["synced"] == 1
+    assert [l["music"] for l in state["lights"] if l["id"] == "gv2mqtt-DD04"] == ["Energic"]
+    rig.tick()
+    play(rig, art=BLUE_COVER, title="Next side")
+    rig.tick()
+    assert commands(music_govee, "DD04") == [ENERGIC]       # not sent again per track or tick
+    rig.now["t"] += 100
+    rig.tick()
+    assert len(commands(music_govee, "DD04")) == 1          # a quiet spell, such as turning the record over, keeps it
+    rig.now["t"] += 60
+    rig.tick()
+    wait_for(lambda: len(commands(music_govee, "DD04")) == 2)
+    assert commands(music_govee, "DD04")[-1] == {"state": "ON", "color": {"r": 250, "g": 120, "b": 20}}
+    assert rig.state()["music"] == 0
+
+
+def test_the_music_mode_can_be_chosen(make_lights, music_govee):
+    rig = make_lights(music_mode="rhythm")
+    lights_listed(rig, 2)
+    rig.configure(music_lights=["gv2mqtt-DD04"])
+    play(rig)
+    wait_for(lambda: commands(music_govee, "DD04"))
+    assert commands(music_govee, "DD04") == [{"state": "ON", "effect": "Music: Rhythm"}]
+
+
+def test_a_music_mode_the_light_lacks_falls_back_to_one_it_has(make_lights, music_govee):
+    rig = make_lights(music_mode="Disco")
+    lights_listed(rig, 2)
+    rig.configure(music_lights=["gv2mqtt-DD04"])
+    play(rig)
+    wait_for(lambda: commands(music_govee, "DD04"))
+    assert commands(music_govee, "DD04") == [ENERGIC]
+
+
+def test_music_mode_is_for_the_record_only_and_cover_colour_for_the_rest(make_lights, music_govee, monkeypatch):
+    rig = make_lights()
+    lights_listed(rig, 2)
+    rig.configure(lights=["gv2mqtt-AA01", "gv2mqtt-DD04"], music_lights=["gv2mqtt-DD04"])
+    spotify = spotify_playing(monkeypatch)
+    rig.tick()
+    wait_for(lambda: commands(music_govee, "DD04") and commands(music_govee, "AA01"))
+    assert commands(music_govee, "DD04")[-1]["color"]["b"] == 255     # Spotify: the cover's colour, like any light
+    rig.now["t"] += 5
+    play(rig)                                                          # the record starts later and wins
+    wait_for(lambda: commands(music_govee, "DD04")[-1] == ENERGIC)
+    assert commands(music_govee, "AA01")[-1]["color"]["r"] == 255      # the other light takes the record's cover
+    spotify["track"] = dict(spotify["track"], title="Another", image=RED_COVER)
+    rig.now["t"] += 5
+    rig.tick()                                                         # Spotify starts a new track: it wins again
+    wait_for(lambda: "color" in commands(music_govee, "DD04")[-1])
+    assert commands(music_govee, "DD04")[-1]["color"]["r"] == 255
+
+
+def test_a_light_only_in_music_mode_is_left_alone_for_streaming(make_lights, music_govee, monkeypatch):
+    rig = make_lights()
+    lights_listed(rig, 2)
+    rig.configure(music_lights=["gv2mqtt-DD04"])
+    spotify_playing(monkeypatch)
+    rig.tick()
+    rig.tick()
+    assert commands(music_govee, "DD04") == []
+    rig.now["t"] += 5
+    play(rig)
+    wait_for(lambda: commands(music_govee, "DD04") == [ENERGIC])
+    rig.now["t"] += 5
+    spotify_playing(monkeypatch, image=RED_COVER)                      # a new Spotify track: the record no longer leads
+    rig.tick()
+    wait_for(lambda: len(commands(music_govee, "DD04")) == 2)
+    assert commands(music_govee, "DD04")[-1] == {"state": "ON", "color": {"r": 250, "g": 120, "b": 20}}   # put back
+
+
+def test_a_record_without_a_cover_still_starts_music_mode(make_lights, music_govee):
+    rig = make_lights()
+    lights_listed(rig, 2)
+    rig.configure(music_lights=["gv2mqtt-DD04"])
+    play(rig, art=None)
+    wait_for(lambda: commands(music_govee, "DD04") == [ENERGIC])
+
+
+def test_a_light_without_music_modes_is_not_put_in_music_mode(make_lights, music_govee):
+    rig = make_lights()
+    lights_listed(rig, 2)
+    rig.configure(lights=["gv2mqtt-AA01"], music_lights=["gv2mqtt-AA01"])
+    play(rig)
+    wait_for(lambda: commands(music_govee, "AA01"))
+    assert all("effect" not in c for c in commands(music_govee, "AA01"))   # it takes the cover's colour instead
+
+
+def test_switching_sync_off_takes_lights_out_of_music_mode(make_lights, music_govee):
+    rig = make_lights()
+    lights_listed(rig, 2)
+    rig.configure(music_lights=["gv2mqtt-DD04"])
+    play(rig)
+    wait_for(lambda: commands(music_govee, "DD04") == [ENERGIC])
+    rig.configure(sync=False)
+    wait_for(lambda: len(commands(music_govee, "DD04")) == 2)
+    assert commands(music_govee, "DD04")[-1]["color"] == {"r": 250, "g": 120, "b": 20}
+
+
+def test_the_music_picker_offers_only_lights_with_music_modes(make_lights, music_govee):
+    rig = make_lights()
+    lights_listed(rig, 2)
+    assert rig.client.get(f"{ROOT}/music-lights").get_json() == {"ok": True, "error": None, "pending": False, "entities": [
+        {"id": "gv2mqtt-DD04", "name": "String Lights", "detail": "on · Energic, Rhythm, Spectrum"},
+    ]}
+
+
+def test_the_music_picker_explains_when_no_light_has_music_modes(make_lights, govee):
+    rig = make_lights()
+    lights_listed(rig, 3)
+    offered = rig.client.get(f"{ROOT}/music-lights").get_json()
+    assert offered["ok"] is False and offered["entities"] == [] and "API key" in offered["error"]
