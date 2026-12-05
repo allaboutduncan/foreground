@@ -46,6 +46,8 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 | `foreground/routes/yamaha.py` | `/api/devices/yamaha`: the receiver panel's state and actions |
 | `foreground/roku.py` | The Roku TV client (`roku` connection): ECP on port 8060 |
 | `foreground/routes/roku.py` | `/api/devices/roku`: the TV panel's state, keys, power and launch |
+| `foreground/pi.py` | The Raspberry Pi: CPU temperature, `fan:` parsing, `Fan` (switches a GPIO pin through `/dev/gpiochip0`) |
+| `foreground/routes/pi.py` | `/api/devices/pi`: the Pi panel's state and fan mode |
 | `foreground/routes/pages.py` | Display page, control page, widget files, `custom.css` |
 | `foreground/static/` | `theme.css` (base tokens), `sdk.js` (widget SDK), `sleep.js` (the display's sleep screens), display, control and settings page JS and CSS, `devices/` (one script per device panel on the control page) |
 | `foreground/static/themes/` | One stylesheet per theme: `dusk.css`, `instrument.css`, `marquee.css` |
@@ -248,6 +250,17 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
   are `type="tvin"`, apps `appl`; menus and screensavers are left out; cached per address for 60 s). Keys are a fixed
   list (`roku.KEYS`), launch only takes an id the TV listed. A 403 means "Control by mobile apps" is off on the TV.
   ECP has no volume level, so volume is buttons (held, they repeat). The panel polls every 5 s while visible.
+- `pi` (the Raspberry Pi Foreground runs on): not a connection. `/api/state` lists it in `devices`, after the connections,
+  while `Fan.present()`: a temperature can be read (`pi.thermal_path`, the kernel's millidegrees; readable in a container
+  as is) or a fan pin is set. The fan section is `fan: {pin, on_at, off_at}` in `foreground.yaml`, edited on the settings
+  page's Fan panel; no section means Foreground switches nothing. `temperature_unit: C|F` (top level, so it outlives
+  the fan section) is how pages show temperatures and the unit `on_at` and `off_at` are written in; `FanConfig.on_c`/`off_c`
+  convert, and `/state` and `/api/settings` answer in the unit. `Fan` is ticked every 5 s and on each `/state`. Auto is
+  on at `on_at`, off at `off_at`, unchanged between; On and Off are set on the control page, held in memory (back to Auto
+  on restart). The fan runs at `SAFETY_C` (80) whatever the mode, and in Auto when no temperature can be read. The pin is
+  driven with the GPIO uAPI v1 ioctls on `/dev/gpiochip0` (no package), held open while Foreground runs; the container
+  needs the device (README: `docker-compose.override.yml`, git-ignored). `open_line` and `thermal_path` are module level
+  for tests. A pin already claimed (`dtoverlay=gpio-fan`) answers EBUSY, explained on the panel.
 - Adding a theme: add `static/themes/<name>.css`, then add the name to `THEMES`, `THEME_INFO`
   and `THEME_SWATCHES` in `config.py`. `tests/test_themes.py` checks palettes and fonts.
 - Old configs with `theme: dark|light|auto` are read as the appearance; keep that working.
@@ -296,11 +309,16 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - Lights: a fade sends four commands a second per light; a light govee2mqtt can only reach through Govee's cloud
   can hit its rate limit.
 - The Roku routes have no login, like the control page.
+- The Pi fan's mode route has no login, like the control page.
 - The receiver routes have no login, like the control page. Volume goes as high as the receiver allows (+16.5 dB on YNC).
 - Double-clicking Finish on the Spotify connect page can show "Connected" beside "expired".
 - A second Spotify poll waits for the first; with Spotify slow, a forced poll can queue behind the timer's.
 
 ## Never verified
+
+- The Pi fan has only run against a fake GPIO line and a fake thermal zone file. The ioctl numbers and the request's
+  layout are checked against the kernel's definitions in a test, never on a Pi. What a released line does when Foreground
+  stops (kept as last set, it is assumed) is not known.
 
 - The Roku panel has only run against a stand-in shaped like Roku's ECP documentation, never against a TV. `PowerOn`
   is not in Roku's key list (Roku TVs are reported to take it); `is-tv` and the `tvin` apps are not documented either.

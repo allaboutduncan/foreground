@@ -95,7 +95,7 @@
 .fg-control, .fg-control-devices { --fg-gap: 12px; }
 .fg-control-header h1 { font-size: 1.6rem; font-weight: 600; letter-spacing: -0.01em; }
 .fg-control-holder, .fg-control-detail, .fg-settings-message, .fg-theme-inuse,
-.fg-settings-card h2, .fg-settings-section-title, .fg-device-title h2, .yam-label, .roku-label {
+.fg-settings-card h2, .fg-settings-section-title, .fg-device-title h2, .yam-label, .roku-label, .pi-label {
   font-family: var(--fg-font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -104,7 +104,8 @@
 .fg-device { border-radius: 2px; }
 .fg-device select { border-radius: 2px; font-family: var(--fg-font-mono); }
 .yam-volume-text, .yam-bass-text, .yam-treble-text, .yam-tone-text { font-family: var(--fg-font-mono); }
-.yam-label, .roku-label { font-size: 0.75rem; }
+.yam-label, .roku-label, .pi-label { font-size: 0.75rem; }
+.pi-temp { font-family: var(--fg-font-mono); }
 .fg-settings-item[aria-current="true"] { border-color: var(--fg-accent); background: var(--fg-surface-raised); }
 .fg-settings-item[data-clash] { border-color: var(--fg-bad); }
 .fg-settings-item-detail { font-family: var(--fg-font-mono); }

@@ -85,6 +85,8 @@ A widget's panel has:
 
 **Schedule** sets the times the screen sleeps, and what it shows while asleep: Black, Logo or Starfield. **Preview** opens that screen in a new tab. See [Sleep schedule](#sleep-schedule).
 
+**Fan** switches a Raspberry Pi's fan by temperature: the GPIO pin of its control wire, the temperatures it starts and stops at, and whether temperatures are in °C or °F. See [Raspberry Pi temperature and fan](#raspberry-pi-temperature-and-fan).
+
 **Add widget**, at the end of the list, offers every installed widget that is not in use, and another of those that make sense more than once, such as Web page and Weather. A widget you removed comes back with its settings, where it was.
 
 **Save** checks everything first. If something is wrong nothing is saved and the problems are listed. Otherwise `foreground.yaml` is rewritten and open display and control pages update by themselves. No restart is needed.
@@ -216,7 +218,7 @@ Open `http://<server-ip>:8080/control`.
 - A widget can add controls of its own under its row. **Focus** has them: set a status in your own words, and start a timer. See [Focus](#focus).
 - Problems with your config file are listed at the top.
 - During a sleep time the line at the top says until when, and **Wake** brings the dashboard back until the next sleep time starts (`POST /api/control/wake`). See [Sleep schedule](#sleep-schedule).
-- Devices set up on the settings page get a panel of their own: to the right of the widgets on a wide screen, under them on a phone. See [Yamaha receiver](#yamaha-receiver) and [Roku TV](#roku-tv).
+- Devices set up on the settings page get a panel of their own: to the right of the widgets on a wide screen, under them on a phone. See [Yamaha receiver](#yamaha-receiver) and [Roku TV](#roku-tv). On a Raspberry Pi the Pi itself gets one too: see [Raspberry Pi temperature and fan](#raspberry-pi-temperature-and-fan).
 
 There is no login. Foreground is meant for a home or office network you trust. Do not expose it to the internet.
 
@@ -246,6 +248,39 @@ Control a Roku TV from the control page: power, input or app, volume and mute, a
 Foreground uses Roku's External Control Protocol on port 8060; the page never talks to the TV. The Input list holds the TV's inputs (HDMI, Live TV, by the names given on the TV) and then its apps. Roku has no way to read or set a volume level, so volume is buttons, and holding one repeats it like a remote. To turn the TV on from the panel, turn on **Fast TV start** on the TV (Settings, System, Power); without it a TV that is off does not answer.
 
 Like the rest of the control page, the TV's controls have no login.
+
+### Raspberry Pi temperature and fan
+
+When Foreground runs on a Raspberry Pi, the control page shows the CPU temperature, and it can switch the Pi's fan by temperature so it stays quiet while the Pi is cool.
+
+The fan must be one that can be switched: it has a third (control) wire besides red and black, like the official Raspberry Pi 4 Case Fan, whose blue wire goes on pin 8 (GPIO 14). A fan on only two wires is always on, and software cannot change that.
+
+1. Give the container the Pi's GPIO device. Next to `docker-compose.yml`, make a file called `docker-compose.override.yml` (Docker Compose reads it by itself, and git ignores it, so pulling never clashes with it):
+
+   ```yaml
+   services:
+     foreground:
+       devices:
+         - /dev/gpiochip0:/dev/gpiochip0
+   ```
+
+   Then `docker compose up -d`. The temperature needs nothing: a container can read it already.
+2. If the Pi's own fan setting is on (`dtoverlay=gpio-fan` in `/boot/firmware/config.txt`, which `raspi-config`'s Fan option writes), remove that line and reboot: the Pi holds the pin, and Foreground cannot switch it.
+3. On the settings page pick **Fan**, choose **Celsius** or **Fahrenheit**, tick **Switch the fan by temperature**, check the pin, and set **On at** and **Off at** (65 °C and 55 °C, or 149 °F and 131 °F, to start). Save. The unit is also how the control page shows the temperature; switching it converts the numbers already typed.
+
+On the control page the panel shows the temperature, whether the fan runs, and **Auto**, **On** and **Off**. Auto starts the fan at the on temperature and stops it at the off temperature, which is lower, so it does not flick on and off. On and Off hold until you change them or Foreground restarts. Whatever is chosen, the fan runs at 80 °C (176 °F) and above (where a Pi 4 starts slowing itself down), and Auto runs it when the temperature cannot be read. While Foreground is stopped (during an update, say) the pin is left alone, so the fan most likely stays as it was last set.
+
+In `foreground.yaml` it is:
+
+```yaml
+temperature_unit: C   # C or F: how temperatures are shown, and the unit of on_at and off_at
+fan:
+  pin: 14      # GPIO number of the control wire
+  on_at: 65    # whole degrees
+  off_at: 55   # lower than on_at
+```
+
+GPIO 14 is also the Pi's serial port; switching the fan from it ends a serial console on that port. Like the rest of the control page, the fan's controls have no login.
 
 ## Sending events
 

@@ -36,7 +36,7 @@ def test_every_ctx_member_is_documented():
 def test_every_stable_hook_is_documented():
     doc = (ROOT / "docs" / "theming.md").read_text()
     for hook in (".fg-grid", ".fg-card", ".fg-overlay", ".fg-failures", ".fg-control", ".fg-control-row", ".fg-control-panel", ".fg-panel-row", "data-panel", ".fg-btn--show", ".fg-btn--dismiss", ".fg-btn--wake",
-                 ".fg-control-layout", ".fg-control-devices", ".fg-device", ".fg-device-title", ".fg-device-row", ".fg-device-note", "data-device", "data-yam", "data-roku", ".roku-pad", ".roku-source",
+                 ".fg-control-layout", ".fg-control-devices", ".fg-device", ".fg-device-title", ".fg-device-row", ".fg-device-note", "data-device", "data-yam", "data-roku", ".roku-pad", ".roku-source", "data-pi", "data-fan", "data-heat", ".pi-temp", ".pi-mode",
                  ".fg-settings-list", ".fg-settings-item", ".fg-settings-item-name", ".fg-settings-item-detail", ".fg-settings-detail",
                  ".fg-sleep", ".fg-sleep-logo", ".fg-sleep-sky", "data-sleep",
                  "data-theme", "data-view", "data-widget", "data-instance", "data-state"):
@@ -107,3 +107,11 @@ def test_sleep_schedule_is_documented():
     for text in ("## Sleep schedule", "sleep:", "starfield", "?sleep=", "Wake", "/api/control/wake"):
         assert text in readme
     assert "sleep.py" in (ROOT / "CLAUDE.md").read_text()
+
+
+def test_the_pi_fan_is_documented():
+    readme = (ROOT / "README.md").read_text()
+    for needle in ("### Raspberry Pi temperature and fan", "/dev/gpiochip0", "docker-compose.override.yml", "dtoverlay=gpio-fan", "on_at:", "off_at:", "temperature_unit:", "Fahrenheit"):
+        assert needle in readme, needle
+    assert "docker-compose.override.yml" in (ROOT / ".gitignore").read_text()
+    assert "pi.py" in (ROOT / "CLAUDE.md").read_text()
