@@ -26,7 +26,7 @@ def create_app(
     from .arbiter import FocusArbiter
     from .bus import EventBus
     from .registry import Registry
-    from .routes import api, pages, yamaha
+    from .routes import api, pages, roku, yamaha
     from .scheduler import Scheduler
     from .sleep import SleepState
 
@@ -77,6 +77,7 @@ def create_app(
     app.register_blueprint(api.bp)
     app.register_blueprint(pages.bp)
     app.register_blueprint(yamaha.bp)
+    app.register_blueprint(roku.bp)
     for blueprint in list(registry.blueprints):
         try:
             app.register_blueprint(blueprint)

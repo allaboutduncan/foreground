@@ -77,7 +77,7 @@ html[data-theme="light"] body:has(.fg-control) { background: var(--fg-surface-ra
 }
 .fg-control-row, .fg-settings-card, .fg-settings-item, .fg-device { border: 0; background: var(--fg-surface-raised); margin-bottom: 4px; }
 .fg-device select { border: 3px solid var(--fg-text); border-radius: 0; background: var(--fg-surface-raised); font-weight: 600; }
-.yam-label { font-family: var(--fg-font-display); font-size: 1.05rem; font-weight: 700; text-transform: uppercase; color: var(--fg-text); }
+.yam-label, .roku-label { font-family: var(--fg-font-display); font-size: 1.05rem; font-weight: 700; text-transform: uppercase; color: var(--fg-text); }
 .yam-volume-text { font-family: var(--fg-font-display); font-size: 1.6rem; line-height: 1; }
 .fg-settings-item[aria-current="true"] { background: var(--fg-warn); color: var(--fg-on-status); }
 .fg-settings-item[aria-current="true"] .fg-settings-item-detail { color: var(--fg-on-status); font-weight: 600; }

@@ -198,6 +198,7 @@ class Kind:
     default_port: int
 
 
+from .roku import PORT as ROKU_PORT, Roku  # noqa: E402
 from .yamaha import PORT as YAMAHA_PORT, Yamaha  # noqa: E402
 
 CONNECTIONS: dict[str, Kind] = {
@@ -229,10 +230,18 @@ CONNECTIONS: dict[str, Kind] = {
         client=Yamaha,
         default_port=YAMAHA_PORT,
     ),
+    "roku": Kind(
+        name="Roku TV",
+        fields=(
+            Field("url", "Address", "The TV's IP address, such as 192.168.1.40 (on the TV: Settings, Network, About). Its controls then show on the control page."),
+        ),
+        client=Roku,
+        default_port=ROKU_PORT,
+    ),
 }
 
 # Connections that are devices with live controls in the right-hand column of the control page, in that order.
-DEVICES: tuple[str, ...] = ("yamaha",)
+DEVICES: tuple[str, ...] = ("yamaha", "roku")
 
 
 def parse(raw: object, problems: list[str]) -> dict[str, dict]:

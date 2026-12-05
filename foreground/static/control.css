@@ -411,3 +411,30 @@ html[data-panel] *::after {
 
 .fg-device[data-yam="standby"] .yam-body,
 .fg-device[data-yam="offline"] .yam-body { opacity: 0.6; }
+
+/* ---- the Roku TV: input, volume as three equal buttons, a remote's arrows as a 3 by 3 pad ---- */
+
+.roku-label {
+  flex: 0 0 4.5em;
+  color: var(--fg-text-muted);
+  font-size: 0.85rem;
+}
+
+.roku-volume > .fg-btn { flex: 1 1 0; }
+
+.roku-pad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: calc(var(--fg-gap) / 2);
+}
+
+.fg-device .roku-pad > .fg-btn { min-height: 52px; }
+
+.fg-device .roku-pad > .roku-ok {
+  background: var(--fg-accent);
+  border-color: var(--fg-accent);
+  color: var(--fg-on-status);
+}
+
+.fg-device[data-roku="off"] .roku-body,
+.fg-device[data-roku="offline"] .roku-body { opacity: 0.6; }

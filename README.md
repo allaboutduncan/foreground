@@ -216,7 +216,7 @@ Open `http://<server-ip>:8080/control`.
 - A widget can add controls of its own under its row. **Focus** has them: set a status in your own words, and start a timer. See [Focus](#focus).
 - Problems with your config file are listed at the top.
 - During a sleep time the line at the top says until when, and **Wake** brings the dashboard back until the next sleep time starts (`POST /api/control/wake`). See [Sleep schedule](#sleep-schedule).
-- Devices set up on the settings page get a panel of their own: to the right of the widgets on a wide screen, under them on a phone. See [Yamaha receiver](#yamaha-receiver).
+- Devices set up on the settings page get a panel of their own: to the right of the widgets on a wide screen, under them on a phone. See [Yamaha receiver](#yamaha-receiver) and [Roku TV](#roku-tv).
 
 There is no login. Foreground is meant for a home or office network you trust. Do not expose it to the internet.
 
@@ -232,6 +232,20 @@ Control a Yamaha AV receiver from the control page: power, input, volume and mut
 Foreground speaks both of Yamaha's network APIs and picks the one the receiver answers: MusicCast units (most from 2016 on, such as the RX-V485 and later) use Yamaha Extended Control, and older RX-V and RX-A units use the XML API at `/YamahaRemoteControl/ctrl`. The inputs, sound programs and ranges are the receiver's own, read once and again every 10 minutes; tone is offered only when the receiver has it. The page never talks to the receiver: Foreground does, so the address stays on the server. To switch the receiver on over the network while it is in standby, turn on **Network Standby** in the receiver's own setup menu.
 
 Like the rest of the control page, the receiver's controls have no login.
+
+### Roku TV
+
+Control a Roku TV from the control page: power, input or app, volume and mute, and a remote's arrows, OK, Back, Home, Play and Options (`✱`).
+
+![The Roku panel beside the widget list](docs/images/roku-control.png)
+
+1. On the TV, find its IP address (Settings, Network, About) and turn on **Control by mobile apps** (Settings, System, Advanced system settings). Without it the TV answers but refuses every button.
+2. On the settings page pick **Roku TV**, enter the address (such as `192.168.1.40`), press **Test connection** and **Save**. The test names the TV that answered.
+3. Open `/control`. The TV's panel is there, and follows the TV every 5 seconds: what is on screen is selected in the Input list.
+
+Foreground uses Roku's External Control Protocol on port 8060; the page never talks to the TV. The Input list holds the TV's inputs (HDMI, Live TV, by the names given on the TV) and then its apps. Roku has no way to read or set a volume level, so volume is buttons, and holding one repeats it like a remote. To turn the TV on from the panel, turn on **Fast TV start** on the TV (Settings, System, Power); without it a TV that is off does not answer.
+
+Like the rest of the control page, the TV's controls have no login.
 
 ## Sending events
 

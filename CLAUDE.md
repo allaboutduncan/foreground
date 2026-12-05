@@ -44,6 +44,8 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 | `foreground/routes/api.py` | JSON API: state, events, stream, control, focus |
 | `foreground/yamaha.py` | The Yamaha receiver client (`yamaha` connection): MusicCast and YNC APIs, one state |
 | `foreground/routes/yamaha.py` | `/api/devices/yamaha`: the receiver panel's state and actions |
+| `foreground/roku.py` | The Roku TV client (`roku` connection): ECP on port 8060 |
+| `foreground/routes/roku.py` | `/api/devices/roku`: the TV panel's state, keys, power and launch |
 | `foreground/routes/pages.py` | Display page, control page, widget files, `custom.css` |
 | `foreground/static/` | `theme.css` (base tokens), `sdk.js` (widget SDK), `sleep.js` (the display's sleep screens), display, control and settings page JS and CSS, `devices/` (one script per device panel on the control page) |
 | `foreground/static/themes/` | One stylesheet per theme: `dusk.css`, `instrument.css`, `marquee.css` |
@@ -233,13 +235,19 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - Devices: a connection named in `DEVICES` (`connections.py`) gets a panel in the control page's right-hand column
   (`.fg-control-devices`, beside the list at 900px and up, under it on a phone) once set up; `/api/state` lists them in
   `devices`. Each panel is `static/devices/<name>.js`, which sets `window.fgDevices[name]`, and its routes are under
-  `/api/devices/<name>`. Setup (address, Test connection) stays on the settings page. A Roku panel is planned beside it.
+  `/api/devices/<name>`. Setup (address, Test connection) stays on the settings page. A client may have an
+  `explain(exc)` of its own, which the test route uses in place of `connections.explain`.
 - `yamaha` (the receiver): `Yamaha.ping()` returns the model, shown by the settings page's test (`detail`). The API is
   picked by asking, MusicCast (`/YamahaExtendedControl/v1`) first, then YNC XML (`/YamahaRemoteControl/ctrl`); what the
   receiver has (inputs, programs, ranges, tone) is cached per address for 10 minutes and dropped on any failure, status
   is asked on every poll (the panel polls every 3 s while visible). YNC programs come from `desc.xml`, else a fixed
   RX-V list; "Straight" is a switch of its own there. Actions are checked against the receiver's own lists and ranges.
   Phillip's receiver is an RX-V; which API it answers is not known yet.
+- `roku` (the TV): ECP over plain HTTP on 8060, no sign-in. `ping()` returns the TV's name. `/state` reads
+  `query/device-info` (`power-mode` `PowerOn` is on, anything else off), `query/active-app` and `query/apps` (inputs
+  are `type="tvin"`, apps `appl`; menus and screensavers are left out; cached per address for 60 s). Keys are a fixed
+  list (`roku.KEYS`), launch only takes an id the TV listed. A 403 means "Control by mobile apps" is off on the TV.
+  ECP has no volume level, so volume is buttons (held, they repeat). The panel polls every 5 s while visible.
 - Adding a theme: add `static/themes/<name>.css`, then add the name to `THEMES`, `THEME_INFO`
   and `THEME_SWATCHES` in `config.py`. `tests/test_themes.py` checks palettes and fonts.
 - Old configs with `theme: dark|light|auto` are read as the appearance; keep that working.
@@ -287,12 +295,15 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
   again, not only govee2mqtt.
 - Lights: a fade sends four commands a second per light; a light govee2mqtt can only reach through Govee's cloud
   can hit its rate limit.
+- The Roku routes have no login, like the control page.
 - The receiver routes have no login, like the control page. Volume goes as high as the receiver allows (+16.5 dB on YNC).
 - Double-clicking Finish on the Spotify connect page can show "Connected" beside "expired".
 - A second Spotify poll waits for the first; with Spotify slow, a forced poll can queue behind the timer's.
 
 ## Never verified
 
+- The Roku panel has only run against a stand-in shaped like Roku's ECP documentation, never against a TV. `PowerOn`
+  is not in Roku's key list (Roku TVs are reported to take it); `is-tv` and the `tvin` apps are not documented either.
 - The Yamaha receiver has only run against stand-ins for both APIs (`tests/yamaha_fake.py`), written from Yamaha's
   YXC specification and from what YNC clients send, never against a receiver.
 
