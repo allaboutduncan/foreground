@@ -438,3 +438,41 @@ html[data-panel] *::after {
 
 .fg-device[data-roku="off"] .roku-body,
 .fg-device[data-roku="offline"] .roku-body { opacity: 0.6; }
+
+/* ---- the Raspberry Pi: the CPU temperature large, then the fan's state and its three modes ---- */
+
+.pi-label {
+  flex: 0 0 4.5em;
+  color: var(--fg-text-muted);
+  font-size: 0.85rem;
+}
+
+.pi-temp {
+  flex: 1 1 auto;
+  font-size: 1.6rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.fg-device[data-heat="warm"] .pi-temp { color: var(--fg-warn); }
+.fg-device[data-heat="hot"] .pi-temp { color: var(--fg-bad); }
+
+.pi-row-fan { flex-wrap: wrap; }
+.pi-row-fan[hidden] { display: none; }
+
+.pi-fan-state {
+  flex: 0 1 auto;
+  font-weight: 600;
+}
+
+.fg-device[data-fan="on"] .pi-fan-state { color: var(--fg-good); }
+
+.pi-modes {
+  display: flex;
+  margin-left: auto;
+  gap: calc(var(--fg-gap) / 2);
+}
+
+.pi-modes > .fg-btn { min-width: 3.5em; }
+
+.fg-device[data-pi="offline"] .pi-body { opacity: 0.6; }

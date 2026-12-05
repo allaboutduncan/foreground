@@ -9,6 +9,8 @@ dist/
 .env
 .superpowers/
 docs/
+# local Docker Compose additions, such as the Pi's GPIO device
+docker-compose.override.yml
 # local runtime folders
 /config/
 /widgets/

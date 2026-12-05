@@ -10,6 +10,7 @@ import uuid
 from flask import Blueprint, Response, current_app, jsonify, request
 
 from .. import connections as connection_kinds
+from .. import pi as pi_fan
 from .. import sleep as sleep_times
 from ..config import APPEARANCE_INFO, APPEARANCES, THEME_INFO, THEME_SWATCHES, THEMES, parse_config, read_raw, write_raw
 
@@ -78,7 +79,9 @@ def state():
             "sleep": fg.sleep.snapshot(),
             "problems": list(registry.config.problems),
             # Devices set up on the settings page: each gets a panel beside the widget list on the control page.
-            "devices": [name for name in connection_kinds.DEVICES if connection_kinds.build(name, registry.config.connections.get(name))],
+            # The Raspberry Pi (temperature and fan) comes last, when there is a temperature to read or a fan to switch.
+            "devices": [name for name in connection_kinds.DEVICES if connection_kinds.build(name, registry.config.connections.get(name))]
+            + (["pi"] if fg.fan.present() else []),
             "boot_id": fg.boot_id,
         }
     )
@@ -245,6 +248,7 @@ def _settings_view():
             "shows": [{"id": s, "name": sleep_times.SHOW_INFO[s][0], "description": sleep_times.SHOW_INFO[s][1]} for s in sleep_times.SHOWS],
             "server_time": sleep_times.clock().strftime("%H:%M"),
         },
+        "fan": {**pi_fan.to_view(config.fan), "temperature": pi_fan.read_temperature(), "safety": pi_fan.SAFETY_C},
         "problems": list(config.problems),
     }
 
@@ -318,6 +322,9 @@ def put_settings():
     sent_sleep = body.get("sleep")
     if "sleep" in body and not isinstance(sent_sleep, dict):
         return _error(400, '"sleep" must be a JSON object')
+    sent_fan = body.get("fan")
+    if "fan" in body and not isinstance(sent_fan, dict):
+        return _error(400, '"fan" must be a JSON object')
 
     with _save_lock:
         raw = read_raw(registry.config_path)  # keeps anything the page does not edit
@@ -341,6 +348,12 @@ def put_settings():
             raw["sleep"] = {"show": sent_sleep.get("show"), "times": sent_sleep.get("times")}
         elif "sleep" in raw:
             raw["sleep"] = sleep_times.to_view(registry.config.sleep)
+        # Fan: switched off on the page, the section goes; otherwise its pin and temperatures, checked below.
+        if sent_fan is not None:
+            if sent_fan.get("enabled") is True:
+                raw["fan"] = {key: sent_fan.get(key) for key in ("pin", "on_at", "off_at")}
+            else:
+                raw.pop("fan", None)
 
         # Connections: the ones the page sent replace what is stored; the rest stay. Entries the
         # file holds that Foreground cannot use are dropped, as they are for widgets.
@@ -370,6 +383,7 @@ def put_settings():
             return _error(500, f"could not write {registry.config_path.name}: {exc}")
         registry.reload_config()
         fg.sleep.set_config(registry.config.sleep)
+        fg.fan.set_config(registry.config.fan)
         fg.boot_id = uuid.uuid4().hex   # pages that were offline during the save reload when they return
         fg.bus.publish("core", "reload", {})
     return jsonify(_settings_view())

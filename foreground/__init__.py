@@ -26,7 +26,8 @@ def create_app(
     from .arbiter import FocusArbiter
     from .bus import EventBus
     from .registry import Registry
-    from .routes import api, pages, roku, yamaha
+    from .pi import TICK_SECONDS as FAN_TICK_SECONDS, Fan
+    from .routes import api, pages, pi, roku, yamaha
     from .scheduler import Scheduler
     from .sleep import SleepState
 
@@ -62,12 +63,17 @@ def create_app(
         on_start=arbiter.unpin,
     )
     scheduler.every(1, sleep.tick)
+    # The Raspberry Pi's temperature, and its fan when a pin is set on the settings page.
+    fan = Fan(registry.config.fan, on_change=lambda snapshot: bus.publish("core", "fan", snapshot))
+    fan.tick()
+    scheduler.every(FAN_TICK_SECONDS, fan.tick)
 
     app.extensions["foreground"] = SimpleNamespace(
         registry=registry,
         bus=bus,
         arbiter=arbiter,
         sleep=sleep,
+        fan=fan,
         scheduler=scheduler,
         config_dir=config_dir,
         event_token=env.get("EVENT_TOKEN") or None,
@@ -78,6 +84,7 @@ def create_app(
     app.register_blueprint(pages.bp)
     app.register_blueprint(yamaha.bp)
     app.register_blueprint(roku.bp)
+    app.register_blueprint(pi.bp)
     for blueprint in list(registry.blueprints):
         try:
             app.register_blueprint(blueprint)

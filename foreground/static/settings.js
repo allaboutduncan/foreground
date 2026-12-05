@@ -32,7 +32,7 @@
 
   var widgets = [];   // from /api/settings: what each widget is and which settings it takes
   var entries = [];   // the working copy: one per placement, in the order they are saved
-  var selected = "look";   // the open panel: "look", "grid", "schedule", "add", one of the connections or one of the entries
+  var selected = "look";   // the open panel: "look", "grid", "schedule", "fan", "add", one of the connections or one of the entries
   var connections = [];    // from /api/settings: Home Assistant and the like, with their fields
   var typed = {};          // the working copy: connection id -> { field key: text }
 
@@ -42,6 +42,10 @@
   var schedule = { show: "black", times: [] };   // the working copy: { show, times: [{ start, end, days }] }
   var shows = [];          // from /api/settings: black, logo and starfield, with a name and a description
   var serverTime = "";     // the server's clock when the page was loaded, "HH:MM"
+
+  // The Raspberry Pi's fan: the working copy of { enabled, pin, on_at, off_at }, and what the server reads now.
+  var fan = { enabled: false, pin: 14, on_at: 65, off_at: 55 };
+  var fanInfo = { temperature: null, safety: 80 };
 
   function resolveTheme(configured) {
     if (configured === "auto") {
@@ -265,6 +269,9 @@
     var sleepItem = buildItem("Schedule", scheduleText(), "schedule");
     sleepItem.dataset.item = "schedule";
     list.appendChild(sleepItem);
+    var fanItem = buildItem("Fan", fanText(), "fan");
+    fanItem.dataset.item = "fan";
+    list.appendChild(fanItem);
     connections.forEach(function (connection) {
       var item = buildItem(connection.name, isSetUp(connection) ? "Set up" : "Not set up", connection);
       item.dataset.item = "connection";
@@ -813,6 +820,73 @@
     return card;
   }
 
+  // -- the Raspberry Pi's fan -------------------------------------------------
+
+  function fanText() {
+    return fan.enabled ? "On at " + fan.on_at + " °C · off at " + fan.off_at + " °C" : "Off";
+  }
+
+  function renderFanItem() {
+    var detail = list.querySelector('[data-item="fan"] .fg-settings-item-detail');
+    if (detail) { detail.textContent = fanText(); }
+  }
+
+  function buildFanCard() {
+    var card = make("section", "fg-settings-card fg-settings-fan");
+    card.appendChild(make("h2", "", "Fan"));
+    card.appendChild(make("div", "fg-settings-help",
+      fanInfo.temperature === null
+        ? "Foreground cannot read a CPU temperature here. On a Raspberry Pi it reads it by itself."
+        : "The CPU is at " + fanInfo.temperature.toFixed(1) + " °C now."));
+
+    var check = make("div", "fg-settings-field fg-settings-field--check");
+    check.dataset.setting = "enabled";
+    var checkLabel = make("label");
+    var enabled = make("input");
+    enabled.type = "checkbox";
+    enabled.checked = fan.enabled;
+    checkLabel.appendChild(enabled);
+    checkLabel.appendChild(document.createTextNode("Switch the fan by temperature"));
+    check.appendChild(checkLabel);
+    check.appendChild(make("div", "fg-settings-help",
+      "For a fan with a third (control) wire, such as the official Pi 4 Case Fan. A fan on two wires always runs."));
+    card.appendChild(check);
+
+    var numbers = [];
+    [["pin", "GPIO pin", "The control wire's pin as a GPIO number. The official case fan uses GPIO 14 (pin 8).", 0, 27],
+     ["on_at", "On at (°C)", "In Auto the fan starts at this temperature.", 31, fanInfo.safety],
+     ["off_at", "Off at (°C)", "And stops once it is down to this one. Keep it a few degrees lower so the fan does not flick on and off.", 30, fanInfo.safety - 1]
+    ].forEach(function (spec) {
+      var box = make("div", "fg-settings-field");
+      box.dataset.setting = spec[0];
+      var label = make("label", "", spec[1]);
+      var input = make("input");
+      input.type = "number";
+      input.step = "1";
+      input.min = String(spec[3]);
+      input.max = String(spec[4]);
+      input.value = String(fan[spec[0]]);
+      input.addEventListener("input", function () {
+        var value = parseInt(input.value, 10);
+        fan[spec[0]] = isNaN(value) ? null : value;
+        renderFanItem();
+      });
+      label.appendChild(input);
+      box.appendChild(label);
+      box.appendChild(make("div", "fg-settings-help", spec[2]));
+      card.appendChild(box);
+      numbers.push(input);
+    });
+    card.appendChild(make("div", "fg-settings-help",
+      "Whatever is chosen here or on the control page, the fan runs at " + fanInfo.safety + " °C and above. " +
+      "The container needs the Pi's GPIO device: see Raspberry Pi temperature and fan in the README."));
+
+    function lock() { numbers.forEach(function (input) { input.disabled = !fan.enabled; }); }
+    enabled.addEventListener("change", function () { fan.enabled = enabled.checked; lock(); renderFanItem(); });
+    lock();
+    return card;
+  }
+
   function buildAddCard() {
     var card = make("section", "fg-settings-card fg-settings-add");
     card.appendChild(make("h2", "", "Add widget"));
@@ -839,6 +913,7 @@
     container.textContent = "";   // this lets go of the map too, if a widget's panel held it
     if (selected === "grid") { gridCard.appendChild(map); }
     if (selected === "schedule") { container.appendChild(buildScheduleCard()); }
+    if (selected === "fan") { container.appendChild(buildFanCard()); }
     if (selected === "add") { container.appendChild(buildAddCard()); }
     if (isConnection(selected)) { container.appendChild(buildConnectionCard(selected)); }
     if (isEntry(selected)) { container.appendChild(buildCard(widgetOf(selected), selected)); }
@@ -868,6 +943,8 @@
     schedule = JSON.parse(JSON.stringify({ show: view.sleep.show, times: view.sleep.times }));
     shows = view.sleep.shows;
     serverTime = view.sleep.server_time;
+    fan = { enabled: view.fan.enabled, pin: view.fan.pin, on_at: view.fan.on_at, off_at: view.fan.off_at };
+    fanInfo = { temperature: view.fan.temperature, safety: view.fan.safety };
     widgets = view.widgets;
     columnsInput.value = view.grid.columns;
     rowsInput.value = view.grid.rows;
@@ -898,6 +975,11 @@
       say("Give each sleep time a start and an end.", "bad");
       return;
     }
+    if (fan.enabled && (fan.pin === null || fan.on_at === null || fan.off_at === null || fan.off_at >= fan.on_at)) {
+      select("fan");
+      say("Give the fan a pin, and an off temperature below its on temperature.", "bad");
+      return;
+    }
     saveButton.disabled = true;
     say("Saving…");
     var body = {
@@ -906,6 +988,7 @@
       grid: gridSize(),
       connections: typed,
       sleep: schedule,
+      fan: fan,
       widgets: entries.map(function (entry) {
         return {
           widget_id: entry.widget_id, mode: entry.mode, col: entry.col, row: entry.row,

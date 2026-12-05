@@ -10,6 +10,7 @@ from typing import Mapping
 import yaml
 
 from . import connections as connection_kinds
+from . import pi as pi_fan
 from . import sleep as sleep_times
 from .manifest import Manifest
 
@@ -70,6 +71,8 @@ class Config:
     connections: dict = dataclasses.field(default_factory=dict)
     # The "sleep:" section: what the screen shows while asleep, and when.
     sleep: sleep_times.SleepConfig = sleep_times.SleepConfig()
+    # The "fan:" section: which GPIO pin switches the Raspberry Pi's fan, and at what temperatures.
+    fan: pi_fan.FanConfig = pi_fan.FanConfig()
 
 
 def _is_int(value: object) -> bool:
@@ -222,6 +225,7 @@ def parse_config(
     theme, appearance = _resolve_theme(raw, env, problems)
     connections = connection_kinds.parse(raw.get("connections"), problems)
     sleep = sleep_times.parse(raw.get("sleep"), problems)
+    fan = pi_fan.parse(raw.get("fan"), problems)
 
     grid = raw.get("grid") if isinstance(raw.get("grid"), dict) else {}
     columns, rows = grid.get("columns", DEFAULT_COLUMNS), grid.get("rows", DEFAULT_ROWS)
@@ -309,4 +313,4 @@ def parse_config(
         })
 
     disabled = frozenset(off_widgets - {p.widget_id for p in placements})
-    return Config(columns, rows, theme, tuple(placements), tuple(problems), tuple(views), disabled, appearance, connections, sleep)
+    return Config(columns, rows, theme, tuple(placements), tuple(problems), tuple(views), disabled, appearance, connections, sleep, fan)
