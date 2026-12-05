@@ -389,10 +389,13 @@ def test_connection(name: str):
     missing = [field.label.lower() for field in kind.fields if field.required and not fields.get(field.key)]
     if missing:
         return jsonify({"ok": False, "error": f"Enter the {' and the '.join(missing)} first."})
+    client = None
     try:
-        answer = connection_kinds.build(name, fields).ping()
+        client = connection_kinds.build(name, fields)
+        answer = client.ping()
     except Exception as exc:  # unreachable, refused, not Home Assistant
-        return jsonify({"ok": False, "error": connection_kinds.explain(exc)})
+        # A device's client may explain its own failures (a Roku's 403 is a setting on the TV, not a token).
+        return jsonify({"ok": False, "error": getattr(client, "explain", connection_kinds.explain)(exc)})
     # A ping may name what answered (a receiver's model), for the settings page to show.
     return jsonify({"ok": True, "error": None, "detail": answer if isinstance(answer, str) else None})
 
