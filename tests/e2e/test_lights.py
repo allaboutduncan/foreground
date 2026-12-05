@@ -25,6 +25,8 @@ widgets:
 LIGHTS = {
     "A1": {"name": "Floor Lamp", "room": "Living Room", "state": {"state": "ON", "color_mode": "color_temp", "color_temp": 370, "brightness": 60}},
     "B2": {"name": "Hall Strip", "state": {"state": "OFF"}},
+    "C3": {"name": "String Lights", "state": {"state": "ON", "color_mode": "rgb", "color": {"r": 250, "g": 120, "b": 20}, "brightness": 60},
+           "effects": ["", "Music: Energic", "Music: Rhythm"]},
 }
 
 
@@ -56,10 +58,10 @@ def rig(make_live, monkeypatch):
     monkeypatch.setenv("GOVEE_MQTT_HOST", "127.0.0.1")
     monkeypatch.setenv("GOVEE_MQTT_PORT", str(broker.port))
 
-    def make(theme="dusk"):
-        live = make_live(config_text=CONFIG.replace("__THEME__", theme), widget_dirs=[PACKAGE_DIR / "widgets"])
+    def make(theme="dusk", config=None):
+        live = make_live(config_text=(config or CONFIG).replace("__THEME__", theme), widget_dirs=[PACKAGE_DIR / "widgets"])
         state = lambda: requests.get(f"{live.url}/api/widgets/lights/state", timeout=5).json()
-        wait_for(lambda: len([l for l in state()["lights"] if l["available"]]) == 2, timeout=30)
+        wait_for(lambda: len([l for l in state()["lights"] if l["available"]]) == 3, timeout=30)
         live.state = state
         return live
 
@@ -89,6 +91,18 @@ def test_the_card_shows_the_colour_the_lights_take(page, rig, covers, theme):
     assert want.endswith(", 255)")                    # the cover's blue, at full strength
     expect(swatch).to_have_css("background-color", want)
     assert govee.lights["A1"]["state"]["color_mode"] == "rgb"
+
+
+def test_the_card_shows_lights_in_music_mode(page, rig, covers):
+    make, govee = rig
+    live = make(config=CONFIG.replace("lights: [gv2mqtt-A1]}", "lights: [gv2mqtt-A1], music_lights: [gv2mqtt-C3]}"))
+    page.goto(live.url)
+    live.post_event("now-playing", "track", {"title": "Blue Train", "artist": "John Coltrane", "art_url": covers})
+    expect(card(page).locator(".lt-word")).to_have_text("Music mode", timeout=10000)
+    expect(card(page).locator("html")).to_have_attribute("data-lights", "synced")
+    expect(card(page).locator(".lt-detail")).to_have_text("Blue Train · Now Playing")
+    expect(card(page).locator(".lt-count")).to_have_text("1 light dancing, 1 light in colour")
+    assert govee.lights["C3"]["state"]["effect"] == "Music: Energic"
 
 
 def test_without_a_broker_the_card_says_so(page, make_live, monkeypatch):
@@ -144,17 +158,23 @@ def test_the_broker_and_the_lights_are_set_on_the_settings_page(page, make_live,
         expect(picker.locator("summary")).to_have_text("None chosen", timeout=15000)
         picker.locator("summary").click()
         expect(picker).to_contain_text("Still looking")             # nothing announced yet: the page asks again
-        expect(picker.locator(".fg-settings-pick-option")).to_have_count(2, timeout=20000)
+        expect(picker.locator(".fg-settings-pick-option")).to_have_count(3, timeout=20000)
         expect(picker).to_have_attribute("open", "")                # still open after the list filled in
         expect(picker.locator(".fg-settings-pick-option").first).to_contain_text("Living Room · on", timeout=30000)
         expect(picker.locator(".fg-settings-pick-option").nth(1)).to_contain_text("Hall Strip")
         picker.locator('input[value="gv2mqtt-A1"]').check()
         expect(picker.locator("summary")).to_have_text("Floor Lamp")
+        music = lights.locator(' [data-setting="music_lights"] .fg-settings-pick')
+        music.locator("summary").click()
+        expect(music.locator(".fg-settings-pick-option")).to_have_count(1, timeout=20000)   # only the light with music modes
+        expect(music.locator(".fg-settings-pick-option")).to_contain_text("Energic, Rhythm")
+        music.locator('input[value="gv2mqtt-C3"]').check()
         lights.locator(' [data-setting="sync"] input').uncheck()
         page.locator(".fg-btn--save").click()
         expect(page.locator(".fg-settings-message")).to_have_attribute("data-kind", "ok")
 
         state = lambda: requests.get(f"{live.url}/api/widgets/lights/state", timeout=5).json()
+        wait_for(lambda: "music_lights" in (live.config_dir / "foreground.yaml").read_text() and "gv2mqtt-C3" in (live.config_dir / "foreground.yaml").read_text())
         wait_for(lambda: state()["enabled"] is False and [l["id"] for l in state()["lights"] if l["chosen"]] == ["gv2mqtt-A1"])
         assert state()["broker"]["connected"] is True
         assert "s3cret" not in requests.get(f"{live.url}/api/settings", timeout=5).text

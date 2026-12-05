@@ -68,6 +68,10 @@
         kind = "offline"; word = "No broker"; detail = s.broker.error || "Connecting";
       } else if (!s.enabled) {
         kind = "off"; word = "Sync off";
+      } else if (s.music) {
+        kind = "synced"; word = "Music mode";
+        if (s.track && s.track.title) { detail = s.track.title + (s.source_name ? " · " + s.source_name : ""); }
+        count = s.synced > s.music ? plural(s.music, "light") + " dancing, " + plural(s.synced - s.music, "light") + " in colour" : plural(s.music, "light") + " dancing";
       } else if (!s.color) {
         kind = "idle"; word = s.playing ? "No cover" : "Waiting for music";
         count = chosen.length ? plural(chosen.length, "light") + " chosen" : "No lights chosen";

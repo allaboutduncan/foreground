@@ -1,10 +1,12 @@
 id: lights
 name: Lights
-version: 0.2.0
+version: 0.3.0
 author: Foreground
 settings:
-  sync: {type: bool, default: true, label: Match the lights to the cover, help: "Off puts every synced light back as it was."}
+  sync: {type: bool, default: true, label: Sync the lights to the music, help: "Off puts every synced light back as it was."}
   lights: {type: list, default: [], format: "options:lights", label: Lights to sync, help: "Found on the MQTT broker (set it up under MQTT broker on this page). Lights that are off are left alone, and brightness is never changed."}
+  music_lights: {type: list, default: [], format: "options:music-lights", label: Move with the record, help: "Lights with a microphone (such as Govee's H618A string lights) switch to their own music mode while the record player plays, and follow the music themselves. Also ticked above, they take the cover's colour for Spotify, Jellyfin and Last.fm. Listed only when govee2mqtt has a Govee API key: it sets music modes through Govee's cloud."}
+  music_mode: {type: str, default: Energic, label: Music mode, help: "The light's music mode to use, as listed beside it above (such as Energic, Rhythm, Spectrum, Rolling). A light without it uses Energic, Rhythm, Dynamic or Spectrum, else its first."}
   sources: {type: list, default: [now-playing, spotify, jellyfin, lastfm], label: Follow, help: "Widgets whose cover colours the lights: now-playing, spotify, jellyfin, lastfm. When several play, the one that started last wins."}
   fade_seconds: {type: float, default: 2, label: Fade (seconds), help: "How long each change of colour takes. Each step is one command to every light, four a second; 0 changes at once."}
   idle_seconds: {type: int, default: 60, label: Put lights back after (seconds), help: "How long nothing has to play before the lights go back to how they were before syncing."}

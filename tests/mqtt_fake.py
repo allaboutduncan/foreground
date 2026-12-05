@@ -251,12 +251,16 @@ class FakeBroker:
 
 
 class FakeGovee:
-    """govee2mqtt on a FakeBroker: lights are {id: {"name", "state": {...}}}."""
+    """govee2mqtt on a FakeBroker: lights are {id: {"name", "state": {...}, "effects": [...]}}.
+
+    govee2mqtt lists a light's scenes as its effects, and its music modes as "Music: <mode>" among them,
+    but only when it has a Govee API key (platform_api.rs, list_scene_names)."""
 
     def __init__(self, broker: FakeBroker, lights: dict, prefix: str = "homeassistant", segments: int = 0, delay: float = 0):
         """delay: seconds between hearing "online" and announcing; the real one waits 15 (HASS_REGISTER_DELAY)."""
         self.broker, self.prefix, self.segments, self.delay = broker, prefix, segments, delay
-        self.lights = {lid: {"name": spec["name"], "state": dict(spec["state"]), "room": spec.get("room")} for lid, spec in lights.items()}
+        self.lights = {lid: {"name": spec["name"], "state": dict(spec["state"]), "room": spec.get("room"),
+                                "effects": list(spec.get("effects", ["Sunrise"]))} for lid, spec in lights.items()}
         self.commands: list[tuple[str, dict]] = []
         broker.watchers.append(self._heard)
 
@@ -271,7 +275,7 @@ class FakeGovee:
             "origin": {"name": "gv2mqtt", "sw_version": "2024.01.24", "url": "https://github.com/wez/govee2mqtt"},
             "unique_id": f"gv2mqtt-{lid}", "schema": "json", "command_topic": f"gv2mqtt/light/{lid}/command",
             "state_topic": f"gv2mqtt/light/{lid}/state", "supported_color_modes": ["rgb", "color_temp"],
-            "brightness": True, "brightness_scale": 100, "effect": True, "effect_list": ["Sunrise"],
+            "brightness": True, "brightness_scale": 100, "effect": True, "effect_list": light["effects"],
             "payload_available": "online", "max_mireds": 500, "min_mireds": 111, "optimistic": False,
         }
 
