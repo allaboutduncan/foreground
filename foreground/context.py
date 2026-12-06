@@ -79,9 +79,9 @@ class WidgetContext:
         """Send an event to this widget's frontends. Runs no handlers and no triggers."""
         self._registry.bus.publish(self.widget_id, event, data)
 
-    def claim(self, ttl: float | None = None, instance_id: str | None = None) -> None:
-        """Ask for the screen. ttl defaults to the manifest's release_after."""
-        self._registry.claim(self.widget_id, ttl=ttl, instance_id=instance_id)
+    def claim(self, ttl: float | None = None, instance_id: str | None = None, renew: bool = False) -> None:
+        """Ask for the screen. ttl defaults to the manifest's release_after. renew lifts a Dismiss."""
+        self._registry.claim(self.widget_id, ttl=ttl, instance_id=instance_id, renew=renew)
 
     def release(self, instance_id: str | None = None) -> None:
         instance_id = instance_id or self._registry.primary_instance(self.widget_id)

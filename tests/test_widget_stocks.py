@@ -248,7 +248,7 @@ def test_each_theme_styles_stocks(theme):
 
 def test_stocks_is_documented():
     readme = (ROOT / "README.md").read_text()
-    assert "| `stocks` |" in readme and "Twelve built-in widgets" in readme and "Yahoo Finance" in readme
+    assert "| `stocks` |" in readme and "Thirteen built-in widgets" in readme and "Yahoo Finance" in readme
     for setting in ("symbols", "carousel_seconds", "refresh_minutes"):
         assert f"`{setting}`" in readme.split("| `stocks` |")[1].split("\n")[0]
     theming = (ROOT / "docs" / "theming.md").read_text()

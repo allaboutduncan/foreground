@@ -189,8 +189,20 @@ def builtin_client(builtin_app):
     return builtin_app.test_client()
 
 
+class Raw(io.BytesIO):
+    """An answer given as it is (a picture, a rendered template), with its content type."""
+
+    def __init__(self, body: bytes, content_type: str = "text/plain"):
+        super().__init__(body)
+        self.body, self.content_type = body, content_type
+        self.headers = {"Content-Type": content_type}
+
+
 class HaOpener:
-    """Stands in for Home Assistant: answers by path and records what was asked."""
+    """Stands in for Home Assistant: answers by path and records what was asked.
+
+    An answer may be JSON, an exception to raise, a Raw to give as it is, or a callable taking the request.
+    """
 
     def __init__(self, answers=None):
         self.answers = answers or {}
@@ -202,8 +214,12 @@ class HaOpener:
         answer = self.answers.get(path)
         if answer is None:
             raise urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, io.BytesIO(b""))
+        if callable(answer) and not isinstance(answer, Raw):
+            answer = answer(request)
         if isinstance(answer, Exception):
             raise answer
+        if isinstance(answer, Raw):
+            return Raw(answer.body, answer.content_type)
         return io.BytesIO(json.dumps(answer).encode())
 
     def paths(self):

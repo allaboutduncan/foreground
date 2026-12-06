@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en" data-cam-state="loading">
+<head>
+<meta charset="utf-8">
+<title>Cameras</title>
+<style>
+  /* Layout and motion only. Fonts and per-theme details come from the theme stylesheet. */
+  body { position: relative; overflow: hidden; }
+
+  .cam-grid { position: absolute; inset: 0; display: grid; gap: max(2px, 0.8vmin); grid-template-columns: 1fr; grid-auto-rows: 1fr; }
+  .cam-grid[data-count="2"] { grid-template-columns: 1fr 1fr; }
+  .cam-grid[data-count="3"], .cam-grid[data-count="4"] { grid-template-columns: 1fr 1fr; }
+  .cam-grid[data-count="3"] .cam-feed:first-child { grid-column: span 2; }
+  .cam-grid[data-count-more="true"] { grid-template-columns: repeat(3, 1fr); }
+
+  .cam-feed { position: relative; margin: 0; min-width: 0; min-height: 0; overflow: hidden; background: var(--fg-surface-raised); }
+  .cam-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.4s ease; }
+  html[data-fit="contain"] .cam-image { object-fit: contain; }
+  .cam-feed[data-cam-state="live"] .cam-image { opacity: 1; }
+  /* Home Assistant stopped giving pictures: the last one stays, dimmed, under "No picture". */
+  .cam-feed[data-cam-state="lost"] .cam-image[src] { opacity: 0.35; }
+
+  .cam-lost { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; font-size: min(7vh, 4.5vw); color: var(--fg-text-muted); }
+  .cam-feed[data-cam-state="lost"] .cam-lost { display: flex; }
+
+  .cam-label { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 1.6vmin; padding: 1.4vmin 2.2vmin;
+               font-size: min(5.5vh, 3.4vw); color: var(--fg-text);
+               background: linear-gradient(to top, color-mix(in srgb, var(--fg-bg) 75%, transparent), transparent); }
+  .cam-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cam-badge { flex: none; padding: 0.2em 0.7em; border-radius: var(--fg-radius); background: var(--fg-accent); color: var(--fg-on-status); font-weight: 600; }
+  .cam-badge:empty { display: none; }
+  .cam-feed[data-cam-alert="ring"] .cam-badge { background: var(--fg-warn); }
+
+  /* A camera that just saw motion or a ring is outlined on the card. */
+  .cam-feed::after { content: ""; position: absolute; inset: 0; border: max(2px, 0.7vmin) solid transparent; pointer-events: none; transition: border-color 0.3s ease; }
+  .cam-feed[data-cam-alert="motion"]::after { border-color: var(--fg-accent); }
+  .cam-feed[data-cam-alert="ring"]::after { border-color: var(--fg-warn); animation: cam-pulse 1.2s ease-in-out infinite; }
+  html[data-view="hidden"] .cam-feed::after { animation-play-state: paused; }
+  @keyframes cam-pulse { 50% { border-color: transparent; } }
+
+  /* Full screen during a ring or motion: that camera alone. Pressed Show: every camera. */
+  html[data-view="fullscreen"][data-cam-focus] .cam-feed:not([data-cam-focused="true"]) { display: none; }
+  html[data-view="fullscreen"][data-cam-focus] .cam-grid { grid-template-columns: 1fr; }
+  html[data-view="fullscreen"][data-cam-focus] .cam-feed:first-child { grid-column: auto; }
+  html[data-view="fullscreen"] .cam-label { font-size: min(4.5vh, 3vw); padding: 2vh 3vw; gap: 2vw; }
+  html[data-view="fullscreen"][data-cam-focus] .cam-label { font-size: min(7vh, 4.5vw); padding: 3vh 4vw; }
+
+  .cam-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 8vmin; text-align: center; font-size: min(8vh, 5vw); color: var(--fg-text-muted); }
+  html[data-cam-state="cameras"] .cam-empty { display: none; }
+  html:not([data-cam-state="cameras"]) .cam-grid { display: none; }
+</style>
+</head>
+<body>
+<div class="cam-grid"></div>
+<div class="cam-empty">Loading cameras…</div>
+<script src="/static/sdk.js"></script>
+<script>
+  // Shows Home Assistant cameras. Pictures come through Foreground's /snapshot route, which holds the token;
+  // the page never sees it. Each feed's <img> is made once and kept, so the picture carries through the
+  // fullscreen transition: a new picture is fetched, then swapped in, so there is never a blank frame.
+  var RETRY_MS = 10000;
+  var FULLSCREEN_MS = 1000;
+  var BADGES = { ring: "Doorbell", motion: "Motion" };
+
+  Foreground.ready(function (info) {
+    var root = document.documentElement;
+    var grid = document.querySelector(".cam-grid");
+    var empty = document.querySelector(".cam-empty");
+    var view = info.view;
+    var feeds = {};          // camera id -> { el, img, timer, busy, url }
+    var refreshMs = 3000;
+    var holdMs = 30000;
+    var alertTimer = null;
+
+    root.dataset.fit = info.settings.fit === "contain" ? "contain" : "cover";
+
+    function show(state, message) {
+      root.dataset.camState = state;
+      empty.textContent = message || "";
+    }
+
+    function make(tag, className, text) {
+      var el = document.createElement(tag);
+      el.className = className;
+      if (text) { el.textContent = text; }
+      return el;
+    }
+
+    function visible(feed) {
+      if (view === "hidden") { return false; }
+      return !(view === "fullscreen" && root.dataset.camFocus && feed.el.dataset.camFocused !== "true");
+    }
+
+    function schedule(feed, ms) {
+      clearTimeout(feed.timer);
+      feed.timer = setTimeout(function () { load(feed); }, ms);
+    }
+
+    // The next picture is asked for only once this one has arrived, so a slow camera is never cut off.
+    function load(feed) {
+      clearTimeout(feed.timer);
+      if (feed.busy) { return; }
+      if (!visible(feed)) { return; }   // asked again when the view changes
+      feed.busy = true;
+      fetch("/api/widgets/" + encodeURIComponent(info.widgetId) + "/snapshot?instance=" + encodeURIComponent(info.instanceId) +
+            "&camera=" + encodeURIComponent(feed.id), { cache: "no-store" })
+        .then(function (response) {
+          if (!response.ok) { throw new Error(String(response.status)); }
+          return response.blob();
+        })
+        .then(function (blob) {
+          var before = feed.url;
+          feed.url = URL.createObjectURL(blob);
+          feed.img.onload = function () {
+            if (before) { URL.revokeObjectURL(before); }
+            feed.el.dataset.camState = "live";
+          };
+          feed.img.onerror = function () { feed.el.dataset.camState = "lost"; };
+          feed.img.src = feed.url;
+          feed.busy = false;
+          schedule(feed, view === "fullscreen" ? FULLSCREEN_MS : refreshMs);
+        })
+        .catch(function () {
+          feed.busy = false;
+          feed.el.dataset.camState = "lost";
+          schedule(feed, RETRY_MS);
+        });
+    }
+
+    function build(cameras) {
+      grid.dataset.count = String(cameras.length);
+      grid.dataset.countMore = cameras.length > 4 ? "true" : "false";
+      cameras.forEach(function (camera) {
+        var el = make("figure", "cam-feed");
+        el.dataset.camera = camera.id;
+        el.dataset.camState = "loading";
+        el.dataset.camAlert = "";
+        var img = make("img", "cam-image");
+        img.alt = camera.name;
+        var label = make("figcaption", "cam-label");
+        label.appendChild(make("span", "cam-name", camera.name));
+        label.appendChild(make("span", "cam-badge"));
+        el.appendChild(img);
+        el.appendChild(make("div", "cam-lost", "No picture"));
+        el.appendChild(label);
+        grid.appendChild(el);
+        feeds[camera.id] = { id: camera.id, el: el, img: img, timer: null, busy: false, url: null };
+      });
+    }
+
+    function clearAlert() {
+      clearTimeout(alertTimer);
+      alertTimer = null;
+      delete root.dataset.camAlert;
+      delete root.dataset.camFocus;
+      Object.keys(feeds).forEach(function (id) {
+        feeds[id].el.dataset.camAlert = "";
+        feeds[id].el.dataset.camFocused = "false";
+        feeds[id].el.querySelector(".cam-badge").textContent = "";
+      });
+      Object.keys(feeds).forEach(function (id) { load(feeds[id]); });
+    }
+
+    function alert(kind, camera, remainingMs, takeover) {
+      var feed = feeds[camera];
+      if (!feed || !BADGES[kind]) { return; }
+      clearAlert();
+      feed.el.dataset.camAlert = kind;
+      feed.el.querySelector(".cam-badge").textContent = BADGES[kind];
+      if (takeover !== false) {
+        root.dataset.camAlert = kind;
+        root.dataset.camFocus = camera;
+        feed.el.dataset.camFocused = "true";
+      }
+      load(feed);
+      alertTimer = setTimeout(clearAlert, Math.max(0, remainingMs));
+    }
+
+    Foreground.api("state").then(function (state) {
+      if (state.missing === "connection") { show("setup", "Set up Home Assistant in Settings to show cameras."); return; }
+      if (state.missing === "cameras") { show("setup", "Choose cameras for this card in Settings."); return; }
+      if (!state.cameras || !state.cameras.length) { show("error", "No cameras."); return; }
+      refreshMs = Math.max(1, Number(state.refresh_seconds) || 3) * 1000;
+      holdMs = Math.max(5, Number(state.takeover_seconds) || 30) * 1000;
+      build(state.cameras);
+      show("cameras");
+      Object.keys(feeds).forEach(function (id) { load(feeds[id]); });
+      if (state.alert) {
+        var takes = state.takeover === "both" || state.takeover === state.alert.kind;
+        alert(state.alert.kind, state.alert.camera, holdMs - Number(state.alert.age || 0) * 1000, takes);
+      }
+    }).catch(function () {
+      show("error", "Could not reach Foreground.");
+    });
+
+    Foreground.on("alert", function (data) {
+      if (!data || data.instance !== info.instanceId) { return; }
+      alert(String(data.kind), String(data.camera), holdMs, data.takeover);
+    });
+
+    Foreground.onView(function (next) {
+      view = next;
+      Object.keys(feeds).forEach(function (id) { load(feeds[id]); });   // at the new view's pace
+    });
+  });
+</script>
+</body>
+</html>

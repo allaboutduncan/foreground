@@ -52,7 +52,7 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 | `foreground/static/` | `theme.css` (base tokens), `sdk.js` (widget SDK), `sleep.js` (the display's sleep screens), display, control and settings page JS and CSS, `devices/` (one script per device panel on the control page) |
 | `foreground/static/themes/` | One stylesheet per theme: `dusk.css`, `instrument.css`, `marquee.css` |
 | `foreground/static/fonts/` | Bundled theme fonts (OFL) and their `LICENSES.md` |
-| `foreground/widgets/` | Built-in widgets: clock, iframe, weather, stocks, calendar, lastfm, jellyfin, spotify, now-playing, collection, status, stream, slideshow, lights |
+| `foreground/widgets/` | Built-in widgets: clock, iframe, weather, stocks, calendar, cameras, lastfm, jellyfin, spotify, now-playing, collection, status, stream, slideshow, lights |
 | `tests/fixtures/widgets/` | Test widgets, including two that fail on purpose |
 | `tests/mqtt_fake.py` | A small MQTT broker and a govee2mqtt stand-in for the Lights tests |
 
@@ -109,7 +109,7 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - Focus: highest priority active claim holds the screen, ties go to the most recent claim,
   Show pins above everything, Dismiss suppresses a claim until it ends and a new one starts.
 - Event order: backend handlers, then frontends, then manifest event triggers.
-- Priorities: status 80, now-playing 50, lastfm, jellyfin and spotify 40 (they claim only when `take_screen` is on), others 0.
+- Priorities: status 80, cameras 70, now-playing 50, lastfm, jellyfin and spotify 40 (they claim only when `take_screen` is on), others 0.
 - `/api/state` carries `boot_id`. Pages reload themselves when it changes after a reconnect.
 - Schedule triggers run in the container's `TZ`.
 - Home Assistant is a connection (`connections.py`; the MQTT broker is the other), entered once on the settings page and stored under
@@ -132,6 +132,16 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - A widget's manifest can name a control page (`control: {label, page}`). The control page shows it in an
   iframe under the widget's rows and forwards the widget's events into it. The SDK marks that page
   `data-panel` and `data-view="panel"` instead of `data-widget`, so card styling stays off it.
+- `cameras` shows Home Assistant cameras (`format: "entity:camera"`). Pictures come through its `/snapshot` route
+  (`HomeAssistant.image()`, camera proxy, the stored token), shared per camera for a second and only for a placement's
+  own cameras; the page fetches them as blobs and swaps them into the one `<img>` per camera. Triggers are polled every
+  2 s (`poll`); the `triggers` setting (`options:triggers`) or, when empty, the doorbell and motion entities on a chosen
+  camera's device. Devices and areas come from one template (`HomeAssistant.render()`, read every 10 minutes, a
+  minute after a failure), else `/api/states` with no devices. `kind()`: an `event` of class doorbell or motion, a
+  binary sensor ending `_doorbell`/`_ding`/`_visitor`/`_ring`/`_chime`/`_press(ed)` (ring) or of class motion,
+  occupancy or moving. A binary sensor fires off to on; an event entity on a new state (not after `unavailable`);
+  the first answer only teaches. Each fire emits `alert` `{instance, kind, camera, takeover}`; a takeover claims for
+  `takeover_seconds`, and a ring claims with `renew=True` (`FocusArbiter.claim`), which lifts a Dismiss. Classes `cam-`.
 - `calendar` reads the entities in its `calendars` setting through the connection and merges them; an
   event's `calendar` is its calendar's place in that setting, counted from 1.
 - `lastfm` needs a Last.fm Pro account behind its API key since 1 December 2026: it only calls read
@@ -273,8 +283,6 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 
 ## Not built yet
 
-- **Home Assistant camera widget**: a feed or snapshot on a card. Needs a backend route that fetches
-  images with the connection's token, since nothing proxies remote images yet.
 - **A picker for the busy entity**: calendars are ticked from a list (`format: "entity:calendar"`), but the
   Focus widget's `busy_entity` can be of any domain and is still typed by hand.
 
@@ -317,10 +325,16 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - The Roku routes have no login, like the control page.
 - The Pi fan's mode route has no login, like the control page.
 - The receiver routes have no login, like the control page. Volume goes as high as the receiver allows (+16.5 dB on YNC).
+- A cameras takeover wins over a sleep time like any other, so motion at night lights the screen.
+- The cameras routes have no login, like the control page: anyone on the network can see the chosen cameras' pictures.
 - Double-clicking Finish on the Spotify connect page can show "Connected" beside "expired".
 - A second Spotify poll waits for the first; with Spotify slow, a forced poll can queue behind the timer's.
 
 ## Never verified
+
+- The cameras widget has only run against a stand-in for Home Assistant, never a real one or a real doorbell. The
+  discovery template's functions (`device_id`, `area_id`, `tojson`) are documented but the template has not been
+  rendered by Home Assistant; which entities each doorbell brand creates comes from integration docs.
 
 - The Pi fan has only run against a fake GPIO line and a fake thermal zone file. The ioctl numbers and the request's
   layout are checked against the kernel's definitions in a test, never on a Pi. What a released line does when Foreground

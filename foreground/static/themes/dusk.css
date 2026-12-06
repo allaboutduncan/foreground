@@ -205,3 +205,12 @@ html[data-widget="lights"] .lt-detail { font-weight: 500; color: var(--fg-text);
 html[data-widget="slideshow"] .slideshow-empty,
 html[data-widget="stream"] .stream-error,
 html[data-widget="iframe"] .embed-error { font-weight: 500; }
+
+/* ---- cameras ---- */
+
+html[data-widget="cameras"] .cam-feed { border-radius: calc(var(--fg-radius) * 0.6); }
+html[data-widget="cameras"] .cam-name { font-weight: 600; letter-spacing: -0.01em; }
+html[data-widget="cameras"] .cam-badge { border-radius: 999px; }
+html[data-widget="cameras"] .cam-feed::after { border-radius: inherit; }
+html[data-widget="cameras"][data-view="fullscreen"] .cam-feed { border-radius: 0; }
+html[data-widget="cameras"] .cam-empty { font-weight: 500; }

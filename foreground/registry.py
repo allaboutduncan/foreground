@@ -216,7 +216,7 @@ class Registry:
                 return instance.instance_id
         return widget_id
 
-    def claim(self, widget_id: str, ttl: float | None = None, instance_id: str | None = None) -> None:
+    def claim(self, widget_id: str, ttl: float | None = None, instance_id: str | None = None, renew: bool = False) -> None:
         manifest = self.manifests.get(widget_id)
         if manifest is None:
             return
@@ -226,7 +226,7 @@ class Registry:
             return
         if ttl is None:
             ttl = manifest.release_after
-        self.arbiter.claim(instance_id, instance.priority, ttl=ttl)
+        self.arbiter.claim(instance_id, instance.priority, ttl=ttl, renew=renew)
 
     def dispatch_event(self, widget_id: str, event: str, data: dict) -> None:
         """Handlers first, then other widgets' listeners, then frontends, then the widget's event triggers."""

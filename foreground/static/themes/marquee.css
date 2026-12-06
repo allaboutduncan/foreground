@@ -276,3 +276,10 @@ html[data-widget="lights"] .lt-detail, html[data-widget="lights"] .lt-count { le
 html[data-widget="stream"] .stream-error,
 html[data-widget="iframe"] .embed-error,
 html[data-widget="slideshow"] .slideshow-empty { font-family: var(--fg-font-display); font-size: min(8.3vh, 6vw); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+
+/* ---- cameras ---- */
+
+html[data-widget="cameras"] .cam-label, html[data-widget="cameras"] .cam-lost { font-family: var(--fg-font-display); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+html[data-widget="cameras"] .cam-badge { border-radius: 0; font-weight: 700; }
+html[data-widget="cameras"][data-cam-focus] .cam-label { line-height: 0.92; }
+html[data-widget="cameras"] .cam-empty { font-family: var(--fg-font-display); font-size: min(8.3vh, 6vw); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }

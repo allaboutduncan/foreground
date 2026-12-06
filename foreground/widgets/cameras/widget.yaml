@@ -1,0 +1,13 @@
+id: cameras
+name: Cameras
+version: 0.1.0
+author: Foreground
+multiple: true            # one placement per group of cameras, each with its own takeover rule
+priority: 70              # under Focus (80), over Now Playing (50) and the music widgets
+settings:
+  cameras: {type: list, default: [], format: "entity:camera", label: Cameras, help: "The Home Assistant cameras to show. Needs Home Assistant set up in Settings. The card shows them side by side; a ring or motion shows its own camera full screen."}
+  takeover: {type: str, default: both, choices: [both, ring, motion, none], label: Take the screen on, help: "both: a doorbell press or motion. ring: the doorbell only. motion: motion only. none: never; the card still marks the camera."}
+  triggers: {type: list, default: [], format: "options:triggers", label: Doorbell and motion sensors, help: "Leave empty to use the doorbell and motion sensors on each camera's own device. Tick others to use those instead, such as a motion sensor by the door."}
+  takeover_seconds: {type: int, default: 30, label: Take the screen for (seconds), help: "From the latest ring or motion. 5 to 600."}
+  refresh_seconds: {type: int, default: 3, label: New picture every (seconds), help: "On the card. Full screen, a new picture is asked for every second."}
+  fit: {type: str, default: cover, choices: [cover, contain], label: Fit, help: "cover fills the space and crops the edges. contain shows the whole picture."}

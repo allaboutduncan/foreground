@@ -6,7 +6,7 @@ It runs as one Docker container. Widgets are folders, so you can add your own.
 
 - **Display page** at `/`, for the TV or monitor.
 - **Control page** at `/control`, for a phone or computer on the same network.
-- **Twelve built-in widgets:** clock, weather, stocks, calendar, Spotify, Last.fm, Jellyfin, now playing, focus, web page (iframe), stream and slideshow.
+- **Thirteen built-in widgets:** clock, weather, stocks, calendar, cameras, Spotify, Last.fm, Jellyfin, now playing, focus, web page (iframe), stream and slideshow.
 - **Three themes** (Dusk, Instrument, Marquee), each in dark and light, plus a `custom.css` for your own styling.
 
 ## Quick start
@@ -139,6 +139,7 @@ widgets:
 | `weather` | Current conditions on a background that matches them, today's range, 5-day forecast when fullscreen. Data from Open-Meteo, no API key. | `zip` (in quotes) and `country`, or `latitude` and `longitude`; `label`, `units` (`imperial` or `metric`), `refresh_minutes`, `backdrop` (`true` or `false`: a background that matches the conditions) |
 | `stocks` | Up to five stocks, one at a time: symbol, name, price and the day's change, green when up and red when down. Behind them, the day's prices as a line that grows across the card through the trading day and stays after the close. Prices come from Yahoo Finance, which needs no key but is unofficial and may be delayed. | `symbols` (such as `"AAPL, MSFT, VOO"`; the first five are used), `carousel_seconds`, `refresh_minutes` |
 | `calendar` | What is coming up on your Home Assistant calendars, merged into one agenda. The next few events on the card, the full agenda when fullscreen. See [Home Assistant](#home-assistant). | `calendars` (such as `[calendar.work, calendar.family]`), `days_ahead`, `title`, `max_events`, `show_all_day`, `hour12`, `refresh_seconds` |
+| `cameras` | Home Assistant cameras side by side, a new picture every few seconds. Takes the screen for about 30 seconds when the doorbell rings or a camera sees motion, showing that camera alone. Pictures come through Foreground, so the Home Assistant token never reaches the screen. See [Cameras](#cameras). | `cameras`, `takeover` (`both`, `ring`, `motion` or `none`), `triggers`, `takeover_seconds`, `refresh_seconds`, `fit` |
 | `lastfm` | **Needs Last.fm Pro.** What a [Last.fm](https://www.last.fm) account is playing: title, artist, album, cover and progress over a blurred copy of the cover. With nothing playing it steps through the last few tracks. Can take the screen while a song plays. See [Last.fm](#lastfm). | `username`, `api_key`, `recent_count`, `carousel_seconds`, `take_screen`, `poll_seconds` |
 | `jellyfin` | What a [Jellyfin](https://jellyfin.org) server is playing, music or video: title, details, cover and progress over a blurred copy of the cover. With nothing playing it steps through the last few items played. Can take the screen while something plays. See [Jellyfin](#jellyfin). | `address`, `api_key`, `username`, `recent_count`, `carousel_seconds`, `take_screen`, `poll_seconds` |
 | `spotify` | What a [Spotify](https://www.spotify.com) account is playing: title, artist, album, cover and progress over a blurred copy of the cover. With nothing playing it steps through the last few tracks. Can take the screen while something plays. Needs a one-time sign-in. See [Spotify](#spotify). | `client_id`, `client_secret`, `account`, `recent_count`, `carousel_seconds`, `take_screen`, `poll_seconds` |
@@ -352,12 +353,24 @@ The widget takes the screen when `mic_live` is true, when `meeting` is present a
 
 Foreground reads [Home Assistant](https://www.home-assistant.io) directly. Set the connection up once: on the settings page pick **Home Assistant**, enter its address (port 8123 is assumed) and a long-lived access token, press **Test connection**, and save. Create the token in Home Assistant under your profile, Security, Long-lived access tokens.
 
-Two widgets use it today:
+Three widgets use it today:
 
+- **Cameras** shows the cameras you tick and takes the screen on a ring or motion. See [Cameras](#cameras).
 - **Calendar** lists the events of the calendars you tick in its **Calendars** setting. With more than one, each row carries a small marker in its calendar's colour. **Days ahead** sets how far it looks (2 by default). Add the widget again for a second, separate agenda.
 - **Focus** reads one entity to tell when you are busy, and the calendars you choose for meetings. See below.
 
-Calendars are picked from a drop-down of what your Home Assistant has, once the connection is saved. The busy entity's id is typed in; find it in Home Assistant under Settings, Devices & services, Entities. Foreground only reads from Home Assistant and never changes anything there.
+Calendars and cameras are picked from a drop-down of what your Home Assistant has, once the connection is saved. The busy entity's id is typed in; find it in Home Assistant under Settings, Devices & services, Entities. Foreground only reads from Home Assistant and never changes anything there.
+
+### Cameras
+
+The **Cameras** widget shows Home Assistant cameras on a card and takes the screen when someone is at the door. Set up [Home Assistant](#home-assistant) first, then on the settings page add **Cameras** and tick your cameras in its **Cameras** drop-down. Add the widget again for a second group of cameras with its own rule.
+
+- **Pictures.** Foreground asks Home Assistant for each camera's current picture (its camera proxy, with the stored token) and passes it on, so the token never reaches the display. The card asks every **New picture every** seconds (3 by default); full screen, every second. A camera Home Assistant cannot give a picture for shows "No picture" and is asked again every 10 seconds.
+- **Takeover.** **Take the screen on** picks what takes the screen: `both` (the doorbell or motion), `ring`, `motion` or `none`. Whatever is picked, the card marks the camera that saw something. The screen is held for **Take the screen for** seconds (30 by default) from the latest ring or motion, with that camera alone and a **Doorbell** or **Motion** tag. Its priority is 70: a meeting or Focus status (80) stays on screen, and a ring covers a playing record (50). Dismiss on the control page sends it back; a new ring comes back even then, more motion does not.
+- **Which sensors.** Left empty, **Doorbell and motion sensors** uses the doorbell and motion entities on each chosen camera's own device in Home Assistant (UniFi Protect, Reolink, Ring, Nest and Frigate add them there). Tick others to use those instead, such as a motion sensor by the door; each is matched to the camera on its device, else in its area, else the first camera. A doorbell is an `event` entity of the doorbell class, or a binary sensor whose id ends in `_doorbell`, `_ding`, `_visitor`, `_ring`, `_chime` or `_press`; motion is an `event` of the motion class, or a binary sensor of the motion, occupancy or moving class. Foreground reads them every 2 seconds.
+- **Sleep.** A takeover always wins over a sleep time, so motion at night lights the screen. Pick `ring` if that is not wanted.
+
+Devices and areas are read through Home Assistant's template API, which needs a token of an administrator. Without it, every sensor is still offered, but none is found on its own: tick them.
 
 ### Focus
 
