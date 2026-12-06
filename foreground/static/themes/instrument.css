@@ -274,3 +274,12 @@ html[data-widget="lights"][data-lights="offline"] .lt-swatch { box-shadow: inset
 html[data-widget="stream"] .stream-error,
 html[data-widget="iframe"] .embed-error,
 html[data-widget="slideshow"] .slideshow-empty { font-family: var(--fg-font-mono); font-size: min(5.2vh, 3.6vw); letter-spacing: 0.1em; text-transform: uppercase; }
+
+/* ---- cameras ---- */
+
+html[data-widget="cameras"] .cam-feed { border: 1px solid var(--fg-border); }
+html[data-widget="cameras"] .cam-label { font-family: var(--fg-font-mono); letter-spacing: 0.1em; text-transform: uppercase; }
+html[data-widget="cameras"] .cam-badge { border-radius: 0; font-weight: 500; }
+html[data-widget="cameras"] .cam-lost { font-family: var(--fg-font-mono); letter-spacing: 0.1em; text-transform: uppercase; }
+html[data-widget="cameras"][data-view="fullscreen"] .cam-feed { border: 0; }
+html[data-widget="cameras"] .cam-empty { font-family: var(--fg-font-mono); font-size: min(5.2vh, 3.6vw); letter-spacing: 0.1em; text-transform: uppercase; }

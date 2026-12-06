@@ -234,7 +234,7 @@ Foreground imports the file and calls `setup(ctx)` once at startup. If the impor
 | `ctx.listen(widget_id, event, handler)` | Runs `handler(data)` when the event is posted to *another* widget through the event API, after that widget's own handlers. Use it to react to what another widget is told, such as a track posted to `now-playing`. The data is the other widget's: read it defensively and do not change it. |
 | `ctx.read(widget_id, path, instance_id=None)` | The JSON answer of another widget's `GET` route under `/api/widgets/<widget_id>/`, such as `ctx.read("spotify", "state")`. It runs in this process, with no network. `None` when that widget is not installed, has no such route, or answers with an error. Use it to follow what another widget knows without copying its code; read the answer defensively. |
 | `ctx.emit(event, data)` | Sends an event to this widget's frontends. Does not run handlers or triggers. |
-| `ctx.claim(ttl=None, instance_id=None)` | Asks for the screen. `ttl` is seconds until the claim lapses and defaults to `release_after`. With neither, the claim lasts until released. |
+| `ctx.claim(ttl=None, instance_id=None, renew=False)` | Asks for the screen. `ttl` is seconds until the claim lapses and defaults to `release_after`. With neither, the claim lasts until released. Asking again while the claim is active only moves its time limit, and a claim the user dismissed stays dismissed; with `renew=True` a dismissed claim counts as a new one and shows again (the `cameras` widget renews on a second ring, not on more motion). |
 | `ctx.release(instance_id=None)` | Lets go of the screen |
 | `ctx.every(seconds, fn)` | Runs `fn()` repeatedly on a background thread |
 
@@ -262,6 +262,8 @@ Ask for the connection each time you use it instead of keeping the client: the u
 | `state(entity_id)` | One entity as Home Assistant describes it (`{"state": ..., "attributes": ...}`), or `None` when it does not exist |
 | `calendar_events(entity_id, start, end)` | A calendar's events between two `datetime`s, each `{"title", "start", "end", "all_day"}` with ISO times that carry a time zone. An all-day event starts and ends at midnight in the server's time zone. |
 | `get(path, params=None)` | The JSON answer of any `GET` in Home Assistant's REST API, for example `get("/api/states")` |
+| `render(template)` | Home Assistant's rendering of a template, as text (`POST /api/template`). Templates reach what REST does not, such as `device_id()` and `area_id()`. Needs an administrator's token. |
+| `image(entity_id)` | A camera's current picture as `(bytes, content_type)`, through Home Assistant's camera proxy. Raises when the answer is not an image or is over 8 MB. Serve it from a route of yours so the token stays on the server. |
 | `entities(domain)` | The entities of one domain, each `{"id", "name"}`, sorted by id |
 | `ping()` | `True` when Home Assistant answers and accepts the token |
 

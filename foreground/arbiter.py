@@ -32,8 +32,12 @@ class FocusArbiter:
 
     # -- mutations ---------------------------------------------------------
 
-    def claim(self, instance_id: str, priority: int, ttl: float | None = None) -> None:
-        """Ask for the screen. On an active claim this refreshes priority and expiry."""
+    def claim(self, instance_id: str, priority: int, ttl: float | None = None, renew: bool = False) -> None:
+        """Ask for the screen. On an active claim this refreshes priority and expiry.
+
+        With renew, a claim that was dismissed counts as a new one: the dismiss is lifted and it is
+        the most recent claim again (a second ring of the doorbell after the first was dismissed).
+        """
 
         def apply() -> None:
             now = self._clock()
@@ -42,6 +46,9 @@ class FocusArbiter:
             if existing is not None:
                 existing.priority = priority
                 existing.expires_at = expires_at
+                if renew and existing.suppressed:
+                    self._order += 1
+                    existing.suppressed, existing.claimed_at, existing.order = False, now, self._order
                 return
             self._order += 1
             self._claims[instance_id] = _Claim(instance_id, priority, now, self._order, expires_at)

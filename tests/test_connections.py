@@ -378,3 +378,37 @@ def test_the_mqtt_test_uses_the_stored_password_for_the_same_address(make_app, m
     app = make_app(config_text=f"connections:\n  mqtt: {{url: '127.0.0.1:{mqtt_broker.port}', user: mqtt_user, password: pw}}\n")
     answer = app.test_client().post("/api/connections/mqtt/test", json={"url": f"127.0.0.1:{mqtt_broker.port}", "user": "mqtt_user", "password": ""})
     assert answer.get_json() == {"ok": True, "error": None, "detail": None}
+
+
+def test_render_posts_a_template_and_returns_the_text(ha):
+    from tests.conftest import Raw
+
+    ha.answers["/api/template"] = Raw(b'[{"id": "camera.door"}]')
+    assert HomeAssistant("ha.local", "abc").render("{{ 1 }}") == '[{"id": "camera.door"}]'
+    request = ha.requests[0]
+    assert request.get_method() == "POST" and request.full_url == "http://ha.local:8123/api/template"
+    assert json.loads(request.data) == {"template": "{{ 1 }}"}
+    assert request.get_header("Authorization") == "Bearer abc"
+    assert request.get_header("Content-type") == "application/json"
+
+
+def test_image_fetches_a_camera_picture_with_the_token(ha):
+    from tests.conftest import Raw
+
+    ha.answers["/api/camera_proxy/camera.front_door"] = Raw(b"\xff\xd8jpeg", "image/jpeg")
+    body, kind = HomeAssistant("ha.local", "abc").image("camera.front_door")
+    assert (body, kind) == (b"\xff\xd8jpeg", "image/jpeg")
+    assert ha.requests[0].get_header("Authorization") == "Bearer abc"
+
+
+def test_image_refuses_what_is_not_a_picture_or_too_large(ha, monkeypatch):
+    from foreground import connections
+    from tests.conftest import Raw
+
+    ha.answers["/api/camera_proxy/camera.a"] = Raw(b"<html>", "text/html")
+    with pytest.raises(ValueError):
+        HomeAssistant("ha.local", "abc").image("camera.a")
+    monkeypatch.setattr(connections, "MAX_IMAGE_BYTES", 4)
+    ha.answers["/api/camera_proxy/camera.b"] = Raw(b"12345", "image/jpeg")
+    with pytest.raises(ValueError):
+        HomeAssistant("ha.local", "abc").image("camera.b")

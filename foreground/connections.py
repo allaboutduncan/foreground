@@ -16,6 +16,7 @@ from datetime import date, datetime, timedelta
 opener = urllib.request.urlopen
 
 TIMEOUT_SECONDS = 5
+MAX_IMAGE_BYTES = 8 * 1024 * 1024  # a camera picture larger than this is refused
 HOME_ASSISTANT_PORT = 8123
 MQTT_PORT = 1883
 ZERO_LENGTH_MINUTES = 30  # an event that ends when it starts, or before, is given this long
@@ -73,6 +74,34 @@ class HomeAssistant:
         ask = urllib.request.Request(address, headers={"Authorization": f"Bearer {self.token}"})
         with opener(ask, timeout=TIMEOUT_SECONDS) as response:
             return json.loads(response.read().decode("utf-8"))
+
+    def _ask(self, path: str, body: dict | None = None) -> urllib.request.Request:
+        base = base_url(self.url, HOME_ASSISTANT_PORT)
+        if base is None:
+            raise ValueError("Home Assistant has no address")
+        headers = {"Authorization": f"Bearer {self.token}"}
+        data = None
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+            data = json.dumps(body).encode("utf-8")
+        return urllib.request.Request(base + path, data=data, headers=headers, method="POST" if body is not None else "GET")
+
+    def render(self, template: str) -> str:
+        """Home Assistant's rendering of a template (POST /api/template), as text. Raises on a failure."""
+        with opener(self._ask("/api/template", {"template": template}), timeout=TIMEOUT_SECONDS) as response:
+            return response.read().decode("utf-8")
+
+    def image(self, entity_id: str) -> tuple[bytes, str]:
+        """A camera's current picture (GET /api/camera_proxy/<entity>) as (bytes, content type). Raises on a failure."""
+        ask = self._ask("/api/camera_proxy/" + urllib.parse.quote(str(entity_id), safe=""))
+        with opener(ask, timeout=TIMEOUT_SECONDS) as response:
+            kind = str(response.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            body = response.read(MAX_IMAGE_BYTES + 1)
+        if not kind.startswith("image/"):
+            raise ValueError(f"{entity_id}: the answer is not a picture ({kind or 'no type'})")
+        if len(body) > MAX_IMAGE_BYTES:
+            raise ValueError(f"{entity_id}: the picture is larger than {MAX_IMAGE_BYTES // 1048576} MB")
+        return body, kind
 
     def ping(self) -> bool:
         """True when Home Assistant answers and accepts the token. Raises otherwise."""

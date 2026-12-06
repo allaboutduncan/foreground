@@ -174,3 +174,25 @@ def test_unpin_without_a_pin_changes_nothing():
     arbiter.claim("a", 10)
     arbiter.unpin()
     assert arbiter.holder() == "a"
+
+
+def test_a_renewed_claim_lifts_a_dismiss_and_counts_as_new(arb):
+    arb.claim("cameras", 70, ttl=30)
+    arb.dismiss()
+    assert arb.holder() is None
+    arb.claim("cameras", 70, ttl=30)  # a plain refresh keeps the dismiss
+    assert arb.holder() is None
+    arb.now[0] = 5
+    arb.claim("now-playing", 50)
+    arb.claim("cameras", 70, ttl=30, renew=True)
+    assert arb.holder() == "cameras"
+    arb.dismiss()
+    assert arb.holder() == "now-playing"
+
+
+def test_renewing_a_claim_that_holds_the_screen_tells_nobody(arb):
+    told = []
+    arb._on_change = told.append
+    arb.claim("cameras", 70, ttl=30)
+    arb.claim("cameras", 70, ttl=30, renew=True)
+    assert len(told) == 1 and arb.holder() == "cameras"
