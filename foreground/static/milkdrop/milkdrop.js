@@ -5,11 +5,14 @@
      var player = FgMilkdrop.start(canvas, {mood: "lively", quality: "medium", presetSeconds: 40, fps: 30});
      player.setPlaying(true);    // a steady beat; false is a quiet drift
      player.setOptions({quality: "low", fps: 15});
+     player.feed({rate: 20, frames: [{l: "<base64>", r: "<base64>", hi: 0.1}]});   // the live sound, from record-pi
      player.stop();
 
-   Nothing on the Pi can hear the music: a record is heard by record-pi's capture dongle and Spotify
-   plays on another device. So the presets are driven by a signal made here: a kick on each beat,
-   a hi-hat between, and a slow swell, at a tempo that wanders between 96 and 124 bpm. */
+   The presets move to the real sound when record-pi sends it (its `levels` events on the visualizer):
+   each frame is a channel's waveform at 128 points (the bass and middle) and how much treble there is,
+   which is added back as noise. Without them (Spotify plays on another device, or record-pi sends
+   nothing) the presets are driven by a signal made here: a kick on each beat, a hi-hat between, and a
+   slow swell, at a tempo that wanders between 96 and 124 bpm. */
 (function () {
   "use strict";
 
@@ -20,6 +23,82 @@
     medium: { scale: 0.6, mesh: [32, 24] },
     high: { scale: 1, mesh: [48, 36] },
   };
+
+  var LIVE_POINTS = 128;            // per channel in each live frame
+  var LIVE_FOR_MS = 400;            // a live frame this old, with none newer, means the sound has stopped
+  var LIVE_QUEUE = 12;
+
+  /* Signed bytes from base64, or null when it is not LIVE_POINTS of them. */
+  function points(text) {
+    if (typeof text !== "string" || text.length > 400) {
+      return null;
+    }
+    var raw;
+    try {
+      raw = window.atob(text);
+    } catch (e) {
+      return null;
+    }
+    if (raw.length !== LIVE_POINTS) {
+      return null;
+    }
+    var out = new Int8Array(LIVE_POINTS);
+    for (var i = 0; i < LIVE_POINTS; i++) {
+      var b = raw.charCodeAt(i);
+      out[i] = b > 127 ? b - 256 : b;
+    }
+    return out;
+  }
+
+  /* The live frames from record-pi, each shown at its own moment: a batch's frames are 1/rate apart. */
+  function Live() {
+    this.queue = [];
+    this.lastAt = -Infinity;     // when the newest frame was due
+    this.current = null;
+  }
+
+  Live.prototype.feed = function (batch, now) {
+    if (!batch || !Array.isArray(batch.frames)) {
+      return;
+    }
+    var rate = Math.max(5, Math.min(60, Number(batch.rate) || 20));
+    var start = Math.max(now, this.queue.length ? this.queue[this.queue.length - 1].at + 1000 / rate : now);
+    var frames = batch.frames.slice(0, 10);
+    for (var i = 0; i < frames.length; i++) {
+      var frame = frames[i] || {};
+      var l = points(frame.l);
+      var r = points(frame.r);
+      if (!l || !r) {
+        continue;
+      }
+      var hi = Math.max(0, Math.min(1, Number(frame.hi) || 0));
+      this.queue.push({ at: start + i * 1000 / rate, l: l, r: r, hi: hi });
+    }
+    while (this.queue.length > LIVE_QUEUE) {
+      this.queue.shift();     // fell behind: skip to the newest
+    }
+  };
+
+  /* The frame due now, or null when nothing has come lately. */
+  Live.prototype.at = function (now) {
+    while (this.queue.length && this.queue[0].at <= now) {
+      this.current = this.queue.shift();
+      this.lastAt = this.current.at;
+    }
+    return now - this.lastAt <= LIVE_FOR_MS ? this.current : null;
+  };
+
+  /* Butterchurn's 1024 bytes from 128 points: drawn between the points, with the treble as noise. */
+  function expand(source, hi, out) {
+    var step = LIVE_POINTS / SAMPLES;
+    for (var i = 0; i < SAMPLES; i++) {
+      var x = i * step;
+      var a = Math.floor(x);
+      var b = Math.min(LIVE_POINTS - 1, a + 1);
+      var value = source[a] + (source[b] - source[a]) * (x - a) + (Math.random() * 2 - 1) * hi * 127;
+      out[i] = 128 + Math.max(-127, Math.min(127, Math.round(value)));
+    }
+  }
 
   function engine() {
     var lib = window.butterchurn;
@@ -97,6 +176,9 @@
     var presets = window.fgMilkdropPresets || {};
     var audio = new (window.AudioContext || window.webkitAudioContext)();   // never started: nothing is played
     var signal = new Signal();
+    var live = new Live();
+    var liveLeft = new Uint8Array(SAMPLES);
+    var liveRight = new Uint8Array(SAMPLES);
     var visualizer = null;
     var frame = null;
     var lastFrame = null;
@@ -155,9 +237,21 @@
         lastPreset = now;
         pick(settings.blendSeconds);
       }
-      signal.fill(seconds, settings.playing, settings.mood === "calm");
+      var heard = live.at(now);
+      var left = signal.left;
+      var right = signal.right;
+      if (heard) {
+        expand(heard.l, heard.hi, liveLeft);
+        expand(heard.r, heard.hi, liveRight);
+        left = liveLeft;
+        right = liveRight;
+        canvas.dataset.live = "true";
+      } else {
+        signal.fill(seconds, settings.playing, settings.mood === "calm");
+        delete canvas.dataset.live;
+      }
       visualizer.render({
-        audioLevels: { timeByteArray: signal.left, timeByteArrayL: signal.left, timeByteArrayR: signal.right },
+        audioLevels: { timeByteArray: left, timeByteArrayL: left, timeByteArrayR: right },
         elapsedTime: seconds,
       });
     }
@@ -182,6 +276,8 @@
 
     return {
       setPlaying: function (playing) { settings.playing = playing === true; },
+      feed: function (batch) { live.feed(batch, performance.now()); },
+      hearing: function () { return live.at(performance.now()) !== null; },
       setOptions: function (changes) {
         var mood = settings.mood;
         setOptions(changes);

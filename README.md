@@ -333,6 +333,12 @@ curl -X POST $HOST/api/events/status \
 | `audio` | `{"matched": true or false, "position": seconds}` | Sound was heard. Send one for every sample that contains sound. `matched` says whether a track was recognized. Three misses in a row mark the track as unconfirmed. `position` is optional and only read with `"matched": true`: how many seconds into the current track playback is at the moment of sending. Lyrics follow it. |
 | `track` | `{"title", "artist", "album", "art_url"}` | The recognized track changed. `title` and `artist` are required. |
 
+**`visualizer`**
+
+| Event | Data | Meaning |
+| --- | --- | --- |
+| `levels` | `{"rate": 20, "frames": [{"l": "<base64>", "r": "<base64>", "hi": 0.12}]}` | The live sound, from record-pi. Each frame is 23 ms of sound: `l` and `r` are 128 signed bytes in base64, each channel's waveform averaged down (full scale is 127), and `hi` (0 to 1) is how much treble there is, added back as noise. `rate` is frames a second; a batch's frames are shown that far apart. Frames that are not 128 bytes are skipped. The events go to the page as they are and do not take the screen. |
+
 **`status`** (the Focus widget): one event, `status`. Every field is optional. Send it on every change and at least once a minute. After 3 minutes of silence the widget shows "unknown" and lets go of the screen. You only need this event if something other than Home Assistant reports for you; see [Focus](#focus).
 
 ```json
@@ -583,7 +589,7 @@ The `visualizer` widget plays [MilkDrop](https://www.geisswerks.com/milkdrop/) p
 - **Show** on the control page brings it up with nothing playing: a quiet drift.
 - **During a sleep time**: pick **Visualizer** as the sleep screen (see [Sleep schedule](#sleep-schedule)).
 
-**What it hears.** Nothing. A record is heard by record-pi's capture device and Spotify plays on another device, so the Pi's browser has no sound to react to. The presets are driven instead by a beat made up in the page: a kick on each beat, a hi-hat between and a slow swell, at a tempo that wanders between 96 and 124 bpm, easing off when the music stops. The patterns move like music, not with it.
+**What it hears.** A record, live, when [record-pi](https://github.com/allaboutduncan/record-pi) sends it: record-pi keeps the turntable's input open, splits it, and posts 20 frames a second of the sound itself to the visualizer (`levels` events, below; `foreground.live_audio` in record-pi's config). The presets then move with the record, about 0.1 to 0.2 seconds behind. Anything else, Spotify included (it plays on another device, so its sound never reaches the Pi), and a record when record-pi sends nothing, drives the presets with a beat made up in the page: a kick on each beat, a hi-hat between and a slow swell, at a tempo that wanders between 96 and 124 bpm, easing off when the music stops. That moves like music, not with it. The page switches between the two by itself: live frames win while they keep coming, and the made-up beat takes over 0.4 seconds after they stop.
 
 **On a Raspberry Pi 4.** The Pi 4's graphics chip runs Butterchurn's WebGL 2, but not at full 1080p: `quality` draws the picture at 40% (`low`), 60% (`medium`, the default) or 100% (`high`) of the screen and scales it up, at up to 30 frames a second. On the card it draws only while music plays, at 15 frames a second and low quality, and it stops whenever another widget holds the screen. If the picture stutters on the TV, pick `low`; Chromium also needs its GPU on (check `chrome://gpu` shows WebGL2 as hardware accelerated). `mood: calm` picks the slow presets the sleep screen uses.
 

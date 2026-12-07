@@ -128,3 +128,43 @@ def test_the_sleep_screen_falls_back_to_the_starfield_without_webgl2(page, make_
     expect(page.locator("html")).to_have_attribute("data-sleep", "starfield")
     expect(page.locator(".fg-sleep-sky")).to_be_visible()
     expect(page.locator(".fg-sleep-milk canvas")).to_have_count(0)
+
+
+def levels(phase=0.0):
+    """One batch as record-pi sends it: two frames of a loud 60 Hz tone, 128 points a channel."""
+    import base64
+    import math
+
+    def channel(shift):
+        values = [int(100 * math.sin(2 * math.pi * (i / 128 * 1.4 + phase + shift))) & 0xFF for i in range(128)]
+        return base64.b64encode(bytes(values)).decode("ascii")
+
+    return {"rate": 20, "frames": [{"l": channel(0), "r": channel(0.1), "hi": 0.3}, {"l": channel(0.05), "r": channel(0.15), "hi": 0.1}]}
+
+
+def test_the_live_sound_from_record_pi_drives_the_presets(display):
+    play(display)
+    f = frame(display)
+    expect(f.locator("canvas.viz-canvas")).to_have_count(1)
+    expect(f.locator("html")).to_have_attribute("data-viz-live", "false")
+    for step in range(20):                       # two seconds of live sound, as record-pi posts it
+        display.live.post_event("visualizer", "levels", levels(step / 10))
+        display.wait_for_timeout(100)
+        if step == 10:
+            expect(f.locator("html")).to_have_attribute("data-viz-live", "true")
+            expect(f.locator("canvas.viz-canvas")).to_have_attribute("data-live", "true")
+    assert requests.get(display.live.url + "/api/widgets/visualizer/state", timeout=5).json()["live"] is True
+    # Stopped: back to the made-up beat within half a second or so.
+    expect(f.locator("html")).to_have_attribute("data-viz-live", "false", timeout=3000)
+    expect(f.locator("canvas.viz-canvas[data-live]")).to_have_count(0)
+
+
+def test_nonsense_levels_are_ignored(display):
+    play(display)
+    f = frame(display)
+    expect(f.locator("canvas.viz-canvas")).to_have_count(1)
+    for bad in ({"frames": "x"}, {"frames": [{"l": "not base64!", "r": 5, "hi": "loud"}]}, {"rate": 1e9, "frames": [None, 3]}):
+        display.live.post_event("visualizer", "levels", bad)
+    display.wait_for_timeout(600)
+    expect(f.locator("html")).to_have_attribute("data-viz-live", "false")
+    expect(f.locator("html")).to_have_attribute("data-viz", "playing")

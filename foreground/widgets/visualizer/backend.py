@@ -7,6 +7,8 @@ claims the screen while either is playing:
                is "always", or "no-lyrics" and Now Playing has no lyrics for the track
 
 The page draws; this file only decides, claims and tells the page what plays (`changed`, then /state).
+record-pi's live sound arrives as `levels` events, which go straight on to the page; here they only mark
+`live` in /state.
 """
 import threading
 import time
@@ -24,6 +26,7 @@ def spawn(work) -> None:
 
 TICK_SECONDS = 2
 HEARD_FOR = 90          # seconds a now-playing event counts as a record playing
+LIVE_FOR = 3            # seconds after the last `levels` event that the live sound counts as coming
 CLAIM_SECONDS = 10      # each tick renews the claim; it lapses this long after the music stops
 RECORDS = ("off", "no-lyrics", "always")
 WAITING = "loading"     # Now Playing is still looking the lyrics up: let it keep the screen meanwhile
@@ -56,6 +59,7 @@ def record_wanted(mode: str, lyrics: dict | None) -> tuple[bool, str]:
 def setup(ctx):
     lock = threading.Lock()
     heard = {"at": None}
+    live = {"at": None}
     seen = {}            # source -> ((title, artist), since)
     shown = {"view": None, "claimed": False}
 
@@ -137,6 +141,10 @@ def setup(ctx):
         if records_mode(settings()) != "off":
             spawn(tick)
 
+    def on_levels(data: dict) -> None:
+        live["at"] = clock()     # the frames themselves go on to the page untouched
+
+    ctx.on_event("levels", on_levels)
     ctx.listen("now-playing", "track", heard_now_playing)
     ctx.listen("now-playing", "audio", heard_now_playing)
     ctx.every(TICK_SECONDS, tick)
@@ -146,4 +154,6 @@ def setup(ctx):
     def state():
         with lock:
             view = shown["view"]
-        return jsonify(view if view is not None else decide())
+        answer = dict(view if view is not None else decide())
+        answer["live"] = live["at"] is not None and clock() - live["at"] <= LIVE_FOR
+        return jsonify(answer)
