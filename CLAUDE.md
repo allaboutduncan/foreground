@@ -284,8 +284,12 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
   (playing, not paused) when `spotify` is on; a record for 90 s after a now-playing `track`/`audio` event (`ctx.listen`), when
   `records` is `always`, or `no-lyrics` and `ctx.read("now-playing", "lyrics")` is off or has `status` none (`loading`, `synced`
   and `plain` leave the screen to Now Playing). The latest source to start leads the caption. Priority 55 sits between
-  now-playing and cameras on purpose. Nothing on the Pi hears the music, so `milkdrop.js` feeds Butterchurn a made-up beat
-  through `render({audioLevels})` (an `AudioContext` is created only because Butterchurn wants one; nothing plays). The page
+  now-playing and cameras on purpose. record-pi (one arecord, split) posts the record's live sound as `levels` events on
+  `visualizer`, 20 frames a second in batches of 2: each channel at 128 signed-byte points (8-sample averages) plus `hi`,
+  the treble as a 0..1 figure. The backend only notes them (`live` in /state); the page hands them to `player.feed()`,
+  which plays each frame at its own time, upsamples to 1024 and adds `hi` as noise. Without frames for 0.4 s (Spotify
+  always: its sound never reaches the Pi) `milkdrop.js` makes up a beat. Both reach Butterchurn through
+  `render({audioLevels})` (an `AudioContext` is created only because Butterchurn wants one; nothing plays). The page
   draws full screen always and on the card only while playing (15 fps, low); hidden, it stops and the canvas's context is
   given back, so each start makes a new canvas. `quality` scales the canvas (0.4, 0.6, 1) for the Pi 4. The sleep screen
   `visualizer` (`sleep.py` SHOWS) loads the same scripts lazily from `sleep.js`, calm presets, no beat, dimmed by

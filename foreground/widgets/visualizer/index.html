@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-viz="idle">
+<html lang="en" data-viz="idle" data-viz-live="false">
 <head>
 <meta charset="utf-8">
 <title>Visualizer</title>
@@ -59,6 +59,7 @@
 <script src="/static/milkdrop/milkdrop.js"></script>
 <script>
   // MilkDrop presets drawn by Butterchurn. The backend decides when music plays; this page draws.
+  // With record-pi sending the live sound (`levels` events), the presets move to the record itself.
   // It draws full screen always (a Show with nothing playing gets a quiet drift), and on the card
   // only while music plays, smaller and slower. Hidden behind another widget, it stops.
   var CAPTION_SECONDS = 20;     // full screen, the caption fades this long after a new track
@@ -152,6 +153,13 @@
     }
 
     Foreground.on("changed", refresh);
+    // The live sound from record-pi, about 20 frames a second. Only a running player has use for it.
+    Foreground.on("levels", function (batch) {
+      if (player) { player.feed(batch); }
+    });
+    window.setInterval(function () {
+      root.dataset.vizLive = player && player.hearing() ? "true" : "false";
+    }, 500);
     Foreground.onView(function (next) {
       view = next;
       run();

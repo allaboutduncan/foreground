@@ -251,3 +251,33 @@ def test_is_themed_and_documented():
     assert "| `visualizer` |" in readme and "?sleep=visualizer" in readme and "Butterchurn" in readme
     claude = (PACKAGE.parent / "CLAUDE.md").read_text()
     assert re.search(r"visualizer 55", claude)
+
+
+# -- the live sound from record-pi ------------------------------------------------------------------
+
+LEVELS = {"rate": 20, "frames": [{"l": "AAECAw==", "r": "AAECAw==", "hi": 0.2}]}
+
+
+def test_levels_go_on_to_the_page_and_mark_the_sound_live(make_viz):
+    rig = make_viz()
+    assert rig.state()["live"] is False
+    response = rig.client.post("/api/events/visualizer", json={"event": "levels", "data": LEVELS}, headers=AUTH)
+    assert response.status_code == 202
+    assert "levels" in rig.emitted               # published for the display to forward, untouched
+    assert rig.state()["live"] is True
+    rig.now["t"] += 4
+    assert rig.state()["live"] is False
+
+
+def test_levels_alone_do_not_take_the_screen(make_viz):
+    rig = make_viz()
+    rig.client.post("/api/events/visualizer", json={"event": "levels", "data": LEVELS}, headers=AUTH)
+    rig.tick()
+    assert rig.holder() is None and rig.state()["playing"] is False
+
+
+def test_the_page_feeds_levels_to_the_player_and_checks_what_it_is_sent():
+    page = (WIDGET / "index.html").read_text()
+    assert 'Foreground.on("levels"' in page and "data-viz-live" in page
+    engine = (PACKAGE / "static" / "milkdrop" / "milkdrop.js").read_text()
+    assert "feed: function (batch)" in engine and "LIVE_POINTS = 128" in engine and "window.atob" in engine
