@@ -40,6 +40,7 @@ def display(page, make_live):
     live = make_live(config_text=CONFIG, widget_dirs=[PACKAGE_DIR / "widgets"])
     page.set_viewport_size({"width": 1280, "height": 720})
     page.goto(live.url)
+    page.wait_for_function("window.fgStreamOpen === true")   # an event before the stream opens would not move the cards
     page.live = live
     return page
 
