@@ -38,7 +38,7 @@ def test_every_stable_hook_is_documented():
     for hook in (".fg-grid", ".fg-card", ".fg-overlay", ".fg-failures", ".fg-control", ".fg-control-row", ".fg-control-panel", ".fg-panel-row", "data-panel", ".fg-btn--show", ".fg-btn--dismiss", ".fg-btn--wake",
                  ".fg-control-layout", ".fg-control-devices", ".fg-device", ".fg-device-title", ".fg-device-row", ".fg-device-note", "data-device", "data-yam", "data-roku", ".roku-pad", ".roku-source", "data-pi", "data-fan", "data-heat", ".pi-temp", ".pi-mode",
                  ".fg-settings-list", ".fg-settings-item", ".fg-settings-item-name", ".fg-settings-item-detail", ".fg-settings-detail",
-                 ".fg-sleep", ".fg-sleep-logo", ".fg-sleep-sky", "data-sleep",
+                 ".fg-sleep", ".fg-sleep-logo", ".fg-sleep-sky", ".fg-sleep-milk", "data-sleep",
                  "data-theme", "data-view", "data-widget", "data-instance", "data-state"):
         assert hook in doc
 

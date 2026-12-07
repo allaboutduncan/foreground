@@ -14,12 +14,13 @@ from typing import Callable, Iterable
 # Module level so tests can replace it: local time in the container's TZ.
 clock = datetime.now
 
-SHOWS = ("black", "logo", "starfield")
+SHOWS = ("black", "logo", "starfield", "visualizer")
 DEFAULT_SHOW = "black"
 SHOW_INFO = {  # id -> (name, description)
     "black": ("Black", "A black screen."),
     "logo": ("Logo", "The Foreground name drifting around the screen."),
     "starfield": ("Starfield", "A slowly drifting field of stars on a night sky."),
+    "visualizer": ("Visualizer", "Slow MilkDrop patterns, dimmed, drifting without music."),
 }
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")  # index == datetime.weekday()
 ALL_DAYS = frozenset(range(len(DAYS)))

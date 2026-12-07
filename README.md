@@ -147,6 +147,7 @@ widgets:
 | `now-playing` | The last recognized track (credits such as `(feat. ...)` or `- 2011 Remaster` shown on their own small line, and a long title shrunk to two lines), on a muted record with the album art as its label, turning while something plays. Fullscreen, `record_image` picks what stands beside the track: `spinning` (the record), `cover` (the album art, as before the record) or `combo` (the album art with the record sliding out of its right side). Goes fullscreen when audio is detected and returns after 5 minutes of silence. Can show the track's lyrics when fullscreen; see [Lyrics](#lyrics). | `history_size`, `unconfirmed_after`, `lyrics`, `record_image` |
 | `status` | Shown as **Focus**. Busy, in a meeting, a status of your own, a timer, or free. Goes fullscreen when you are busy, in a meeting, or have set a status. See [Focus](#focus). | `busy_entity`, `busy_match`, `busy_states`, `meeting_calendars`, `focus_keywords`, `lost_contact_seconds` |
 | `lights` | Colours your lights to match the cover of what is playing (record player, Spotify, Jellyfin or Last.fm), can put lights with a microphone in their music mode while a record plays, and puts them back when the music stops. The card shows the colour and which track it came from; the broker and the lights are set on the settings page. Needs an MQTT broker with [govee2mqtt](https://github.com/wez/govee2mqtt). See [Lights](#lights). | `sync`, `lights`, `music_lights`, `music_mode`, `sources`, `fade_seconds`, `idle_seconds` |
+| `visualizer` | MilkDrop music visualizations (through [Butterchurn](https://github.com/jberg/butterchurn)) that take the screen while Spotify or a record plays, with the track's title and artist. For a record it can stand in only when there are no lyrics to show. See [Visualizer](#visualizer). | `spotify` (off by default), `records` (`off` by default, `no-lyrics` or `always`), `mood` (`lively` or `calm`), `preset_seconds`, `quality` (`low`, `medium` or `high`), `caption` |
 | `iframe` | Any http or https page | `url` (required), `refresh`, `title` |
 | `stream` | A camera or video from an address: an MJPEG stream, a snapshot reloaded on a timer, or a video the browser can play. Shows "No signal" and retries every 10 seconds when it cannot be loaded. | `url` (required), `kind` (`auto`, `image` or `video`), `fit` (`contain` or `cover`), `refresh`, `title` |
 | `slideshow` | Images from `data/slideshow/images` | `folder`, `interval`, `shuffle` |
@@ -171,21 +172,22 @@ Each widget has a priority number. A widget claims the screen when one of its tr
 2. When it lets go, the next-highest claim takes over. With no claims, the grid returns.
 3. A lower-priority widget that claims while a higher one is showing waits its turn.
 
-Built-in priorities: `status` (Focus) 80, `now-playing` 50, the rest 0. So a meeting covers a playing record, and the record view returns when the meeting ends.
+Built-in priorities: `status` (Focus) 80, `cameras` 70, `visualizer` 55, `now-playing` 50, `lastfm`, `jellyfin` and `spotify` 40 (only with `take_screen` on), the rest 0. So a meeting covers a playing record, and the record view returns when the meeting ends.
 
 ## Sleep schedule
 
-If the display is a TV you would otherwise switch off by hand, the schedule keeps the screen dark at set times. During a sleep time the screen shows one of three things:
+If the display is a TV you would otherwise switch off by hand, the schedule keeps the screen dark at set times. During a sleep time the screen shows one of four things:
 
 - **Black**: a plain black screen.
 - **Logo**: the word "Foreground" drifting slowly and bouncing off the edges, changing colour at each bounce.
 - **Starfield**: a slowly drifting field of stars on a night sky.
+- **Visualizer**: MilkDrop's calm presets, dimmed, drifting slowly with no music (a new pattern every five minutes). It needs WebGL 2 in the display's browser; without it the Starfield is shown. It works whether or not the `visualizer` widget is placed. It keeps the TV's graphics chip busy all night, unlike the other three.
 
 Set it up on the settings page under **Schedule**: add sleep times, pick their days, pick what to show, and Save. Or write it by hand:
 
 ```yaml
 sleep:
-  show: starfield          # black, logo or starfield. Default: black
+  show: starfield          # black, logo, starfield or visualizer. Default: black
   times:
     - start: "22:30"
       end: "07:00"
@@ -205,7 +207,7 @@ Sleep times follow the server's clock, so [set your time zone](#set-your-time-zo
 
 **Wake**, on the control page, brings the dashboard back during a sleep time. It lasts until the next sleep time starts, and is forgotten if Foreground restarts.
 
-To see a sleep screen at any time, open `http://<server-ip>:8080/?sleep=black`, `?sleep=logo` or `?sleep=starfield`.
+To see a sleep screen at any time, open `http://<server-ip>:8080/?sleep=black`, `?sleep=logo`, `?sleep=starfield` or `?sleep=visualizer`.
 
 Sleep only draws a dark page. It does not switch the TV or its backlight off.
 
@@ -565,6 +567,27 @@ The `lights` widget colours lights to match the album cover of whatever is playi
 Older setups can give the broker as `GOVEE_MQTT_HOST`, `GOVEE_MQTT_PORT`, `GOVEE_MQTT_USER`, `GOVEE_MQTT_PASSWORD` and `GOVEE_MQTT_DISCOVERY_PREFIX` in the container's environment. They are read only while no broker is saved on the settings page. Anything saved on the control page's old Lights panel (before this moved to the settings page) is no longer read: enter the broker and tick the lights again.
 
 On connecting, Foreground publishes `online` to `homeassistant/status`, as Home Assistant does when it starts. That makes govee2mqtt announce its lights and their state again, because it does not keep them on the broker. Other integrations that watch that topic, such as Zigbee2MQTT, announce theirs again too, which is harmless.
+
+### Visualizer
+
+The `visualizer` widget plays [MilkDrop](https://www.geisswerks.com/milkdrop/) presets full screen while music plays. MilkDrop itself (and [MilkDrop 3](https://github.com/milkdrop2077/MilkDrop3)) is a Windows program built on DirectX, which a browser cannot run, so Foreground uses [Butterchurn](https://github.com/jberg/butterchurn), the WebGL port of MilkDrop 2 that runs the same `.milk` presets. Butterchurn and 16 presets are bundled in `foreground/static/milkdrop/`, so nothing is loaded from the internet.
+
+**When it shows.** Nothing, until you switch it on: in the Visualizer's settings on the settings page, tick **Show while Spotify plays** and pick when to **Show while a record plays**. It does not need a place on the grid.
+
+- **Spotify** (`spotify`): while the Spotify widget reports a track playing and not paused.
+- **A record** (`records`), heard through `now-playing` for 90 seconds after each `track` or `audio` event:
+  - `no-lyrics`: only when Now Playing has no lyrics for the track: its **Show lyrics** setting is off, or LRCLIB had none. While lyrics are being looked up, and when some are found, Now Playing keeps the screen.
+  - `always`: in place of Now Playing, lyrics or not.
+  - `off` (the default): never for records.
+- When both play, the one that started last is named in the caption. The visualizer's priority is 55: above Now Playing (50), below Cameras (70) and Focus (80), so a doorbell or a meeting still wins. It lets go about 10 seconds after the music stops. **Dismiss** keeps it off until the music stops and starts again.
+- **Show** on the control page brings it up with nothing playing: a quiet drift.
+- **During a sleep time**: pick **Visualizer** as the sleep screen (see [Sleep schedule](#sleep-schedule)).
+
+**What it hears.** Nothing. A record is heard by record-pi's capture device and Spotify plays on another device, so the Pi's browser has no sound to react to. The presets are driven instead by a beat made up in the page: a kick on each beat, a hi-hat between and a slow swell, at a tempo that wanders between 96 and 124 bpm, easing off when the music stops. The patterns move like music, not with it.
+
+**On a Raspberry Pi 4.** The Pi 4's graphics chip runs Butterchurn's WebGL 2, but not at full 1080p: `quality` draws the picture at 40% (`low`), 60% (`medium`, the default) or 100% (`high`) of the screen and scales it up, at up to 30 frames a second. On the card it draws only while music plays, at 15 frames a second and low quality, and it stops whenever another widget holds the screen. If the picture stutters on the TV, pick `low`; Chromium also needs its GPU on (check `chrome://gpu` shows WebGL2 as hardware accelerated). `mood: calm` picks the slow presets the sleep screen uses.
+
+The caption (cover, source, title and artist) fades out 20 seconds after each new track on the full screen, so nothing stands still on the TV. `caption: false` hides it.
 
 ### Companions
 

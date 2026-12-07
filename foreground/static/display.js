@@ -17,7 +17,7 @@
   var bootId = null;
   var RETRY_MS = 3000;
   var sleep = { asleep: false, show: "black" };   // from /api/state and core/sleep events
-  // /?sleep=black|logo|starfield shows that sleep screen whatever the schedule and focus say.
+  // /?sleep=black|logo|starfield|visualizer shows that sleep screen whatever the schedule and focus say.
   var forced = (function () {
     var kind = new URLSearchParams(window.location.search).get("sleep");
     return window.fgSleep && window.fgSleep.kinds.indexOf(kind) >= 0 ? kind : null;

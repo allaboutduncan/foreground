@@ -34,7 +34,7 @@ def test_unquoted_yaml_time_is_minutes():   # PyYAML reads 22:30 as 1350
 @pytest.mark.parametrize("raw, fragment", [
     ([1], "sleep: must be a mapping"),
     ("night", "sleep: must be a mapping"),
-    ({"show": "disco"}, "show 'disco' is not one of black, logo, starfield; using black"),
+    ({"show": "disco"}, "show 'disco' is not one of black, logo, starfield, visualizer; using black"),
     ({"times": "22:30"}, "sleep: times must be a list"),
     ({"times": [{"start": "25:00", "end": "07:00"}]}, "sleep.times[0]: start and end must be times"),
     ({"times": [{"start": 1500, "end": "07:00"}]}, "sleep.times[0]: start and end must be times"),

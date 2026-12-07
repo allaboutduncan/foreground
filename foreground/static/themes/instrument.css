@@ -187,6 +187,12 @@ html[data-widget="jellyfin"] .jf-dot { border-radius: 0; }
 html[data-widget="jellyfin"][data-view="fullscreen"] .jf-label { font-size: 2.5vh; }
 html[data-widget="jellyfin"][data-view="fullscreen"] .jf-bar { height: 0.5vh; }
 
+/* ---- visualizer ---- */
+
+html[data-widget="visualizer"] .viz-art { border: 1px solid var(--fg-viz-text-muted); border-radius: 2px; }
+html[data-widget="visualizer"] .viz-source { font-family: var(--fg-font-mono); letter-spacing: 0.1em; text-transform: uppercase; }
+html[data-widget="visualizer"] .viz-idle-note { font-family: var(--fg-font-mono); }
+
 /* ---- spotify (same look as last.fm and jellyfin) ---- */
 
 html[data-widget="spotify"] .sp-art { border: 1px solid var(--fg-border); border-radius: 2px; }

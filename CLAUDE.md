@@ -50,9 +50,10 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 | `foreground/routes/pi.py` | `/api/devices/pi`: the Pi panel's state and fan mode |
 | `foreground/routes/pages.py` | Display page, control page, widget files, `custom.css` |
 | `foreground/static/` | `theme.css` (base tokens), `sdk.js` (widget SDK), `sleep.js` (the display's sleep screens), display, control and settings page JS and CSS, `devices/` (one script per device panel on the control page) |
+| `foreground/static/milkdrop/` | Butterchurn (MilkDrop in WebGL 2, vendored), 16 chosen presets, `milkdrop.js` (`window.FgMilkdrop`: render loop, made-up beat, preset rotation), `LICENSE.md` |
 | `foreground/static/themes/` | One stylesheet per theme: `dusk.css`, `instrument.css`, `marquee.css` |
 | `foreground/static/fonts/` | Bundled theme fonts (OFL) and their `LICENSES.md` |
-| `foreground/widgets/` | Built-in widgets: clock, iframe, weather, stocks, calendar, cameras, lastfm, jellyfin, spotify, now-playing, collection, status, stream, slideshow, lights |
+| `foreground/widgets/` | Built-in widgets: clock, iframe, weather, stocks, calendar, cameras, lastfm, jellyfin, spotify, now-playing, collection, status, stream, slideshow, lights, visualizer |
 | `tests/fixtures/widgets/` | Test widgets, including two that fail on purpose |
 | `tests/mqtt_fake.py` | A small MQTT broker and a govee2mqtt stand-in for the Lights tests |
 
@@ -109,7 +110,7 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - Focus: highest priority active claim holds the screen, ties go to the most recent claim,
   Show pins above everything, Dismiss suppresses a claim until it ends and a new one starts.
 - Event order: backend handlers, then frontends, then manifest event triggers.
-- Priorities: status 80, cameras 70, now-playing 50, lastfm, jellyfin and spotify 40 (they claim only when `take_screen` is on), others 0.
+- Priorities: status 80, cameras 70, visualizer 55, now-playing 50, lastfm, jellyfin and spotify 40 (they claim only when `take_screen` is on), others 0.
 - `/api/state` carries `boot_id`. Pages reload themselves when it changes after a reconnect.
 - Schedule triggers run in the container's `TZ`.
 - Home Assistant is a connection (`connections.py`; the MQTT broker is the other), entered once on the settings page and stored under
@@ -277,6 +278,19 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
   driven with the GPIO uAPI v1 ioctls on `/dev/gpiochip0` (no package), held open while Foreground runs; the container
   needs the device (README: `docker-compose.override.yml`, git-ignored). `open_line` and `thermal_path` are module level
   for tests. A pin already claimed (`dtoverlay=gpio-fan`) answers EBUSY, explained on the panel.
+- `visualizer` draws MilkDrop presets with Butterchurn (`static/milkdrop/`; MilkDrop 3 is DirectX and cannot run in a
+  browser). Both sources are off by default, since every built-in runs placed or not. The backend decides and claims
+  (ttl 10 s, renewed every 2 s tick): Spotify through `ctx.read("spotify", "state")`
+  (playing, not paused) when `spotify` is on; a record for 90 s after a now-playing `track`/`audio` event (`ctx.listen`), when
+  `records` is `always`, or `no-lyrics` and `ctx.read("now-playing", "lyrics")` is off or has `status` none (`loading`, `synced`
+  and `plain` leave the screen to Now Playing). The latest source to start leads the caption. Priority 55 sits between
+  now-playing and cameras on purpose. Nothing on the Pi hears the music, so `milkdrop.js` feeds Butterchurn a made-up beat
+  through `render({audioLevels})` (an `AudioContext` is created only because Butterchurn wants one; nothing plays). The page
+  draws full screen always and on the card only while playing (15 fps, low); hidden, it stops and the canvas's context is
+  given back, so each start makes a new canvas. `quality` scales the canvas (0.4, 0.6, 1) for the Pi 4. The sleep screen
+  `visualizer` (`sleep.py` SHOWS) loads the same scripts lazily from `sleep.js`, calm presets, no beat, dimmed by
+  `--fg-sleep-visualizer-opacity`, and falls back to the Starfield without WebGL 2. Presets were picked by hand from
+  butterchurn-presets 2.4.7's `presets/converted/*.json` into `presets.js` (`{lively, calm}`).
 - Adding a theme: add `static/themes/<name>.css`, then add the name to `THEMES`, `THEME_INFO`
   and `THEME_SWATCHES` in `config.py`. `tests/test_themes.py` checks palettes and fonts.
 - Old configs with `theme: dark|light|auto` are read as the appearance; keep that working.
@@ -331,6 +345,9 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - A second Spotify poll waits for the first; with Spotify slow, a forced poll can queue behind the timer's.
 
 ## Never verified
+
+- The visualizer has only run in headless Chromium (software WebGL), never on the Pi 4's GPU or the TV. The frame rate it
+  holds there at each `quality` is not known.
 
 - The cameras widget has only run against a stand-in for Home Assistant, never a real one or a real doorbell. The
   discovery template's functions (`device_id`, `area_id`, `tojson`) are documented but the template has not been

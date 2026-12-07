@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en" data-viz="idle">
+<head>
+<meta charset="utf-8">
+<title>Visualizer</title>
+<style>
+  /* Layout and motion only. Fonts and per-theme details come from the theme stylesheet. */
+  body { position: relative; overflow: hidden; }
+  .viz-stage { position: absolute; inset: 0; background: var(--fg-viz-bg); opacity: 0; transition: opacity 1.2s ease; }
+  html[data-viz="playing"] .viz-stage, html[data-viz="quiet"] .viz-stage { opacity: 1; }
+  .viz-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+  /* What plays, over a shade at the bottom. Full screen it fades out a while after each new track. */
+  .viz-caption {
+    position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 3vmin;
+    padding: 10vmin 5vmin 5vmin; background: var(--fg-viz-scrim); color: var(--fg-viz-text);
+    opacity: 0; transition: opacity 1.6s ease;
+  }
+  html[data-viz="playing"][data-viz-caption="on"] .viz-caption { opacity: 1; }
+  .viz-art { flex: none; width: 18vmin; height: 18vmin; object-fit: cover; }
+  .viz-art[hidden] { display: none; }
+  .viz-text { min-width: 0; display: flex; flex-direction: column; gap: 0.8vmin; }
+  .viz-source { font-size: 5vmin; color: var(--fg-viz-text-muted); }
+  .viz-title { font-size: 8vmin; font-weight: 600; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .viz-artist { font-size: 6vmin; color: var(--fg-viz-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .viz-title:empty, .viz-artist:empty { display: none; }
+
+  .viz-idle { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vmin; padding: 8vmin; text-align: center; color: var(--fg-text-muted); }
+  .viz-idle-name { font-size: 9vmin; color: var(--fg-text); }
+  .viz-idle-note { font-size: 5.5vmin; }
+  html[data-viz="playing"] .viz-idle, html[data-viz="quiet"] .viz-idle { display: none; }
+
+  html[data-view="fullscreen"] .viz-caption { gap: 2.4vw; padding: 16vh 4vw 5vh; }
+  html[data-view="fullscreen"] .viz-art { width: 13vh; height: 13vh; }
+  html[data-view="fullscreen"] .viz-source { font-size: 2.6vh; }
+  html[data-view="fullscreen"] .viz-title { font-size: 5.2vh; }
+  html[data-view="fullscreen"] .viz-artist { font-size: 3.6vh; }
+  html[data-view="fullscreen"] .viz-idle-name { font-size: 6vh; }
+  html[data-view="fullscreen"] .viz-idle-note { font-size: 3vh; }
+</style>
+</head>
+<body>
+<div class="viz-stage"></div>
+<div class="viz-caption">
+  <img class="viz-art" alt="" hidden>
+  <div class="viz-text">
+    <div class="viz-source"></div>
+    <div class="viz-title"></div>
+    <div class="viz-artist"></div>
+  </div>
+</div>
+<div class="viz-idle">
+  <div class="viz-idle-name">Visualizer</div>
+  <div class="viz-idle-note">Waiting for music</div>
+</div>
+<script src="/static/sdk.js"></script>
+<script src="/static/milkdrop/butterchurn.min.js"></script>
+<script src="/static/milkdrop/presets.js"></script>
+<script src="/static/milkdrop/milkdrop.js"></script>
+<script>
+  // MilkDrop presets drawn by Butterchurn. The backend decides when music plays; this page draws.
+  // It draws full screen always (a Show with nothing playing gets a quiet drift), and on the card
+  // only while music plays, smaller and slower. Hidden behind another widget, it stops.
+  var CAPTION_SECONDS = 20;     // full screen, the caption fades this long after a new track
+  var SOURCES = { "spotify": "Spotify", "now-playing": "Record" };
+
+  Foreground.ready(function (info) {
+    var root = document.documentElement;
+    var stage = document.querySelector(".viz-stage");
+    var note = document.querySelector(".viz-idle-note");
+    var art = document.querySelector(".viz-art");
+    var settings = info.settings || {};
+    var view = info.view;
+    var playing = false;
+    var player = null;
+    var shownKey = null;
+    var captionTimer = null;
+    var supported = window.FgMilkdrop && window.FgMilkdrop.supported();
+
+    if (!supported) {
+      root.dataset.viz = "unsupported";
+      note.textContent = "This browser cannot draw MilkDrop: it needs WebGL 2.";
+      return;
+    }
+
+    function options() {
+      var full = view === "fullscreen";
+      return {
+        mood: settings.mood === "calm" ? "calm" : "lively",
+        quality: full ? (["low", "medium", "high"].indexOf(settings.quality) >= 0 ? settings.quality : "medium") : "low",
+        fps: full ? 30 : 15,
+        presetSeconds: Number(settings.preset_seconds) || 40,
+        playing: playing,
+      };
+    }
+
+    function run() {
+      var wanted = view === "fullscreen" || (view === "card" && playing);
+      if (wanted && !player) {
+        var canvas = document.createElement("canvas");   // a fresh one: a stopped player gives its context back
+        canvas.className = "viz-canvas";
+        stage.appendChild(canvas);
+        player = window.FgMilkdrop.start(canvas, options());
+      } else if (!wanted && player) {
+        player.stop();
+        player = null;
+        stage.textContent = "";
+      } else if (player) {
+        player.setOptions(options());
+      }
+      if (player) { player.setPlaying(playing); }
+      root.dataset.viz = player ? (playing ? "playing" : "quiet") : "idle";
+    }
+
+    function caption(on) {
+      window.clearTimeout(captionTimer);
+      root.dataset.vizCaption = on && settings.caption !== false ? "on" : "off";
+      if (on && view === "fullscreen") {
+        captionTimer = window.setTimeout(function () { root.dataset.vizCaption = "off"; }, CAPTION_SECONDS * 1000);
+      }
+    }
+
+    function show(state) {
+      playing = state && state.playing === true;
+      root.dataset.vizSource = playing ? state.source : "";
+      if (playing) {
+        document.querySelector(".viz-source").textContent = SOURCES[state.source] || "";
+        document.querySelector(".viz-title").textContent = state.title || "";
+        document.querySelector(".viz-artist").textContent = state.artist || "";
+        var image = typeof state.image === "string" && /^https?:\/\//i.test(state.image) ? state.image : "";
+        if (image) {
+          if (art.getAttribute("src") !== image) { art.src = image; }
+          art.hidden = false;
+        } else {
+          art.removeAttribute("src");
+          art.hidden = true;
+        }
+        var key = [state.source, state.title, state.artist].join("\n");
+        if (key !== shownKey) {
+          shownKey = key;
+          caption(true);
+        }
+      } else {
+        shownKey = null;
+        caption(false);
+      }
+      run();
+    }
+
+    function refresh() {
+      Foreground.api("state").then(show).catch(function () {});
+    }
+
+    Foreground.on("changed", refresh);
+    Foreground.onView(function (next) {
+      view = next;
+      run();
+      caption(playing && shownKey !== null);    // coming to full screen shows what plays again
+    });
+    refresh();
+    window.setInterval(refresh, 30000);          // in case an event was missed
+  });
+</script>
+</body>
+</html>

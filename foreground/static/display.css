@@ -147,6 +147,24 @@ html[data-sleep="starfield"] .fg-sleep-sky {
   display: block;
 }
 
+/* The Visualizer: MilkDrop's calm presets on a canvas that sleep.js puts inside, dimmed. */
+.fg-sleep-milk {
+  display: none;
+  position: absolute;
+  inset: 0;
+  opacity: var(--fg-sleep-visualizer-opacity);
+}
+
+.fg-sleep-milk canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+html[data-sleep="visualizer"] .fg-sleep-milk {
+  display: block;
+}
+
 .fg-sleep-logo {
   display: none;
   position: absolute;

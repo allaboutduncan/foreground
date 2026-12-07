@@ -134,6 +134,21 @@ The display's sleep screens (see "Sleep schedule" in the README) are dark in bot
 
 The starfield is drawn on a canvas, which reads its three colours once each time it is shown.
 
+| Token | Meaning |
+| --- | --- |
+| `--fg-sleep-visualizer-opacity` | How bright the Visualizer sleep screen is, from 0 to 1 (0.6 in `theme.css`). It is the visualizer's own colours, dimmed. |
+
+### Visualizer tokens
+
+MilkDrop draws its own bright colours in every theme and appearance, so the `visualizer` widget's caption is light text on a dark shade whatever the palette. Set once in `theme.css`; a theme or `custom.css` can override them.
+
+| Token | Meaning |
+| --- | --- |
+| `--fg-viz-bg` | Behind the visualizer while it draws |
+| `--fg-viz-scrim` | The shade under the caption, a gradient up from the bottom |
+| `--fg-viz-text` | The caption's title |
+| `--fg-viz-text-muted` | The caption's source and artist |
+
 The display page also uses a few internal variables that it sets itself. They are not meant to be overridden: `--fg-columns`, `--fg-rows`, `--fg-shift-x` and `--fg-shift-y`.
 
 ## Stable hooks
@@ -175,8 +190,9 @@ These class names and attributes do not change between releases, so your CSS kee
 | `.fg-failures` | The strip listing widgets that failed to load |
 | `.fg-sleep` | The sleep layer. It covers everything else while the screen is asleep and nothing holds it, and fades in and out. |
 | `.fg-sleep-sky` | The canvas the Starfield is drawn on, inside `.fg-sleep`. Shown only for the Starfield. |
+| `.fg-sleep-milk` | Holds the canvas the Visualizer sleep screen is drawn on, inside `.fg-sleep`. Shown only for the Visualizer, at `--fg-sleep-visualizer-opacity`. |
 | `.fg-sleep-logo` | The drifting "Foreground" wordmark, inside `.fg-sleep`. Shown only for the Logo. It is moved with `transform` and coloured from the `--fg-sleep-logo-*` tokens, so style its font, not its position or colour. |
-| `data-sleep` on `<html>` | `black`, `logo` or `starfield` while a sleep screen is shown; absent when awake and during a takeover |
+| `data-sleep` on `<html>` | `black`, `logo`, `starfield` or `visualizer` while a sleep screen is shown; absent when awake and during a takeover. A browser without WebGL 2 shows the Starfield for the Visualizer, and then says `starfield`. |
 
 To show the header strip in another theme, add to `custom.css`:
 
@@ -241,6 +257,7 @@ Each built-in widget uses its own prefix. These are safe to target from `custom.
 | `iframe` | `.embed`, `.embed-error` |
 | `stream` | `.stream-media` (the one `<img>` or `<video>`), `.stream-error`, plus on `<html>`: `data-fit` (`contain` or `cover`) and `data-stream` (`loading`, `playing` or `error`) |
 | `slideshow` | `.slideshow-image`, `.slideshow-empty` |
+| `visualizer` | `.viz-stage` (holding `.viz-canvas`, the MilkDrop picture; a new canvas each time drawing starts), `.viz-caption` (what plays, at the bottom over `--fg-viz-scrim`: `.viz-art`, the cover, and `.viz-text` holding `.viz-source`, `Spotify` or `Record`, `.viz-title` and `.viz-artist`), `.viz-idle` (holding `.viz-idle-name` and `.viz-idle-note`, shown while nothing is drawn). On `<html>`: `data-viz` (`playing`, `quiet`, drawing with nothing playing after a Show, `idle` or `unsupported`, a browser without WebGL 2), `data-viz-caption` (`on` or `off`; full screen, the caption fades 20 seconds after each new track) and `data-viz-source` (`spotify`, `now-playing` or empty). The picture itself is MilkDrop's and takes no theme colours. |
 
 ## How themes are built
 

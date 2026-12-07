@@ -184,6 +184,14 @@ html[data-widget="jellyfin"][data-view="fullscreen"] .jf-label { font-size: 4.2v
 html[data-widget="jellyfin"][data-view="fullscreen"] .jf-title { font-size: min(16vh, 7.4vw); line-height: 0.9; }
 html[data-widget="jellyfin"][data-view="fullscreen"] .jf-times { font-size: 4vh; }
 
+/* ---- visualizer ---- */
+
+html[data-widget="visualizer"] .viz-source, html[data-widget="visualizer"] .viz-title { font-family: var(--fg-font-display); font-weight: 700; text-transform: uppercase; }
+html[data-widget="visualizer"] .viz-source { letter-spacing: 0.08em; }
+html[data-widget="visualizer"] .viz-title { line-height: 0.95; }
+html[data-widget="visualizer"][data-view="fullscreen"] .viz-title { font-size: 8vh; }
+html[data-widget="visualizer"] .viz-idle-name { font-family: var(--fg-font-display); font-weight: 700; text-transform: uppercase; }
+
 /* ---- spotify (same look as last.fm and jellyfin) ---- */
 
 html[data-widget="spotify"] .sp-shade { opacity: 0.74; }

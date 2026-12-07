@@ -1,0 +1,13 @@
+id: visualizer
+name: Visualizer
+version: 0.1.0
+author: Foreground
+priority: 55              # above Now Playing (50), so it can stand in for the record view; below Cameras and Focus
+# Every built-in runs whether placed or not, so it takes the screen only once spotify or records is switched on.
+settings:
+  spotify: {type: bool, default: false, label: Show while Spotify plays, help: "Needs the Spotify widget connected."}
+  records: {type: str, default: "off", choices: ["off", no-lyrics, always], label: Show while a record plays, help: "off: never for records. no-lyrics: only when Now Playing has no lyrics to show for the track (none found, or its lyrics setting is off), so lyrics still win when there are some. always: in place of Now Playing, lyrics or not."}
+  mood: {type: str, default: lively, choices: [lively, calm], label: Presets, help: "lively: busy, colourful MilkDrop presets. calm: slow ones, the same set the Visualizer sleep screen uses."}
+  preset_seconds: {type: int, default: 40, label: Seconds per preset}
+  quality: {type: str, default: medium, choices: [low, medium, high], label: Picture quality, help: "How finely it is drawn. A Raspberry Pi 4 keeps up best with low or medium; high draws every pixel of the screen."}
+  caption: {type: bool, default: true, label: Show the track's title and artist}

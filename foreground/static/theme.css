@@ -76,6 +76,15 @@
   --fg-sleep-logo-2: #7FD1AE;
   --fg-sleep-logo-3: #F2C46B;
   --fg-sleep-logo-4: #F28B82;
+  /* The Visualizer sleep screen is the visualizer itself, dimmed this much so it lights the room less. */
+  --fg-sleep-visualizer-opacity: 0.6;
+
+  /* The visualizer widget: MilkDrop is bright and colourful in every theme and appearance, so its
+     caption is light text on a dark shade whatever the palette. */
+  --fg-viz-bg: #000000;
+  --fg-viz-scrim: linear-gradient(to top, rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0));
+  --fg-viz-text: #FFFFFF;
+  --fg-viz-text-muted: rgba(255, 255, 255, 0.78);
 }
 
 :root:where([data-theme="dark"]) { color-scheme: dark; }
