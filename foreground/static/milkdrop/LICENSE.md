@@ -1,0 +1,41 @@
+# MilkDrop in Foreground
+
+Foreground draws MilkDrop presets with [Butterchurn](https://github.com/jberg/butterchurn), the WebGL
+port of Ryan Geiss's MilkDrop 2 visualizer. Both files are bundled, so the display needs no internet.
+
+| File | What it is |
+| --- | --- |
+| `butterchurn.min.js` | `butterchurn` 2.6.7 from npm, `lib/butterchurn.min.js`, unchanged |
+| `presets.js` | 16 presets from `butterchurn-presets` 2.4.7 (`presets/converted/*.json`), as `window.fgMilkdropPresets = {lively: {...}, calm: {...}}` |
+| `milkdrop.js` | Foreground's own: the render loop, the beat signal and the preset rotation (`window.FgMilkdrop`) |
+
+The presets are the work of their authors, named at the start of each preset's name (Geiss, Flexi,
+Aderrasi, Zylot, Rocke, martin, Eo.S.), as converted by Jordan Berg for Butterchurn.
+
+## Licence of butterchurn and butterchurn-presets
+
+Both packages carry the same licence:
+
+```
+MIT License
+
+Copyright (c) 2013-2018 Jordan Berg
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

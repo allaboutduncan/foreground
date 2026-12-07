@@ -134,6 +134,13 @@ html[data-widget="jellyfin"] .jf-artist { font-weight: 500; }
 html[data-widget="jellyfin"] .jf-bar, html[data-widget="jellyfin"] .jf-fill { border-radius: 999px; }
 html[data-widget="jellyfin"][data-view="fullscreen"] .jf-art { border-radius: 40px; }
 
+/* ---- visualizer ---- */
+
+html[data-widget="visualizer"] .viz-art { border-radius: calc(var(--fg-radius) * 0.7); }
+html[data-widget="visualizer"] .viz-source { font-weight: 600; }
+html[data-widget="visualizer"] .viz-title { letter-spacing: -0.02em; }
+html[data-widget="visualizer"] .viz-artist { font-weight: 500; }
+
 /* ---- spotify (same look as last.fm and jellyfin) ---- */
 
 html[data-widget="spotify"] .sp-art { border-radius: var(--fg-radius); box-shadow: var(--fg-shadow); }

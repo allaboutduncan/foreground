@@ -386,7 +386,7 @@ def test_schedule_row_says_off_then_opens_its_panel(page, make_live):
     order = page.evaluate("""() => Array.from(document.querySelectorAll('.fg-settings-item')).map(i => i.dataset.item || '')""")
     assert order.index("grid") < order.index("schedule") < order.index("connection")
     panel = open_schedule(page)
-    expect(panel.locator(".fg-schedule-shows .fg-segment-btn")).to_have_count(3)
+    expect(panel.locator(".fg-schedule-shows .fg-segment-btn")).to_have_count(4)
     expect(panel.locator('.fg-segment-btn[data-show="black"]')).to_have_attribute("aria-pressed", "true")
     expect(panel.locator(".fg-schedule-time")).to_have_count(0)
     expect(panel.locator(".fg-schedule-note")).to_contain_text("Times follow the server's clock, now ")

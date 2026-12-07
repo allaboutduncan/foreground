@@ -1,29 +1,39 @@
-/* Sleep screens on the display: black, a drifting wordmark or a starfield.
+/* Sleep screens on the display: black, a drifting wordmark, a starfield or the MilkDrop visualizer.
    display.js decides when; this file only draws. window.fgSleep.show(kind) and .hide(). */
 (function () {
   "use strict";
 
-  var KINDS = ["black", "logo", "starfield"];
+  var KINDS = ["black", "logo", "starfield", "visualizer"];
   var LOGO_SPEED = 0.06;        // of the screen height per second, along each axis
   var LOGO_COLOURS = 4;         // --fg-sleep-logo-1 to --fg-sleep-logo-4
   var STAR_COUNT = 240;
   var STAR_DRIFT = [-5, 1.5];   // pixels per second, the same for every star
   var FRAME_MS = 1000 / 30;     // about 30 frames a second is plenty
+  var MILK_SCRIPTS = ["/static/milkdrop/butterchurn.min.js", "/static/milkdrop/presets.js", "/static/milkdrop/milkdrop.js"];
+  var MILK_PRESET_SECONDS = 300;   // a calm preset stays five minutes, and blends slowly into the next
 
   var root = document.documentElement;
   var layer = document.querySelector(".fg-sleep");
   var logo = layer && layer.querySelector(".fg-sleep-logo");
   var sky = layer && layer.querySelector(".fg-sleep-sky");
+  var milk = layer && layer.querySelector(".fg-sleep-milk");
 
   var current = null;   // the kind on screen, or null
   var frame = null;     // the pending requestAnimationFrame
   var stopResize = null;
+  var player = null;    // the MilkDrop player while the Visualizer is shown
+  var loading = null;   // a promise for the MilkDrop scripts, loaded the first time they are needed
 
   function token(name) {
     return getComputedStyle(root).getPropertyValue(name).trim();
   }
 
   function stop() {
+    if (player) {
+      player.stop();
+      player = null;
+      milk.textContent = "";
+    }
     if (frame !== null) {
       window.cancelAnimationFrame(frame);
       frame = null;
@@ -154,6 +164,47 @@
     frame = window.requestAnimationFrame(step);
   }
 
+  function loadMilkdrop() {
+    if (!loading) {
+      loading = MILK_SCRIPTS.reduce(function (before, src) {
+        return before.then(function () {
+          return new Promise(function (resolve, reject) {
+            var script = document.createElement("script");
+            script.src = src;
+            script.onload = resolve;
+            script.onerror = reject;
+            document.head.appendChild(script);
+          });
+        });
+      }, Promise.resolve());
+    }
+    return loading;
+  }
+
+  /* MilkDrop's calm presets drifting with no beat, dimmed by the layer. Without WebGL 2, the Starfield. */
+  function startVisualizer() {
+    loadMilkdrop().then(function () {
+      if (current !== "visualizer") {
+        return;   // woken, or another screen chosen, while the scripts loaded
+      }
+      if (!window.FgMilkdrop || !window.FgMilkdrop.supported()) {
+        root.dataset.sleep = "starfield";
+        startStarfield();
+        return;
+      }
+      var canvas = document.createElement("canvas");
+      milk.appendChild(canvas);
+      player = window.FgMilkdrop.start(canvas, {
+        mood: "calm", quality: "low", fps: 30, presetSeconds: MILK_PRESET_SECONDS, blendSeconds: 20, playing: false,
+      });
+    }).catch(function () {
+      if (current === "visualizer") {
+        root.dataset.sleep = "starfield";
+        startStarfield();
+      }
+    });
+  }
+
   function show(kind) {
     if (KINDS.indexOf(kind) < 0 || !layer || kind === current) {
       return;
@@ -165,6 +216,8 @@
       startLogo();
     } else if (kind === "starfield") {
       startStarfield();
+    } else if (kind === "visualizer") {
+      startVisualizer();
     }
   }
 

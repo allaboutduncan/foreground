@@ -380,7 +380,7 @@ def test_settings_view_carries_the_schedule(make_app, sleep_clock):
     view = make_app(config_text=SLEEPY).test_client().get("/api/settings").get_json()["sleep"]
     assert view["show"] == "logo" and view["server_time"] == "21:14"
     assert view["times"] == [{"start": "22:30", "end": "07:00", "days": EVERY_DAY}]
-    assert [s["id"] for s in view["shows"]] == ["black", "logo", "starfield"]
+    assert [s["id"] for s in view["shows"]] == ["black", "logo", "starfield", "visualizer"]
     assert all(s["name"] and s["description"] for s in view["shows"])
 
 
