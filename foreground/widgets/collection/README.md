@@ -87,7 +87,7 @@ Coda does the counting, so the figures can always be traced to rows in the log.
 | Records | `Plays` | `[Songs Played].Filter(Record = thisRow AND [New Play]).Count()` |
 | Records | `Last Played` | `[Songs Played].Filter(Record = thisRow).[Played At].Max()` |
 
-`ToText()` is there because Discogs ids are often stored as numbers on one side and text on the other. Set `Plays` to a whole number and `Last Played` to a date.
+`ToText()` is there because Discogs ids are often stored as numbers on one side and text on the other. Set `Plays` to a whole number. `Last Played` can be shown as a date: Coda still hands the widget the time of the last song, which is what orders the records played on one day. If the column drops the time, the songs this Foreground logged order them instead.
 
 To correct history, edit the log: untick `New Play`, or delete a row, and the record's figures follow.
 
@@ -131,7 +131,7 @@ If you rename a table in Coda, change the matching setting. The Coda formulas ab
 ## On screen
 
 - **A record from the collection is playing:** its cover, the song and its position, the play count and when it was last played before this sitting.
-- **Otherwise:** the most recently played records, and the most played as well when fullscreen.
+- **Otherwise:** the most recently played records, newest first (one row per record, however many of its songs were heard), and the most played as well when fullscreen.
 
 The widget never takes the screen by itself. Counts appear on the card at once; Coda's own figures take over when the collection is next read, every 10 minutes.
 

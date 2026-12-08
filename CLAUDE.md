@@ -215,7 +215,7 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
   (`match()`: title plus artist through the Track List column; own records beat compilations; ties go to
   the record already playing, then the album named), given a sitting, and sent to Coda as one row. Rows
   wait unsent while Coda is down. A records table synced by the Discogs Collection Sync Pack is read as it is: `PACK_NAMES` maps the widget's column names to the Pack's (`Title`, `Tracklist`, `Cover Image`, `Release Id`), compared without case or spacing, and a filled column of the widget's own name wins; those Pack names come from the Pack's source and have not been seen in a synced table. It never writes the records table: `Plays` and `Last Played` are Coda
-  formulas over the songs table. Counts shown at once are local (`state["local"]`, trusted 15 minutes);
+  formulas over the songs table. The recent list is newest first by the time in Coda's `Last Played` (a date and time, though shown as a date; `[:10]` alone tied a day's records in table order), then by the songs logged here when Coda gives a date alone. Counts shown at once are local (`state["local"]`, trusted 15 minutes);
   the collection is re-read every 10 minutes. Network work runs on its own thread (`spawn`) or the
   5-second timer, one round at a time (`working`), never in the event's thread.
   Its setup guide (tables, columns, formulas) is `foreground/widgets/collection/README.md`; keep it in step
