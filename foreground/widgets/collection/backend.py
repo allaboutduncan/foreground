@@ -119,6 +119,21 @@ def day(at: float) -> str:
     return datetime.fromtimestamp(at).date().isoformat()
 
 
+def moment(text: object) -> float | None:
+    """A date, or a date and time, as Coda writes it ("2026-12-07T20:49:53.000-06:00"), as seconds since the epoch.
+
+    A date alone, or a time without a zone, is read in this machine's time zone.
+    """
+    text = _text(text)
+    if not re.match(r"\d{4}-\d{2}-\d{2}", text):
+        return None
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return (parsed if parsed.tzinfo else parsed.astimezone()).timestamp()
+
+
 def _text(value) -> str:
     if isinstance(value, bool) or value is None:
         return ""
@@ -173,6 +188,7 @@ def record_from(item: dict, key_column: str) -> dict | None:
         return None
     plays = values.get("Plays")
     last = _text(values.get("Last Played"))[:10]
+    dated = re.fullmatch(r"\d{4}-\d{2}-\d{2}", last) is not None
     tracks = _column(values, "Track List")
     return {
         "id": item["id"],
@@ -181,7 +197,8 @@ def record_from(item: dict, key_column: str) -> dict | None:
         "artist": re.sub(r"\s*\(\d+\)$", "", _text(values.get("Artist"))),   # Discogs numbers namesakes: "Name (4)"
         "tracks": parse_tracks(tracks if isinstance(tracks, str) else _text(tracks)),
         "plays": int(plays) if isinstance(plays, (int, float)) and not isinstance(plays, bool) and plays > 0 else 0,
-        "last_played": last if re.fullmatch(r"\d{4}-\d{2}-\d{2}", last) else None,
+        "last_played": last if dated else None,
+        "last_at": moment(values.get("Last Played")) if dated else None,   # the time too, which orders a day's records
         "cover": _cover(_column(values, "Cover", usable=lambda value: _cover(value) is not None)),
     }
 
@@ -318,11 +335,12 @@ def setup(ctx):
     # ---- under `lock` ----
 
     def figures(record: dict) -> tuple:
-        """A record's plays and last-played date, counting what was counted here but may not be in Coda yet."""
+        """A record's plays, last-played date and last-played moment, counting what was counted here but may not be in Coda yet."""
         local = state["local"].get(record["id"])
         if not local or clock() - local["at"] > TRUST_LOCAL_SECONDS:
-            return record["plays"], record["last_played"]
-        return max(record["plays"], local["plays"]), max(filter(None, [record["last_played"], local["last_played"]]), default=None)
+            return record["plays"], record["last_played"], record["last_at"]
+        return (max(record["plays"], local["plays"]), max(filter(None, [record["last_played"], local["last_played"]]), default=None),
+                max(filter(None, [record["last_at"], local["last_at"]]), default=None))
 
     def store(song: dict) -> None:
         with connect() as conn:
@@ -364,8 +382,9 @@ def setup(ctx):
                 titles = {norm(r["title"]) for r in heard} | {norm(row["title"])}
                 counted = any(r["new_play"] for r in heard)
                 new_play = not counted and len(titles) >= min(needed, max(1, len(record["tracks"])))
-                plays, _ = figures(record)
-                state["local"][record_id] = {"plays": plays + (1 if new_play else 0), "last_played": day(row["played_at"]), "at": clock()}
+                plays = figures(record)[0]
+                state["local"][record_id] = {"plays": plays + (1 if new_play else 0), "last_played": day(row["played_at"]),
+                                             "last_at": row["played_at"], "at": clock()}
             with connect() as conn:
                 conn.execute("UPDATE songs SET record_id = ?, link = ?, position = ?, sitting = ?, new_play = ?, resolved = 1 WHERE id = ?",
                              (record_id, link, position, sitting, int(new_play), row["id"]))
@@ -389,15 +408,20 @@ def setup(ctx):
         if not records:
             return empty
         show = number(settings, "show", 5, 1, 20)
+        with connect() as conn:     # when each record was last heard here, to order a day's records when Coda gives dates alone
+            heard = dict(conn.execute("SELECT record_id, MAX(played_at) FROM songs WHERE record_id IS NOT NULL GROUP BY record_id").fetchall())
         rows = []
         for record in records:
-            plays, last = figures(record)
+            plays, last, last_at = figures(record)
+            here = heard.get(record["id"])
+            if here is not None and last is not None and day(here) == last:
+                last_at = max(filter(None, [last_at, here]))
             rows.append({"album": record["album"], "artist": record["artist"], "plays": plays, "last_played": last,
-                         "cover": record["cover"], "_id": record["id"]})
+                         "cover": record["cover"], "_id": record["id"], "_last_at": last_at or 0})
         public = lambda row: {k: v for k, v in row.items() if not k.startswith("_")}
         answer = dict(empty, records=len(rows), plays=sum(row["plays"] for row in rows))
         answer["most_played"] = [public(r) for r in sorted((r for r in rows if r["plays"]), key=lambda r: (-r["plays"], r["album"]))[:show]]
-        answer["recent"] = [public(r) for r in sorted((r for r in rows if r["last_played"]), key=lambda r: r["last_played"], reverse=True)[:show]]
+        answer["recent"] = [public(r) for r in sorted((r for r in rows if r["last_played"]), key=lambda r: (r["last_played"], r["_last_at"]), reverse=True)[:show]]
         active = state["active"]
         if active and clock() - active["at"] < CURRENT_FOR_SECONDS:
             last = last_stored()

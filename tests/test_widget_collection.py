@@ -397,6 +397,52 @@ def test_the_collection_is_summed_up_for_the_page(col):
     assert result["current"] is None
 
 
+def test_records_played_the_same_day_are_listed_by_the_time_they_were_played_newest_first(col):
+    c, module, now = col
+    # Coda's Last Played is the latest Played At, a date and time; the table's own order is not play order.
+    times = {"i-1": "2026-12-07T17:37:42.000-06:00", "i-2": "2026-12-07T21:03:30.000-06:00",
+             "i-3": "2026-12-07T20:12:06.000-06:00", "i-4": "2026-12-07T20:49:53.000-06:00"}
+    for record in module.opener.rows:
+        if record["id"] in times:
+            record["values"]["Last Played"] = times[record["id"]]
+    module.tick()
+    result = state(c)
+    assert [r["album"] for r in result["recent"]] == ["Live At The Hall", "Other People", "Movie Soundtrack", "First Album"]
+    assert {r["last_played"] for r in result["recent"]} == {"2026-12-07"}
+
+
+def test_the_list_keeps_only_the_newest_records(make_builtin_app):
+    c, module, now = collection_app(make_builtin_app, dict(SETTINGS, show=2))
+    module.opener.rows[0]["values"]["Last Played"] = "2026-12-07T09:00:00.000-06:00"
+    module.opener.rows[1]["values"]["Last Played"] = "2026-12-07T08:00:00.000-06:00"
+    module.opener.rows[2]["values"]["Last Played"] = "2026-12-07T22:00:00.000-06:00"
+    module.opener.rows[3]["values"]["Last Played"] = "2026-12-07T21:00:00.000-06:00"
+    module.tick()
+    assert [r["album"] for r in state(c)["recent"]] == ["Movie Soundtrack", "Other People"]
+
+
+def test_a_record_played_here_goes_to_the_top_before_coda_is_read_again(col):
+    c, module, now = col
+    module.opener.rows[2]["values"]["Last Played"] = module.stamp(now[0] - 60)   # Movie Soundtrack, a minute ago
+    module.tick()
+    log_songs(c, module, now, "Their Song", "Opening Number", artist="Someone Else", album="Other People")
+    now[0] += 601
+    assert [r["album"] for r in state(c)["recent"]][:2] == ["Other People", "Movie Soundtrack"]
+
+
+def test_with_dates_alone_the_songs_logged_here_decide_the_order_within_a_day(col):
+    c, module, now = col
+    module.tick()
+    log_songs(c, module, now, "Borrowed Tune", "Somebody Else's Hit", artist="Various", album="Movie Soundtrack")
+    log_songs(c, module, now, "Their Song", "Opening Number", artist="Someone Else", album="Other People")
+    today = module.day(now[0])
+    module.opener.rows[2]["values"]["Last Played"] = today       # a Last Played column that keeps the date only
+    module.opener.rows[3]["values"]["Last Played"] = today
+    now[0] += 3600
+    module.tick()
+    assert [r["album"] for r in state(c)["recent"]][:2] == ["Other People", "Movie Soundtrack"]
+
+
 def test_the_record_on_the_turntable_is_shown_as_soon_as_a_song_matches(col):
     c, module, now = col
     module.tick()
