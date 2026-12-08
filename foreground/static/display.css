@@ -50,6 +50,10 @@ body.fg-display {
   width: 100%;
   border: 0;
   background: transparent;
+  /* The display is looked at, not used. Without this the pointer shows over every card: an iframe
+     does not inherit the page's `cursor: none`, and a page inside it (the iframe widget's) cannot be
+     styled at all. The kiosk's pointer rests in the middle of the screen. */
+  pointer-events: none;
 }
 
 /* Name, grid cell and priority of each card. Hidden unless the theme shows it. */

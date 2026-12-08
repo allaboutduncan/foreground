@@ -125,3 +125,15 @@ def test_display_picks_up_a_new_layout_after_the_server_restarts(page, live_proc
     live_process.start("widgets:\n  - {id: scheduled, col: 1, row: 1}\n")  # stop, change config, start again
     expect(page.locator(".fg-grid > .fg-card")).to_have_count(1, timeout=30000)
     expect(page.locator(SCHEDULED)).to_have_attribute("data-state", "card")
+
+
+def test_the_pointer_stays_hidden_over_widget_cards(page, live):
+    """The kiosk's pointer rests in the middle of the screen; a card under it must not show an arrow."""
+    page.goto(live.url)
+    page.wait_for_selector(".fg-card iframe")
+    cursors = page.evaluate("""() => Array.from(document.querySelectorAll('.fg-card iframe')).map(frame => {
+        const box = frame.getBoundingClientRect();
+        const under = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        return under.tagName === 'IFRAME' ? 'iframe' : getComputedStyle(under).cursor;
+    })""")
+    assert cursors and set(cursors) == {"none"}
