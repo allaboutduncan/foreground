@@ -31,6 +31,8 @@ CLAIM_SECONDS = 10      # each tick renews the claim; it lapses this long after 
 RECORDS = ("off", "no-lyrics", "always")
 WAITING = "loading"     # Now Playing is still looking the lyrics up: let it keep the screen meanwhile
 HAS_LYRICS = ("synced", "plain")
+GUESS_HOLD = 10         # seconds a song Now Playing only guessed keeps the record's last decision, so a wrong guess
+                        # taken back does not flip the screen twice
 
 
 def _text(value) -> str | None:
@@ -62,6 +64,7 @@ def setup(ctx):
     live = {"at": None}
     seen = {}            # source -> ((title, artist), since)
     shown = {"view": None, "claimed": False}
+    last_record = {"decision": None}    # (wanted, why) for the record, from the last tick
 
     def settings() -> dict:
         return ctx.settings() or {}
@@ -81,7 +84,15 @@ def setup(ctx):
                               "image": track.get("image")})
         if heard["at"] is not None and now - heard["at"] <= HEARD_FOR and records_mode(current) != "off":
             mode = records_mode(current)
-            wanted, why = record_wanted(mode, ctx.read("now-playing", "lyrics") if mode == "no-lyrics" else None)
+            lyrics = ctx.read("now-playing", "lyrics") if mode == "no-lyrics" else None
+            guess = lyrics.get("guess") if isinstance(lyrics, dict) else None
+            unsure = (isinstance(guess, dict) and guess.get("confirmed") is not True
+                      and isinstance(guess.get("age"), (int, float)) and guess["age"] < GUESS_HOLD)
+            if unsure and last_record["decision"] is not None:
+                wanted, why = last_record["decision"]
+            else:
+                wanted, why = record_wanted(mode, lyrics)
+                last_record["decision"] = (wanted, why)
             if wanted:
                 answer = ctx.read("now-playing", "now")
                 track = answer.get("track") if isinstance(answer, dict) else None

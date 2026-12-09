@@ -69,7 +69,7 @@ One row per song heard. The widget only adds rows here; it never edits or delete
 | Column | Type | Filled with |
 | --- | --- | --- |
 | `Title` | Text | The song. Make this the display column. |
-| `Played At` | Date and time | When the song was identified, in the Foreground server's time zone. |
+| `Played At` | Date and time | When the song was identified, in the Foreground server's time zone. When Now Playing guessed the song at the gap before it and the recognizer then agreed, when the song began. |
 | `Artist` | Text | The song's artist as identified. |
 | `Album` | Text | The album the song was identified from. This is often not the record you played: a compilation, a reissue, a single. |
 | `Discogs ID` | Text | The matched record's key, or empty when the song is on none of your records. Named by `key_column`. |
@@ -142,6 +142,8 @@ If you rename a table in Coda, change the matching setting. The Coda formulas ab
 5. Otherwise the song is logged with no record. It is better to leave a link empty than to guess.
 
 **When a song is logged.** A song must stay on show for 40 seconds first. A first guess that is corrected within seconds is dropped and never reaches Coda. The same song announced again within 10 minutes is the same play of it.
+
+**The next song on the side.** Now Playing asks this widget (`GET /api/widgets/collection/next?title=&artist=&album=`) which record a song is on and what follows it on the same side, with each song's length from the track list, so it can show the next song as soon as it starts. Sides are the letters of the positions (`B` in `B2`); the last song of a side has nothing after it. Guessed songs are never logged until the recognizer names them. See [Guessing the next song](../../../README.md#guessing-the-next-song).
 
 **What counts as a play.** One play is one sitting with a record. The song that brings the count of different songs heard from a record to `songs_for_play` gets `New Play`. The record cannot be counted again until it has gone unheard for `session_hours`. Both sides in an evening are one play; the same record tomorrow is another. A record with fewer tracks than `songs_for_play` needs only as many as it has.
 
