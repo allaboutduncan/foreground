@@ -200,7 +200,7 @@ def test_with_the_setting_off_nothing_is_fetched_and_nothing_is_shown(make_built
     post(c, "track", TRACK)
     post(c, "audio", {"matched": True, "position": 12})
     assert module.opener.requests == []
-    assert lyrics(c) == {"enabled": False, "status": "off", "lines": [], "duration": None, "position": None, "track": None}
+    assert lyrics(c) == {"enabled": False, "status": "off", "lines": [], "duration": None, "position": None, "track": None, "guess": None}
 
 
 def test_lyrics_are_off_unless_asked_for(builtin_client):
@@ -208,7 +208,7 @@ def test_lyrics_are_off_unless_asked_for(builtin_client):
 
 
 def test_no_track_yet_is_none(lyr):
-    assert lyrics(lyr[0]) == {"enabled": True, "status": "none", "lines": [], "duration": None, "position": None, "track": None}
+    assert lyrics(lyr[0]) == {"enabled": True, "status": "none", "lines": [], "duration": None, "position": None, "track": None, "guess": None}
 
 
 # ---- position ----

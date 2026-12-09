@@ -195,8 +195,19 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
   backend looks a new track up at LRCLIB (`/api/search` by title and artist, timed lyrics preferred, then
   the same album) on its own thread (`spawn`, which tests replace) and emits `lyrics`; the page then asks
   `/lyrics`. An `audio` event's `position` is kept with the time it arrived and the track it belongs to,
-  and is trusted for 90 seconds. The page takes `position` straight from the forwarded `audio` event and
-  from `/lyrics`, and times it with its own clock. Lyrics show fullscreen only.
+  and is trusted for 90 seconds. The page takes `position` from a forwarded `audio` event only when it names
+  no `title`; a named match's position reaches the page as the backend's `position` event, sent only when it is
+  for the song on show. It also reads `/lyrics`, and times it with its own clock. Lyrics show fullscreen only.
+- `now-playing` guesses the next song on a side (`guess_next`, on by default). record-pi posts `quiet` and `sound`
+  `{after}`; sound back within 30 s (`GAP_LONGEST`) is a gap, and `gap_ends_song()` decides whether it ended the song on
+  show (last fifth or 30 s of its length, else 90 s in). With no gap, `run_on()` (the 1 s tick, module `tick`) moves on 5 s
+  past the listed end while `hearing`. Guessing needs `hearing` reported and an `audio` event within 90 s. The side comes
+  from `ctx.read("collection", "next?title=&artist=&album=")` (`next_on_side()`, kept 2 minutes). A guess is shown and
+  timed from its gap, its lyrics fetched ahead, but stored in history only when a `track` names it (`same_song()`), with
+  `played_at` its start; one named match confirms it, `AGAINST_NEEDED` (2) others in a row drop it. `/lyrics` reports
+  `guess {confirmed, age}`; the visualizer keeps its last record decision for an unconfirmed guess under 10 s. A new
+  side is never guessed (Phillip, 2026-12-09) and a guess looks like any song. The collection stamps a row with Now
+  Playing's `played_at` when it names the same song and is under 5 minutes old, so Played At is the gap.
 - `collection` and `now-playing` draw the same muted record (the cover or art as its label, vinyl mixed from
   `--fg-text` and `--fg-surface-raised`, 33 1/3 rpm); a change to one usually belongs in both. `collection`'s
   `current.side` is `{track, tracks}` from `side_of()` (positions sharing the letters of the matched one), and the

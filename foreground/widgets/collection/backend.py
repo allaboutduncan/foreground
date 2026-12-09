@@ -22,7 +22,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime
 
-from flask import jsonify
+from flask import jsonify, request
 
 # Module level so tests can replace them.
 clock = time.time
@@ -51,6 +51,7 @@ CARRY_ON_SECONDS = 1800    # a record heard this recently is the likely home of 
 REFRESH_SECONDS = 600      # how often the collection is read again
 RETRY_SECONDS = 60         # how soon a failed read is tried again
 TRUST_LOCAL_SECONDS = 900  # how long a play counted here outranks an older figure from Coda
+STARTED_WITHIN = 300       # seconds; a start Now Playing gives that is older than this is not this song's
 COMPILATIONS = {"various", "various artists", "unknown artist", "soundtrack"}
 
 
@@ -133,6 +134,25 @@ def side_of(tracks: list, position: object) -> dict | None:
     for index, pos in enumerate(side):
         if pos.upper() == wanted:
             return {"track": index + 1, "tracks": len(side)}
+    return None
+
+
+def next_on_side(record: dict, position: object) -> dict | None:
+    """The song after `position` on the same side of a record, as {"title", "position", "length"}, or None.
+
+    None at the end of a side: a new side waits for the recognizer, since nobody knows which record goes on next.
+    """
+    if not isinstance(position, str) or not position:
+        return None
+    letters = lambda pos: re.match(r"[A-Za-z]*", pos).group(0).upper()
+    side = [(pos, title, seconds) for (pos, title), seconds in zip(record["tracks"], record["lengths"])
+            if pos and letters(pos) == letters(position)]
+    for index, (pos, _, _) in enumerate(side):
+        if pos.upper() == position.upper():
+            if index + 1 < len(side):
+                pos, title, seconds = side[index + 1]
+                return {"title": title, "position": pos, "length": seconds}
+            return None
     return None
 
 
@@ -509,14 +529,27 @@ def setup(ctx):
 
     # ---- events ----
 
+    def started(key: tuple) -> float | None:
+        """When Now Playing says this song began, if it guessed the song at the gap before it and the recognizer
+        has now agreed: Played At is then the song's real start, not the moment it was recognized."""
+        now = ctx.read(SOURCE_WIDGET, "now")
+        track = now.get("track") if isinstance(now, dict) else None
+        if not isinstance(track, dict) or (norm(track.get("title")), norm(track.get("artist"))) != key:
+            return None
+        at = track.get("played_at")
+        if isinstance(at, bool) or not isinstance(at, (int, float)) or not 0 <= clock() - at <= STARTED_WITHIN:
+            return None
+        return float(at)
+
     def on_track(data: dict) -> None:
         title, artist = _text(data.get("title")) if isinstance(data.get("title"), str) else "", \
             _text(data.get("artist")) if isinstance(data.get("artist"), str) else ""
         if not title or not artist:
             return
         album = _text(data.get("album")) if isinstance(data.get("album"), str) else ""
-        song = {"title": title, "artist": artist, "album": album or None, "at": clock(), "length": seconds_of(data.get("duration"))}
         key = (norm(title), norm(artist))
+        song = {"title": title, "artist": artist, "album": album or None, "at": started(key) or clock(),
+                "length": seconds_of(data.get("duration"))}
         with lock:
             if source(ctx.settings()) is None:
                 return
@@ -620,3 +653,23 @@ def setup(ctx):
     def get_state():
         with lock:
             return jsonify(view())
+
+    @ctx.blueprint.get("/next")
+    def get_next():
+        """Where a song sits on its record, and the song after it on the same side, for Now Playing's guess.
+
+        ?title=&artist=&album= name the song. Answers {"found": false} when it matches no record.
+        """
+        song = {key: request.args.get(key, "")[:500] for key in ("title", "artist", "album")}
+        with lock:
+            records = state["records"] or []
+            last = last_stored() if records else None
+            carry = last["record_id"] if last and last["resolved"] and last["record_id"] and clock() - last["played_at"] <= CARRY_ON_SECONDS else None
+            found = match(song, records, carry) if song["title"] else None
+        if not found:
+            return jsonify({"found": False})
+        record, position = found
+        title = norm(song["title"])
+        length = next((seconds for (_, name), seconds in zip(record["tracks"], record["lengths"]) if norm(name) == title), None)
+        return jsonify({"found": True, "album": record["album"], "artist": record["artist"], "position": position,
+                        "length": length, "next": next_on_side(record, position)})

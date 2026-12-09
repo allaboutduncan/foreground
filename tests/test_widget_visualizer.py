@@ -161,6 +161,23 @@ def test_lyrics_found_later_hand_the_screen_back(make_viz):
     assert rig.holder() == "now-playing"
 
 
+def test_a_guessed_song_keeps_the_last_decision_until_confirmed_or_10_seconds_old(make_viz):
+    rig = make_viz(lyrics={"enabled": True, "status": "none", "lines": []})
+    play_record(rig)
+    assert rig.holder() == "visualizer"
+    # Now Playing guessed the next song at the gap and has its lyrics: unconfirmed and new, so nothing changes yet
+    rig.answers["lyrics"] = {"enabled": True, "status": "synced", "lines": [{"t": 0, "text": "la"}],
+                             "guess": {"confirmed": False, "age": 2.0}}
+    rig.tick()
+    assert rig.holder() == "visualizer"
+    rig.answers["lyrics"]["guess"] = {"confirmed": False, "age": 10.0}
+    rig.tick()
+    assert rig.holder() == "now-playing"
+    rig.answers["lyrics"] = {"enabled": True, "status": "none", "lines": [], "guess": {"confirmed": True, "age": 1.0}}
+    rig.tick()
+    assert rig.holder() == "visualizer"
+
+
 def test_always_shows_in_place_of_lyrics(make_viz):
     rig = make_viz(records="always", lyrics={"enabled": True, "status": "synced", "lines": [{"t": 0, "text": "la"}]})
     play_record(rig)

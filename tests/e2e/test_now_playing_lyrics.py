@@ -122,3 +122,48 @@ def test_with_the_setting_off_the_page_is_as_before(page, live_lyrics):
     expect(f.locator(".np-lyrics")).to_be_hidden()
     expect(f.locator(".np-recent")).to_be_visible()
     assert live.lrclib.requests == []
+
+
+def test_a_named_match_moves_the_lyrics_only_when_it_is_the_song_on_show(page, live_lyrics):
+    live = live_lyrics()
+    live.post("track", TRACK)
+    live.post("audio", {"matched": True, "title": "Made Up Song", "artist": "The Examples", "position": 11})
+    page.goto(live.url)
+    f = frame(page)
+    expect(f.locator('.np-line[data-state="current"]')).to_have_text("second line")
+    live.post("audio", {"matched": True, "title": "Another One", "artist": "The Examples", "position": 21})
+    page.wait_for_timeout(600)
+    expect(f.locator('.np-line[data-state="current"]')).to_have_text("second line")
+    live.post("audio", {"matched": True, "title": "Made Up Song", "artist": "The Examples", "position": 21})
+    expect(f.locator('.np-line[data-state="current"]')).to_have_text("the refrain", timeout=3000)
+
+
+def test_the_next_song_on_the_side_and_its_lyrics_start_at_the_gap(page, make_live):
+    from tests.test_now_playing_guess import SIDES
+    from tests.test_widget_collection import Coda, row
+
+    config = ("widgets:\n  - {id: clock, col: 1, row: 1}\n  - {id: now-playing, col: 2, row: 1, settings: {lyrics: true}}\n"
+              "  - {id: collection, col: 3, row: 1, settings: {api_token: t0ken, doc: AbCdEfGh12}}\n")
+    live = make_live(config_text=config, widget_dirs=[PACKAGE_DIR / "widgets"])
+    np, col = sys.modules["foreground_widget_now_playing"], sys.modules["foreground_widget_collection"]
+    np.opener = Lrclib([entry(synced="[00:00.50]the new song begins\n[00:40.00]and carries on")])
+    np.spawn = col.spawn = lambda work: work()
+    col.opener = Coda()
+    col.opener.rows = [row("i-9", "Two Sides", "The Examples", SIDES, "2002")]
+    col.tick()
+
+    def post(event, data):
+        requests.post(f"{live.url}/api/events/now-playing", json={"event": event, "data": data},
+                      headers={"Authorization": "Bearer secret"}, timeout=5).raise_for_status()
+
+    post("sound", {})
+    post("track", {"title": "Flip Side", "artist": "The Examples", "album": "Two Sides", "art_url": None})
+    post("audio", {"matched": True, "title": "Flip Side", "artist": "The Examples", "position": 205})
+    page.goto(live.url)
+    f = frame(page)
+    expect(f.locator(".np-title")).to_have_text("Flip Side")
+    post("quiet", {"for": 1.0})
+    post("sound", {"after": 3.0})
+    expect(f.locator(".np-title")).to_have_text("Second Song", timeout=3000)
+    expect(f.locator('.np-line[data-state="current"]')).to_have_text("the new song begins", timeout=3000)
+    expect(f.locator(".np-unconfirmed")).to_be_hidden()

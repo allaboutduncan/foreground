@@ -314,8 +314,16 @@
     Foreground.on("audio", function (data) {
       heard = performance.now();    // any sound, matched or not, means the record is still on
       spinning();
-      if (data && data.matched === true && typeof data.position === "number" && data.position >= 0) {
+      // A match that names its song may be for another song than the one on show (a guessed next song);
+      // the backend sends its position as a "position" event when it is for this one.
+      if (data && data.matched === true && typeof data.title !== "string" && typeof data.position === "number" && data.position >= 0) {
         anchor = { seconds: data.position, at: performance.now() };
+        follow();
+      }
+    });
+    Foreground.on("position", function (data) {
+      if (data && typeof data.seconds === "number" && data.seconds >= 0 && data.title + "\n" + data.artist === playing) {
+        anchor = { seconds: data.seconds, at: performance.now() };
         follow();
       }
     });
