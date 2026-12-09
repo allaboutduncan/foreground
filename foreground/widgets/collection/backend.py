@@ -5,6 +5,9 @@ be believed is matched to a record through the collection's track lists and adde
 table in Coda. Coda works out each record's play count and last-played date from those rows with
 formulas, so this backend only ever reads the records table and inserts into the songs table.
 
+Each row carries the song's length in seconds, so Coda can total the time listened: from the record's
+track list, else a length posted with the track, else LRCLIB (https://lrclib.net), else none.
+
 A "play" is one sitting with a record: the row for the song that completes it carries New Play = true.
 Rows that cannot be sent wait in a local database and are sent, in order, when Coda can be reached.
 """
@@ -33,6 +36,9 @@ def spawn(work) -> None:
 
 
 API = "https://coda.io/apis/v1"
+LRCLIB_SEARCH = "https://lrclib.net/api/search"
+USER_AGENT = "Foreground (https://github.com/allaboutduncan/foreground)"
+MAX_LENGTH = 3 * 3600      # seconds; a longer "song" is a mistake
 SOURCE_WIDGET = "now-playing"
 TIMEOUT_SECONDS = 10
 TICK_SECONDS = 5
@@ -61,8 +67,8 @@ def doc_id(text: object) -> str | None:
     return text if re.fullmatch(r"[A-Za-z0-9_-]{6,}", text) else None
 
 
-def parse_tracks(text: object) -> list:
-    """(position, title) for each line of a track list like "A1: Title (3:10)". Headings are skipped."""
+def parse_timed(text: object) -> list:
+    """(position, title, seconds or None) for each line of a track list like "A1: Title (3:10)". Headings are skipped."""
     tracks = []
     for line in text.splitlines() if isinstance(text, str) else []:
         line = line.strip()
@@ -70,10 +76,47 @@ def parse_tracks(text: object) -> list:
             continue
         found = re.match(r"^([A-Za-z]{0,2}\d{0,3})\s*:\s*(.*)$", line)
         position, title = (found.group(1), found.group(2)) if found else ("", line)
-        title = re.sub(r"\s*\(\s*[\d:]*\s*\)\s*$", "", title).strip()
+        tail = re.search(r"\s*\(\s*([\d:]*)\s*\)\s*$", title)
+        seconds = None
+        if tail:
+            title, seconds = title[:tail.start()], _clock_length(tail.group(1))
+        title = title.strip()
         if title:
-            tracks.append((position, title))
+            tracks.append((position, title, seconds))
     return tracks
+
+
+def parse_tracks(text: object) -> list:
+    """(position, title) for each line of a track list like "A1: Title (3:10)". Headings are skipped."""
+    return [(position, title) for position, title, _ in parse_timed(text)]
+
+
+def _clock_length(text: str) -> int | None:
+    """Seconds from "3:10" or "1:02:03", or None."""
+    parts = text.split(":")
+    if not 2 <= len(parts) <= 3 or not all(part.isdigit() for part in parts) or any(int(part) > 59 for part in parts[1:]):
+        return None
+    seconds = 0
+    for part in parts:
+        seconds = seconds * 60 + int(part)
+    return seconds if 0 < seconds <= MAX_LENGTH else None
+
+
+def seconds_of(value: object) -> int | None:
+    """A length given as a number of seconds, rounded, or None when it is not a believable one."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value:
+        return None
+    seconds = round(value)
+    return seconds if 0 < seconds <= MAX_LENGTH else None
+
+
+def lrclib_length(results: object, album: str | None) -> int | None:
+    """The length LRCLIB gives for a song: from an answer on the same album if there is one, else the first that has one."""
+    found = [(item.get("albumName"), seconds_of(item.get("duration"))) for item in (results if isinstance(results, list) else [])
+             if isinstance(item, dict)]
+    found = [(name, seconds) for name, seconds in found if seconds]
+    same = [seconds for name, seconds in found if album and norm(name) == norm(album)]
+    return (same or [seconds for _, seconds in found] or [None])[0]
 
 
 def side_of(tracks: list, position: object) -> dict | None:
@@ -190,12 +233,14 @@ def record_from(item: dict, key_column: str) -> dict | None:
     last = _text(values.get("Last Played"))[:10]
     dated = re.fullmatch(r"\d{4}-\d{2}-\d{2}", last) is not None
     tracks = _column(values, "Track List")
+    timed = parse_timed(tracks if isinstance(tracks, str) else _text(tracks))
     return {
         "id": item["id"],
         "key": _text(_column(values, key_column)),
         "album": album,
         "artist": re.sub(r"\s*\(\d+\)$", "", _text(values.get("Artist"))),   # Discogs numbers namesakes: "Name (4)"
-        "tracks": parse_tracks(tracks if isinstance(tracks, str) else _text(tracks)),
+        "tracks": [(position, title) for position, title, _ in timed],
+        "lengths": [seconds for _, _, seconds in timed],     # in the order of "tracks"
         "plays": int(plays) if isinstance(plays, (int, float)) and not isinstance(plays, bool) and plays > 0 else 0,
         "last_played": last if dated else None,
         "last_at": moment(values.get("Last Played")) if dated else None,   # the time too, which orders a day's records
@@ -265,6 +310,7 @@ def setup(ctx):
         "local": {},                # record id -> {"plays", "last_played", "at"}: counted here, maybe not yet in Coda
         "prior": {},                # record id -> last played before the current sitting
         "shown": None,
+        "no_length_column": False,  # the songs table refused the length column; tried again when the collection is next read
     }
 
     def connect():
@@ -277,6 +323,10 @@ def setup(ctx):
             id INTEGER PRIMARY KEY, played_at REAL NOT NULL, title TEXT NOT NULL, artist TEXT NOT NULL, album TEXT,
             record_id TEXT, link TEXT, position TEXT, sitting TEXT, new_play INTEGER NOT NULL DEFAULT 0,
             resolved INTEGER NOT NULL DEFAULT 0, sent INTEGER NOT NULL DEFAULT 0)""")
+        have = {row[1] for row in conn.execute("PRAGMA table_info(songs)")}
+        if "length" not in have:        # added later: seconds, and whether LRCLIB was asked for them
+            conn.execute("ALTER TABLE songs ADD COLUMN length INTEGER")
+            conn.execute("ALTER TABLE songs ADD COLUMN length_asked INTEGER NOT NULL DEFAULT 0")
 
     def number(settings: dict, name: str, default: int, low: int, high: int) -> int:
         try:
@@ -313,6 +363,17 @@ def setup(ctx):
             raise RuntimeError("Coda's answer made no sense")
         return answer
 
+    def look_up_length(row) -> int | None:
+        """The song's length from LRCLIB, or None. Runs outside the lock."""
+        query = urllib.parse.urlencode({"track_name": row["title"], "artist_name": row["artist"]})
+        request = urllib.request.Request(f"{LRCLIB_SEARCH}?{query}", headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+        try:
+            with opener(request, timeout=TIMEOUT_SECONDS) as response:
+                return lrclib_length(json.loads(response.read().decode("utf-8")), row["album"])
+        except Exception as exc:  # unreachable, refused, nonsense: the song goes without a length
+            ctx.log.info("could not look up the length of %s by %s: %s", row["title"], row["artist"], exc)
+            return None
+
     def table_url(src, table: str) -> str:
         return f"{API}/docs/{urllib.parse.quote(src[1], safe='')}/tables/{urllib.parse.quote(table, safe='')}/rows"
 
@@ -344,8 +405,8 @@ def setup(ctx):
 
     def store(song: dict) -> None:
         with connect() as conn:
-            conn.execute("INSERT INTO songs (played_at, title, artist, album) VALUES (?, ?, ?, ?)",
-                         (song["at"], song["title"], song["artist"], song["album"]))
+            conn.execute("INSERT INTO songs (played_at, title, artist, album, length) VALUES (?, ?, ?, ?, ?)",
+                         (song["at"], song["title"], song["artist"], song["album"], song.get("length")))
 
     def last_stored():
         with connect() as conn:
@@ -367,9 +428,13 @@ def setup(ctx):
             found = match(dict(row), state["records"], recent_record(row["id"], row["played_at"]))
             record_id = link = position = sitting = None
             new_play = False
+            length = row["length"]
             if found:
                 record, position = found
                 record_id, link = record["id"], record["key"]
+                title = norm(row["title"])
+                length = next((seconds for (_, name), seconds in zip(record["tracks"], record["lengths"])
+                               if norm(name) == title and seconds), None) or length     # the record's own length first
                 with connect() as conn:
                     before = conn.execute("SELECT played_at, sitting FROM songs WHERE record_id = ? AND id < ? ORDER BY id DESC LIMIT 1",
                                           (record_id, row["id"])).fetchone()
@@ -386,8 +451,8 @@ def setup(ctx):
                 state["local"][record_id] = {"plays": plays + (1 if new_play else 0), "last_played": day(row["played_at"]),
                                              "last_at": row["played_at"], "at": clock()}
             with connect() as conn:
-                conn.execute("UPDATE songs SET record_id = ?, link = ?, position = ?, sitting = ?, new_play = ?, resolved = 1 WHERE id = ?",
-                             (record_id, link, position, sitting, int(new_play), row["id"]))
+                conn.execute("UPDATE songs SET record_id = ?, link = ?, position = ?, sitting = ?, new_play = ?, length = ?, resolved = 1 WHERE id = ?",
+                             (record_id, link, position, sitting, int(new_play), length, row["id"]))
 
     def believe_pending(force: bool = False) -> None:
         pending = state["pending"]
@@ -450,7 +515,7 @@ def setup(ctx):
         if not title or not artist:
             return
         album = _text(data.get("album")) if isinstance(data.get("album"), str) else ""
-        song = {"title": title, "artist": artist, "album": album or None, "at": clock()}
+        song = {"title": title, "artist": artist, "album": album or None, "at": clock(), "length": seconds_of(data.get("duration"))}
         key = (norm(title), norm(artist))
         with lock:
             if source(ctx.settings()) is None:
@@ -458,6 +523,7 @@ def setup(ctx):
             state["active"] = song
             pending = state["pending"]
             if pending and (norm(pending["title"]), norm(pending["artist"])) == key:
+                pending["length"] = pending["length"] or song["length"]
                 pending = "same"
             elif pending:
                 believe_pending() if clock() - pending["at"] >= SETTLE_SECONDS else state.update(pending=None)   # a guess replaced in seconds was wrong
@@ -487,7 +553,7 @@ def setup(ctx):
                 try:
                     records = read_records(src)
                     with lock:
-                        state.update(records=records, loaded_at=clock(), tried_at=clock(), error=None)
+                        state.update(records=records, loaded_at=clock(), tried_at=clock(), error=None, no_length_column=False)
                 except Exception as exc:  # unreachable, refused, nonsense
                     error = str(exc) if isinstance(exc, RuntimeError) else f"{type(exc).__name__}: {exc}"
                     with lock:
@@ -500,12 +566,37 @@ def setup(ctx):
                     resolve(settings)
                 with connect() as conn:
                     unsent = conn.execute("SELECT * FROM songs WHERE resolved = 1 AND sent = 0 ORDER BY id").fetchall()
+                no_column = state["no_length_column"]
+            length_column = _text(settings.get("length_column")) or "Seconds"
+            look_up = settings.get("look_up_lengths", True) is not False
+
+            def send(cells: dict) -> None:
+                ask(src[0], table_url(src, src[3]), {"rows": [{"cells": [{"column": k, "value": v} for k, v in cells.items()]}]})
+
             failed = None
             for row in unsent:
+                length = row["length"]
+                if length is None and look_up and not no_column and not row["length_asked"]:
+                    length = look_up_length(row)
+                    with lock, connect() as conn:
+                        conn.execute("UPDATE songs SET length = ?, length_asked = 1 WHERE id = ?", (length, row["id"]))
                 cells = {"Played At": stamp(row["played_at"]), "Title": row["title"], "Artist": row["artist"], "Album": row["album"] or "",
                          src[4]: row["link"] or "", "Position": row["position"] or "", "New Play": bool(row["new_play"])}
+                if length and not no_column:
+                    cells[length_column] = length
                 try:
-                    ask(src[0], table_url(src, src[3]), {"rows": [{"cells": [{"column": k, "value": v} for k, v in cells.items()]}]})
+                    try:
+                        send(cells)
+                    except RuntimeError as exc:
+                        if length_column not in cells or not str(exc).startswith("Coda answered 400"):
+                            raise
+                        del cells[length_column]        # most likely the songs table has no such column yet
+                        send(cells)
+                        no_column = True
+                        with lock:
+                            state["no_length_column"] = True
+                        ctx.log.warning("Coda refused the %r column in %s (%s); songs are logged without their length until it is added",
+                                        length_column, src[3], exc)
                 except Exception as exc:
                     failed = str(exc) if isinstance(exc, RuntimeError) else f"{type(exc).__name__}: {exc}"
                     break

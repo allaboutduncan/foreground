@@ -8,6 +8,8 @@ settings:
   records_table: {type: str, default: Records, label: Records table, help: "One row per record, with the columns Album, Artist, Track List, Cover, Plays and Last Played."}
   songs_table: {type: str, default: Songs Played, label: Songs table, help: "Every song heard is added here as a row, with the columns Played At, Title, Artist, Album, Position and New Play."}
   key_column: {type: str, default: Discogs ID, label: Key column, help: "A column both tables have, holding something unique to each record. Each song row is given the record's value, and Coda links the two."}
+  length_column: {type: str, default: Seconds, label: Length column, help: "A Number column in the songs table that is given each song's length in seconds, so Coda can total the time listened. Songs are still logged when the table has no such column."}
+  look_up_lengths: {type: bool, default: true, label: Look up song lengths, help: "When the record's track list gives no length, ask LRCLIB (lrclib.net, free, no key) for it. LRCLIB is sent the title and artist."}
   session_hours: {type: int, default: 3, label: Hours that count as one sitting, help: "A record heard again within this many hours is the same play. Later than that, it is a new one."}
   songs_for_play: {type: int, default: 2, label: Songs before a play counts, help: "How many different songs from a record must be heard before it counts as played. 2 keeps one stray match from counting."}
   show: {type: int, default: 5, label: Records in each list}

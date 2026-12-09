@@ -75,7 +75,24 @@ One row per song heard. The widget only adds rows here; it never edits or delete
 | `Discogs ID` | Text | The matched record's key, or empty when the song is on none of your records. Named by `key_column`. |
 | `Position` | Text | Where the song sits on the record, such as `A2`. |
 | `New Play` | Checkbox | Ticked on the one song that completes a play of its record. |
+| `Seconds` | Number | The song's length in seconds, or empty when none was found. Optional. Named by `length_column`. |
 | `Record` | Formula | See below. |
+
+### Song lengths
+
+Each row's `Seconds` comes from, in order:
+
+1. The matched record's `Track List`: the length in brackets on the song's line, such as `(3:10)`.
+2. A `duration` (seconds) posted with the `track` event, for capture devices that know it.
+3. [LRCLIB](https://lrclib.net), a free lyrics database that needs no key: the length it gives for the title and artist, from the same album when it has one. It is asked once per song. Turn `look_up_lengths` off to send it nothing.
+
+When none gives a length, the cell stays empty. Make `Seconds` a Number column. Time listened is then a formula over the table, for example hours in the last 7 days:
+
+```
+[Songs Played].Filter([Played At] >= Today() - 7).Seconds.Sum() / 3600
+```
+
+Without a `Seconds` column songs are still logged, only without their length; the widget tries the column again each time it reads the collection, every 10 minutes. Rows logged before this column existed have no length.
 
 ## The three formulas
 
@@ -106,6 +123,8 @@ The token is stored in Foreground's `foreground.yaml` in plain text, stays on th
 | `records_table` | `Records` | Name of the records table |
 | `songs_table` | `Songs Played` | Name of the songs table |
 | `key_column` | `Discogs ID` | The column both tables share |
+| `length_column` | `Seconds` | The songs table's column for each song's length in seconds |
+| `look_up_lengths` | on | Ask LRCLIB for a length the track list does not give |
 | `session_hours` | `3` | A record heard again within this many hours is the same play |
 | `songs_for_play` | `2` | Different songs from a record that must be heard before the play counts |
 | `show` | `5` | Records in each list on the card |
