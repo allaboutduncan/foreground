@@ -331,7 +331,7 @@ curl -X POST $HOST/api/events/status \
 | Event | Data | Meaning |
 | --- | --- | --- |
 | `audio` | `{"matched": true or false, "position": seconds}` | Sound was heard. Send one for every sample that contains sound. `matched` says whether a track was recognized. Three misses in a row mark the track as unconfirmed. `position` is optional and only read with `"matched": true`: how many seconds into the current track playback is at the moment of sending. Lyrics follow it. |
-| `track` | `{"title", "artist", "album", "art_url"}` | The recognized track changed. `title` and `artist` are required. |
+| `track` | `{"title", "artist", "album", "art_url", "duration"}` | The recognized track changed. `title` and `artist` are required. `duration` is optional: the track's length in seconds. The `collection` widget logs it when the record's track list gives none. |
 
 **`visualizer`**
 
@@ -518,6 +518,7 @@ In short: It listens to the songs posted to `now-playing`, so it needs that widg
 - **Matches songs to records** by track title and artist, using each record's track list. A record by the song's artist beats a compilation. A song on two of your records goes to the one already playing, then to the album the song was identified from; with nothing to choose by, it is logged without a record.
 - **Logs every song** as a row in a songs table. A song is only believed after it has stood for 40 seconds, so a wrong first guess that is corrected is never logged.
 - **Counts plays.** One play is one sitting with a record: the second different song from a record counts it (`songs_for_play`), and the record is not counted again until it has gone unheard for `session_hours`. Both sides in one evening are one play.
+- **Logs each song's length** in seconds (`Seconds`, named by `length_column`), so Coda can total the time listened. It comes from the record's track list, else a `duration` posted with the track, else [LRCLIB](https://lrclib.net) (`look_up_lengths`, which sends LRCLIB the title and artist); a song with no length found is logged without one.
 - **Keeps going when Coda is down.** Songs wait in the widget's data folder and are sent in order when Coda answers again.
 
 **The Coda doc**
@@ -525,7 +526,7 @@ In short: It listens to the songs posted to `now-playing`, so it needs that widg
 | Table | Columns the widget uses |
 | --- | --- |
 | Records (`records_table`) | Read: `Album`, `Artist`, `Track List` (one track a line, like `A1: Title (3:10)`), `Cover` (an image), the key column, `Plays`, `Last Played` |
-| Songs Played (`songs_table`) | Written: `Played At` (date and time), `Title`, `Artist`, `Album`, the key column, `Position`, `New Play` (checkbox) |
+| Songs Played (`songs_table`) | Written: `Played At` (date and time), `Title`, `Artist`, `Album`, the key column, `Position`, `New Play` (checkbox), `Seconds` (number; optional) |
 
 The key column (`key_column`, `Discogs ID` by default) holds something unique to each record and exists in both tables. The widget only reads the records table and adds rows to the songs table; Coda does the counting with three formula columns:
 

@@ -2,7 +2,8 @@
 
 Events, posted to /api/events/now-playing by a capture device:
   audio  {"matched": bool, "position": seconds}  for every sample that contains sound; position is optional
-  track  {"title", "artist", "album", "art_url"}  when the recognized track changes
+  track  {"title", "artist", "album", "art_url"}  when the recognized track changes; an optional "duration"
+         (seconds) is not used here but read by the collection widget
 Going fullscreen and back is handled by the manifest's trigger, not here.
 
 With the `lyrics` setting on, a new track's lyrics are looked up at LRCLIB (https://lrclib.net), a free

@@ -43,6 +43,8 @@ class Coda:
         self.fail = None          # an exception to raise for every call
         self.fail_posts = None
         self.page_size = 500
+        self.lrclib = []          # LRCLIB's answer to every search; an exception to raise instead
+        self.no_column = None     # a column the songs table does not have: a row naming it is refused
 
     def __call__(self, request, timeout=None):
         self.requests.append(request)
@@ -50,6 +52,11 @@ class Coda:
             raise self.fail
         parts = urllib.parse.urlsplit(request.full_url)
         query = dict(urllib.parse.parse_qsl(parts.query))
+        if parts.netloc == "lrclib.net":
+            assert parts.path == "/api/search" and request.get_header("Authorization") is None
+            if isinstance(self.lrclib, Exception):
+                raise self.lrclib
+            return io.BytesIO(json.dumps(self.lrclib).encode())
         assert request.get_header("Authorization") == "Bearer t0ken"
         path = urllib.parse.unquote(parts.path)
         if request.get_method() == "GET" and path == f"/apis/v1/docs/{DOC}/tables/Records/rows":
@@ -64,6 +71,10 @@ class Coda:
             if self.fail_posts:
                 raise self.fail_posts
             for item in json.loads(request.data)["rows"]:
+                if self.no_column in [cell["column"] for cell in item["cells"]]:
+                    raise urllib.error.HTTPError(request.full_url, 400, "Bad Request", {}, io.BytesIO(
+                        json.dumps({"message": f"Could not find a column named '{self.no_column}'"}).encode()))
+            for item in json.loads(request.data)["rows"]:
                 self.logged.append({cell["column"]: cell["value"] for cell in item["cells"]})
             response = io.BytesIO(b'{"requestId": "abc"}')
             response.status = 202
@@ -71,7 +82,10 @@ class Coda:
         raise urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, io.BytesIO(b'{"message": "no such table"}'))
 
     def gets(self):
-        return [r for r in self.requests if r.get_method() == "GET"]
+        return [r for r in self.requests if r.get_method() == "GET" and "lrclib.net" not in r.full_url]
+
+    def searches(self):
+        return [dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(r.full_url).query)) for r in self.requests if "lrclib.net" in r.full_url]
 
 
 SETTINGS = {"api_token": "t0ken", "doc": DOC}
@@ -94,8 +108,9 @@ def col(make_builtin_app):
     return collection_app(make_builtin_app)
 
 
-def play(c, title, artist="The Examples", album=None):
-    return c.post("/api/events/now-playing", json={"event": "track", "data": {"title": title, "artist": artist, "album": album}}, headers=AUTH)
+def play(c, title, artist="The Examples", album=None, **more):
+    data = {"title": title, "artist": artist, "album": album, **more}
+    return c.post("/api/events/now-playing", json={"event": "track", "data": data}, headers=AUTH)
 
 
 def settle(module, now, seconds=45):
@@ -209,7 +224,7 @@ def test_a_song_is_logged_to_coda_once_it_has_stood_for_a_while(col):
     settle(module, now)
     assert module.opener.logged == [{
         "Played At": module.stamp(1_800_000_000.0), "Title": "Second Song", "Artist": "The Examples", "Album": "First Album",
-        "Discogs ID": "1001", "Position": "A2", "New Play": False,
+        "Discogs ID": "1001", "Position": "A2", "New Play": False, "Seconds": 242,
     }]
     request = [r for r in module.opener.requests if r.get_method() == "POST"][0]
     assert request.full_url == f"{BASE}/Songs%20Played/rows" and request.get_header("Content-type") == "application/json"
@@ -259,6 +274,136 @@ def test_a_track_event_without_title_and_artist_is_ignored(col, bad):
     c.post("/api/events/now-playing", json={"event": "track", "data": bad}, headers=AUTH)
     settle(module, now)
     assert module.opener.logged == []
+
+
+# ---- song lengths ----
+
+@pytest.mark.parametrize("text,expected", [
+    ("A1: Opening Number (3:10)", ("A1", "Opening Number", 190)), ("Long One (1:02:03)", ("", "Long One", 3723)),
+    ("B2: The Closer ()", ("B2", "The Closer", None)), ("No Length", ("", "No Length", None)), ("Odd (3:99)", ("", "Odd", None)),
+    ("Zero (0:00)", ("", "Zero", None)), ("Spaced ( 4:02 )", ("", "Spaced", 242)),
+])
+def test_a_track_list_line_gives_its_length_in_seconds(col, text, expected):
+    assert col[1].parse_timed(text) == [expected]
+    assert col[1].parse_tracks(text) == [expected[:2]]
+
+
+def test_the_length_comes_from_the_records_track_list(col):
+    c, module, now = col
+    play(c, "Opening Number", album="First Album")
+    settle(module, now)
+    assert module.opener.logged[0]["Seconds"] == 190 and module.opener.searches() == []
+
+
+def test_a_length_posted_with_the_track_is_used_when_the_track_list_has_none(col):
+    c, module, now = col
+    play(c, "The Closer", album="First Album", duration=301.6)      # "B2: The Closer ()"
+    settle(module, now)
+    assert module.opener.logged[0]["Seconds"] == 302 and module.opener.searches() == []
+
+
+def test_the_track_list_length_beats_a_posted_one(col):
+    c, module, now = col
+    play(c, "Opening Number", album="First Album", duration=200)
+    settle(module, now)
+    assert module.opener.logged[0]["Seconds"] == 190
+
+
+def test_otherwise_the_length_is_looked_up_at_lrclib_preferring_the_same_album(col):
+    c, module, now = col
+    module.opener.lrclib = [{"albumName": "Live Somewhere", "duration": 400.0}, {"albumName": "their album", "duration": 215.4},
+                            {"albumName": "Their Album", "duration": None}]
+    play(c, "Never Owned This", artist="Radio Band", album="Their Album")
+    settle(module, now)
+    assert module.opener.logged[0]["Seconds"] == 215
+    assert module.opener.searches() == [{"track_name": "Never Owned This", "artist_name": "Radio Band"}]
+    module.opener.lrclib = [{"albumName": "Elsewhere", "duration": 199}]
+    now[0] += 3600
+    play(c, "Also Not Owned", artist="Radio Band")
+    settle(module, now)
+    assert module.opener.logged[1]["Seconds"] == 199
+
+
+@pytest.mark.parametrize("answer", [[], [{"albumName": "x", "duration": "long"}], [{"duration": -3}], OSError("no route"), {"not": "a list"}])
+def test_a_song_whose_length_cannot_be_found_is_logged_without_one_and_not_looked_up_again(col, answer):
+    c, module, now = col
+    module.opener.lrclib = answer
+    play(c, "Never Owned This", artist="Radio Band", album="Their Album")
+    settle(module, now)
+    assert len(module.opener.logged) == 1 and "Seconds" not in module.opener.logged[0]
+    module.tick()
+    assert len(module.opener.searches()) == 1
+
+
+def test_a_song_is_looked_up_once_even_while_coda_is_down(col):
+    c, module, now = col
+    module.tick()
+    module.opener.fail_posts = OSError("no route")
+    module.opener.lrclib = [{"albumName": "Their Album", "duration": 215}]
+    play(c, "Never Owned This", artist="Radio Band", album="Their Album")
+    settle(module, now)
+    module.tick()
+    module.opener.fail_posts = None
+    module.tick()
+    assert module.opener.logged[0]["Seconds"] == 215 and len(module.opener.searches()) == 1
+
+
+def test_the_lookup_can_be_turned_off(make_builtin_app):
+    c, module, now = collection_app(make_builtin_app, dict(SETTINGS, look_up_lengths=False))
+    module.opener.lrclib = [{"albumName": "Their Album", "duration": 215}]
+    play(c, "Never Owned This", artist="Radio Band", album="Their Album")
+    settle(module, now)
+    assert "Seconds" not in module.opener.logged[0] and module.opener.searches() == []
+
+
+def test_the_length_column_can_be_renamed(make_builtin_app):
+    c, module, now = collection_app(make_builtin_app, dict(SETTINGS, length_column="Length"))
+    play(c, "Opening Number", album="First Album")
+    settle(module, now)
+    assert module.opener.logged[0]["Length"] == 190 and "Seconds" not in module.opener.logged[0]
+
+
+def test_a_songs_table_without_the_length_column_still_gets_its_rows(col):
+    c, module, now = col
+    module.opener.no_column = "Seconds"
+    log_songs(c, module, now, "Opening Number", "Second Song", album="First Album")
+    assert [song["Title"] for song in module.opener.logged] == ["Opening Number", "Second Song"]
+    assert all("Seconds" not in song for song in module.opener.logged) and state(c)["error"] is None
+    refused = [r for r in module.opener.requests if r.get_method() == "POST"]
+    assert len(refused) == 3                                 # asked with the length once, then not again
+    module.opener.no_column = None
+    now[0] += module.REFRESH_SECONDS
+    module.tick()                                            # the collection is read again: the column is tried again
+    now[0] += 3600
+    log_songs(c, module, now, "Flip Side", album="First Album")
+    assert module.opener.logged[-1]["Seconds"] == 300
+
+
+def test_songs_stored_before_lengths_existed_are_still_sent(make_builtin_app, tmp_path):
+    import sqlite3
+    folder = tmp_path / "d" / "collection"
+    folder.mkdir(parents=True)
+    with sqlite3.connect(folder / "plays.sqlite3") as conn:      # the table as it was before lengths
+        conn.execute("""CREATE TABLE songs (
+            id INTEGER PRIMARY KEY, played_at REAL NOT NULL, title TEXT NOT NULL, artist TEXT NOT NULL, album TEXT,
+            record_id TEXT, link TEXT, position TEXT, sitting TEXT, new_play INTEGER NOT NULL DEFAULT 0,
+            resolved INTEGER NOT NULL DEFAULT 0, sent INTEGER NOT NULL DEFAULT 0)""")
+        conn.execute("INSERT INTO songs (played_at, title, artist, album) VALUES (1799999000, 'Second Song', 'The Examples', NULL)")
+    config = f"widgets:\n  - {{id: now-playing, col: 1, row: 1}}\n  - {{id: collection, col: 2, row: 1, settings: {json.dumps(SETTINGS)}}}\n"
+    make_builtin_app(config, data_dir=tmp_path / "d")
+    module = sys.modules["foreground_widget_collection"]
+    module.opener = Coda()
+    module.clock = lambda: 1_800_000_000.0
+    module.tick()
+    assert [(song["Title"], song["Seconds"]) for song in module.opener.logged] == [("Second Song", 242)]
+
+
+def test_a_bad_length_posted_with_the_track_is_ignored(col):
+    c, module, now = col
+    module.opener.lrclib = []
+    play(c, "The Closer", album="First Album", duration="4 minutes")
+    settle(module, now)
+    assert "Seconds" not in module.opener.logged[0]
 
 
 # ---- what counts as a play ----

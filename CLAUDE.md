@@ -213,7 +213,10 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - `collection` listens to `now-playing`'s `track` events. A song is pending until it has stood 40 seconds (a
   guess replaced sooner is dropped), then stored in `data/collection/plays.sqlite3`, matched to a record
   (`match()`: title plus artist through the Track List column; own records beat compilations; ties go to
-  the record already playing, then the album named), given a sitting, and sent to Coda as one row. Rows
+  the record already playing, then the album named), given a sitting, and sent to Coda as one row. Each row carries the song's length in seconds (`length_column`, `Seconds`):
+  the matched track list's `(3:10)`, else a `duration` posted with the `track` event, else LRCLIB (`look_up_lengths`, asked once
+  per song, outside the lock), else none. A 400 on a row with the length is sent again without it, and the column is left out
+  until the collection is next read (`no_length_column`). Rows
   wait unsent while Coda is down. A records table synced by the Discogs Collection Sync Pack is read as it is: `PACK_NAMES` maps the widget's column names to the Pack's (`Title`, `Tracklist`, `Cover Image`, `Release Id`), compared without case or spacing, and a filled column of the widget's own name wins; those Pack names come from the Pack's source and have not been seen in a synced table. It never writes the records table: `Plays` and `Last Played` are Coda
   formulas over the songs table. The recent list is newest first by the time in Coda's `Last Played` (a date and time, though shown as a date; `[:10]` alone tied a day's records in table order), then by the songs logged here when Coda gives a date alone. Counts shown at once are local (`state["local"]`, trusted 15 minutes);
   the collection is re-read every 10 minutes. Network work runs on its own thread (`spawn`) or the
