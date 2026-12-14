@@ -9,6 +9,10 @@ Two APIs, picked by asking: MusicCast units answer the JSON "Yamaha Extended Con
 
 What a receiver has (inputs, sound programs, ranges) is asked once and kept for FEATURE_SECONDS;
 its status is asked every time.
+
+The user can rename inputs and choose which ones the control page offers. Both live in the
+connection in foreground.yaml ("names": {id: text}, "shown": [ids], see parse_inputs) and are
+applied by arrange(); the receiver is always sent its own ids.
 """
 from __future__ import annotations
 
@@ -41,6 +45,8 @@ YNC_PROGRAMS = (
     "Sports", "Action Game", "Roleplaying Game", "Music Video", "Standard", "Spectacle", "Sci-Fi",
     "Adventure", "Drama", "Mono Movie", "2ch Stereo", "7ch Stereo", "Surround Decoder",
 )
+NAME_LONGEST = 40   # characters in a name the user gives an input
+EXTRA_KEYS = ("names", "shown")   # what the connection holds besides its address
 UPPER = {"hdmi", "av", "usb", "aux", "cd", "fm", "am", "dab", "tv", "phono", "optical", "coaxial"}
 
 _lock = threading.Lock()
@@ -55,6 +61,49 @@ def pretty(identifier: str) -> str:
     """A name for an id the receiver gave no name for: hdmi1 -> HDMI 1, net_radio -> Net Radio."""
     words = re.sub(r"(?<=[a-z])(?=\d)", " ", identifier.replace("_", " ")).split()
     return " ".join(w.upper() if w.lower() in UPPER else w[:1].upper() + w[1:] for w in words) or identifier
+
+
+def parse_inputs(raw: dict, problems: list[str], where: str) -> dict:
+    """The user's input settings from the receiver's connection: {"names": {id: text}, "shown": [ids]}.
+
+    A key is left out when it is absent: no names means the receiver's own, no "shown" means every input.
+    An empty name is dropped. Never raises: problems are collected and the bad key is left out.
+    """
+    found: dict = {}
+    names = raw.get("names")
+    if names is not None:
+        if not isinstance(names, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in names.items()):
+            problems.append(f"{where}: 'names' must map input ids to text")
+        elif any(len(v.strip()) > NAME_LONGEST for v in names.values()):
+            problems.append(f"{where}: an input name is longer than {NAME_LONGEST} characters")
+        else:
+            found["names"] = {k.strip(): v.strip() for k, v in names.items() if k.strip() and v.strip()}
+    shown = raw.get("shown")
+    if shown is not None:
+        if not isinstance(shown, list) or not all(isinstance(item, str) for item in shown):
+            problems.append(f"{where}: 'shown' must be a list of input ids")
+        else:
+            found["shown"] = list(dict.fromkeys(item.strip() for item in shown if item.strip()))
+    return found
+
+
+def arrange(inputs: list[dict], current: str | None, names: dict | None, shown: list | None) -> list[dict]:
+    """The inputs the control page offers, in the receiver's order, under the user's names.
+
+    With "shown" set, only those; the input in use is kept though hidden (marked "hidden"), so the
+    page can still show what the receiver is on.
+    """
+    names = names or {}
+    offered = []
+    for item in inputs:
+        hidden = shown is not None and item["id"] not in shown
+        if hidden and item["id"] != current:
+            continue
+        entry = {"id": item["id"], "name": names.get(item["id"]) or item["name"]}
+        if hidden:
+            entry["hidden"] = True
+        offered.append(entry)
+    return offered
 
 
 def _signed(value: float, unit: str = "") -> str:
@@ -307,6 +356,15 @@ class Yamaha:
         """The model name, once the receiver has answered. Raises otherwise."""
         protocol, features = self._known(fresh=True)
         return f"{features['model']} ({'MusicCast' if protocol.name == 'musiccast' else 'YNC'})"
+
+    def inputs(self) -> list[dict]:
+        """The receiver's inputs under its own names, [{"id", "name"}]. Raises when it cannot be asked."""
+        try:
+            return list(self._known()[1]["inputs"])
+        except Exception:
+            with _lock:
+                _known.pop(self.base, None)
+            raise
 
     def state(self) -> dict:
         try:

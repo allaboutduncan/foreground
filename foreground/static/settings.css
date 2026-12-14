@@ -210,6 +210,44 @@
 
 .fg-btn--test { margin-top: var(--fg-gap); }
 
+/* The receiver's inputs: a tick to offer each on the control page, its own name, and one of the user's. */
+.fg-settings-inputs { margin-top: calc(var(--fg-gap) * 1.5); }
+
+.fg-settings-inputs-tools {
+  display: flex;
+  gap: calc(var(--fg-gap) / 2);
+  margin-top: calc(var(--fg-gap) / 2);
+}
+
+.fg-settings-inputs-list {
+  margin-top: calc(var(--fg-gap) / 2);
+  padding: 4px 10px;
+  border: 1px solid var(--fg-border);
+  border-radius: calc(var(--fg-radius) / 2);
+}
+
+.fg-settings-input {
+  display: grid;
+  grid-template-columns: auto minmax(5em, 1fr) minmax(0, 1.4fr);
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  color: var(--fg-text);
+  font-size: 0.95rem;
+}
+
+.fg-settings-input + .fg-settings-input { border-top: 1px solid var(--fg-border); }
+
+.fg-settings-input-own { overflow-wrap: anywhere; }
+
+.fg-settings .fg-settings-input-name { margin: 0; min-height: 34px; }
+
+/* An input that is not offered: its row is quieter, and its name box waits until it is. */
+.fg-settings-input[data-shown="false"] .fg-settings-input-own { color: var(--fg-text-muted); }
+.fg-settings-input[data-shown="false"] .fg-settings-input-name { opacity: 0.6; }
+
+.fg-settings-input[data-missing] .fg-settings-input-own { color: var(--fg-warn); }
+
 .fg-settings-test {
   min-height: 1.2em;
   margin: calc(var(--fg-gap) / 2) 0 0;

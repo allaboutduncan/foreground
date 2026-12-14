@@ -126,3 +126,64 @@ def test_the_settings_page_test_names_the_model(page, make_live, ync):
     page.locator('.fg-settings-item[data-connection="yamaha"]').click()
     page.locator(".fg-btn--test").click()
     expect(page.locator(".fg-settings-test")).to_have_text("RX-V475 (YNC) answered.")
+
+
+def test_inputs_are_named_and_chosen_on_the_settings_page_and_offered_so_on_the_control_page(page, make_live, ync):
+    import yaml
+    live = make_live(RECEIVER)
+    page.goto(live.url + "/settings")
+    page.locator('.fg-settings-item[data-connection="yamaha"]').click()
+    inputs = page.locator(".fg-settings-inputs")
+    expect(inputs.locator(".fg-settings-input")).to_have_count(3)
+    expect(inputs.locator(".fg-settings-input-own")).to_have_text(["Apple TV", "AV1", "TUNER"])
+    expect(inputs.locator('input[type="checkbox"]:checked')).to_have_count(3)   # nothing chosen: all offered
+
+    inputs.get_by_role("button", name="Show none").click()
+    expect(inputs.locator('input[type="checkbox"]:checked')).to_have_count(0)
+    inputs.locator('[data-input="AV1"] input[type="checkbox"]').check()
+    inputs.locator('[data-input="TUNER"] input[type="checkbox"]').check()
+    expect(inputs.locator('[data-input="HDMI1"]')).to_have_attribute("data-shown", "false")
+    inputs.locator('[data-input="AV1"] .fg-settings-input-name').fill("Phono")
+    page.locator(".fg-btn--save").click()
+    expect(page.locator(".fg-settings-message")).to_contain_text("Saved")
+    stored = yaml.safe_load((live.config_dir / "foreground.yaml").read_text())["connections"]["yamaha"]
+    assert stored == {"url": "192.168.1.20", "names": {"AV1": "Phono"}, "shown": ["AV1", "TUNER"]}
+    # After the save the panel is drawn again from what was stored.
+    expect(page.locator('.fg-settings-input[data-input="AV1"] .fg-settings-input-name')).to_have_value("Phono")
+    expect(page.locator('.fg-settings-input[data-input="HDMI1"]')).to_have_attribute("data-shown", "false")
+
+    page.goto(live.url + "/control")
+    panel = page.locator(PANEL)
+    select = panel.locator(".yam-input")
+    expect(select).to_have_value("HDMI1")   # in use, so still there, though not chosen
+    expect(select.locator("option")).to_have_text(["Apple TV", "Phono", "TUNER"])
+    expect(select.locator('option[data-hidden="true"]')).to_have_text("Apple TV")
+    select.select_option(label="Phono")
+    expect(select).to_have_value("AV1")
+    assert ync.s["input"] == "AV1"
+    expect(select.locator("option")).to_have_text(["Phono", "TUNER"])
+
+
+def test_ticking_every_input_again_means_all_of_them(page, make_live, ync):
+    import yaml
+    live = make_live(RECEIVER.replace("{url: '192.168.1.20'}", "{url: '192.168.1.20', shown: [AV1]}"))
+    page.goto(live.url + "/settings")
+    page.locator('.fg-settings-item[data-connection="yamaha"]').click()
+    inputs = page.locator(".fg-settings-inputs")
+    expect(inputs.locator('input[type="checkbox"]:checked')).to_have_count(1)
+    inputs.locator('[data-input="HDMI1"] input[type="checkbox"]').check()
+    inputs.locator('[data-input="TUNER"] input[type="checkbox"]').check()
+    page.locator(".fg-btn--save").click()
+    expect(page.locator(".fg-settings-message")).to_contain_text("Saved")
+    assert yaml.safe_load((live.config_dir / "foreground.yaml").read_text())["connections"]["yamaha"] == {"url": "192.168.1.20"}
+
+
+def test_the_settings_page_says_when_the_receiver_cannot_be_asked_and_keeps_its_names(page, make_live, musiccast):
+    musiccast.down = True
+    live = make_live(RECEIVER.replace("{url: '192.168.1.20'}", "{url: '192.168.1.20', names: {av4: Phono}}"))
+    page.goto(live.url + "/settings")
+    page.locator('.fg-settings-item[data-connection="yamaha"]').click()
+    inputs = page.locator(".fg-settings-inputs")
+    expect(inputs.locator(".fg-settings-pick-note")).to_contain_text("Could not reach")
+    expect(inputs.locator('[data-input="av4"]')).to_have_attribute("data-missing", "true")
+    expect(inputs.locator('[data-input="av4"] .fg-settings-input-name')).to_have_value("Phono")

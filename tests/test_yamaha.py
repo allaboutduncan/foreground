@@ -224,3 +224,111 @@ def test_the_panel_route_reports_a_receiver_that_is_off_the_network(make_app, mu
 def test_the_address_never_reaches_the_panel(make_app, musiccast):
     body = make_app(config_text=CONFIG).test_client().get("/api/devices/yamaha").get_data(as_text=True)
     assert "192.168.1.20" not in body
+
+
+# -- input names and the inputs shown --------------------------------------------------------
+
+NAMED = """connections:
+  yamaha:
+    url: '192.168.1.20'
+    names: {AV1: Phono, HDMI1: ''}
+    shown: [AV1, TUNER]
+"""
+
+
+def test_names_and_shown_inputs_are_read_from_the_connection(write_config, manifests):
+    from foreground.config import load_config
+    cfg = load_config(write_config(NAMED), manifests, env={})
+    assert cfg.problems == ()
+    # An empty name means the receiver's own.
+    assert cfg.connections["yamaha"] == {"url": "192.168.1.20", "names": {"AV1": "Phono"}, "shown": ["AV1", "TUNER"]}
+
+
+def test_a_receiver_without_names_or_shown_inputs_reads_as_before(write_config, manifests):
+    from foreground.config import load_config
+    assert load_config(write_config(CONFIG), manifests, env={}).connections["yamaha"] == {"url": "192.168.1.20"}
+
+
+@pytest.mark.parametrize("extra, needle", [
+    ("names: [AV1]", "'names' must map input ids to text"),
+    ("names: {AV1: 5}", "'names' must map input ids to text"),
+    ("names: {AV1: '" + "x" * 41 + "'}", "longer than 40"),
+    ("shown: AV1", "'shown' must be a list of input ids"),
+    ("shown: [1]", "'shown' must be a list of input ids"),
+])
+def test_bad_names_or_shown_inputs_are_problems_and_the_receiver_stays(write_config, manifests, extra, needle):
+    from foreground.config import load_config
+    cfg = load_config(write_config(f"connections:\n  yamaha:\n    url: '192.168.1.20'\n    {extra}\n"), manifests, env={})
+    assert any(needle in p for p in cfg.problems), cfg.problems
+    assert cfg.connections["yamaha"]["url"] == "192.168.1.20"
+
+
+def test_arrange_names_and_hides_inputs_but_keeps_the_one_in_use():
+    inputs = [{"id": "HDMI1", "name": "Apple TV"}, {"id": "AV1", "name": "AV 1"}, {"id": "TUNER", "name": "TUNER"}]
+    assert yamaha.arrange(inputs, "HDMI1", {}, None) == inputs
+    assert yamaha.arrange(inputs, "AV1", {"AV1": "Phono"}, ["AV1", "TUNER"]) == [
+        {"id": "AV1", "name": "Phono"}, {"id": "TUNER", "name": "TUNER"}]
+    # The input in use is listed though hidden, so the select can show it; it is marked so.
+    assert yamaha.arrange(inputs, "HDMI1", {"AV1": "Phono"}, ["AV1"]) == [
+        {"id": "HDMI1", "name": "Apple TV", "hidden": True}, {"id": "AV1", "name": "Phono"}]
+    assert yamaha.arrange(inputs, "TUNER", {}, []) == [{"id": "TUNER", "name": "TUNER", "hidden": True}]
+
+
+def test_the_panel_shows_the_chosen_inputs_under_their_names(make_app, ync):
+    client = make_app(config_text=NAMED).test_client()
+    state = client.get("/api/devices/yamaha").get_json()
+    assert state["input"] == "HDMI1"
+    assert state["inputs"] == [{"id": "HDMI1", "name": "Apple TV", "hidden": True}, {"id": "AV1", "name": "Phono"},
+                               {"id": "TUNER", "name": "TUNER"}]
+    # The receiver is still sent its own id.
+    after = client.post("/api/devices/yamaha", json={"action": "input", "value": "AV1"}).get_json()
+    assert ync.s["input"] == "AV1"
+    assert after["inputs"] == [{"id": "AV1", "name": "Phono"}, {"id": "TUNER", "name": "TUNER"}]
+
+
+def test_the_inputs_route_lists_the_receivers_own_names(make_app, ync):
+    answer = make_app(config_text=NAMED).test_client().get("/api/devices/yamaha/inputs").get_json()
+    assert answer == {"set": True, "ok": True, "error": None, "inputs": [
+        {"id": "HDMI1", "name": "Apple TV"}, {"id": "AV1", "name": "AV1"}, {"id": "TUNER", "name": "TUNER"}]}
+
+
+def test_the_inputs_route_when_not_set_up_or_off_the_network(make_app, musiccast):
+    assert make_app(config_text="").test_client().get("/api/devices/yamaha/inputs").get_json()["set"] is False
+    musiccast.down = True
+    answer = make_app(config_text=CONFIG).test_client().get("/api/devices/yamaha/inputs").get_json()
+    assert answer["ok"] is False and answer["inputs"] == [] and "Could not reach" in answer["error"]
+
+
+def _saved(app):
+    import yaml
+    return yaml.safe_load(app.extensions["foreground"].registry.config_path.read_text())
+
+
+def test_the_settings_page_sees_and_saves_names_and_shown_inputs(make_app):
+    app = make_app(config_text=CONFIG)
+    client = app.test_client()
+    view = {c["id"]: c for c in client.get("/api/settings").get_json()["connections"]}
+    assert view["yamaha"]["extras"] == {"names": None, "shown": None}
+    sent = {"url": "192.168.1.20", "names": {"AV4": "Phono"}, "shown": ["AV4", "HDMI1"]}
+    assert client.put("/api/settings", json={"widgets": [], "connections": {"yamaha": sent}}).status_code == 200
+    assert _saved(app)["connections"]["yamaha"] == sent
+    assert app.extensions["foreground"].registry.config.connections["yamaha"]["names"] == {"AV4": "Phono"}
+    view = {c["id"]: c for c in client.get("/api/settings").get_json()["connections"]}
+    assert view["yamaha"]["extras"] == {"names": {"AV4": "Phono"}, "shown": ["AV4", "HDMI1"]}
+    # Left out of what is sent, they are kept; sent as null, they go (every input shown, the receiver's names).
+    client.put("/api/settings", json={"widgets": [], "connections": {"yamaha": {"url": "192.168.1.20"}}})
+    assert _saved(app)["connections"]["yamaha"] == sent
+    client.put("/api/settings", json={"widgets": [], "connections": {"yamaha": {"url": "192.168.1.20", "names": None, "shown": None}}})
+    assert _saved(app)["connections"]["yamaha"] == {"url": "192.168.1.20"}
+
+
+def test_bad_names_are_not_saved(make_app):
+    app = make_app(config_text=CONFIG)
+    r = app.test_client().put("/api/settings", json={"widgets": [], "connections": {"yamaha": {"url": "192.168.1.20", "names": {"AV4": 5}}}})
+    assert r.status_code == 400 and any("names" in p for p in r.get_json()["problems"])
+    assert _saved(app)["connections"]["yamaha"] == {"url": "192.168.1.20"}
+
+
+def test_other_connections_have_no_extras(make_app):
+    view = {c["id"]: c for c in make_app().test_client().get("/api/settings").get_json()["connections"]}
+    assert view["home_assistant"]["extras"] == {}

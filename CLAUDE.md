@@ -275,7 +275,11 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
   receiver has (inputs, programs, ranges, tone) is cached per address for 10 minutes and dropped on any failure, status
   is asked on every poll (the panel polls every 3 s while visible). YNC programs come from `desc.xml`, else a fixed
   RX-V list; "Straight" is a switch of its own there. Actions are checked against the receiver's own lists and ranges.
-  Phillip's receiver is an RX-V; which API it answers is not known yet.
+  Phillip's receiver is an RX-V479; which API it answers is not known yet. Input names and the inputs offered are
+  the connection's `names` (`{id: text}`) and `shown` (`[ids]`, absent is all), the `Kind`'s `extra_keys` (parsed by
+  `yamaha.parse_inputs`, not passed to the client). The settings page edits them from `GET /api/devices/yamaha/inputs`
+  (the receiver's own names); the panel's state is passed through `yamaha.arrange()`, which keeps the input in use
+  (`hidden: true`). The receiver is always sent its own id.
 - `roku` (the TV): ECP over plain HTTP on 8060, no sign-in. `ping()` returns the TV's name. `/state` reads
   `query/device-info` (`power-mode` `PowerOn` is on, anything else off), `query/active-app` and `query/apps` (inputs
   are `type="tvin"`, apps `appl`; menus and screensavers are left out; cached per address for 60 s). Keys are a fixed
