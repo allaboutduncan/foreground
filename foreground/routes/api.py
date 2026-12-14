@@ -240,6 +240,8 @@ def _settings_view():
                     }
                     for field in kind.fields
                 ],
+                # Settings besides the fields (the receiver's input names); None when not set.
+                "extras": {key: config.connections.get(name, {}).get(key) for key in kind.extra_keys},
             }
             for name, kind in connection_kinds.CONNECTIONS.items()
         ],
@@ -281,6 +283,11 @@ def _typed_connection(name: str, sent: object, stored: dict) -> dict | None:
     for field in kind.fields:
         if field.secret and not fields[field.key] and same_address:
             fields[field.key] = str(stored.get(field.key) or "")
+    # Other settings: what was sent (null takes one away), else what is stored. Checked with the rest of the file.
+    for key in kind.extra_keys:
+        value = sent[key] if key in sent else stored.get(key)
+        if value is not None:
+            fields[key] = value
     return fields
 
 
@@ -376,7 +383,7 @@ def put_settings():
             fields = _typed_connection(name, sent, kept.get(name, {}))
             if fields is None:
                 return _error(400, f'connection "{name}" must be a JSON object of text fields')
-            if any(fields.values()):
+            if any(fields.get(field.key) for field in connection_kinds.CONNECTIONS[name].fields):
                 kept[name] = fields
             else:
                 kept.pop(name, None)

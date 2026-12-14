@@ -599,7 +599,108 @@
     });
     card.appendChild(test);
     card.appendChild(result);
+    if (connection.id === "yamaha") { card.appendChild(buildInputsField(connection)); }
     return card;
+  }
+
+  /* The receiver's inputs: which ones the control page offers (values.shown, null for all of them) and
+     names of the user's own (values.names). The list is the saved receiver's; the receiver is still
+     sent its own id. */
+  function buildInputsField(connection) {
+    var values = typed[connection.id];
+    var field = make("div", "fg-settings-field fg-settings-inputs");
+    field.dataset.setting = "inputs";
+    field.appendChild(make("div", "fg-settings-pick-caption", "Inputs"));
+    field.appendChild(make("div", "fg-settings-help",
+      "Tick the inputs the control page offers, and give any of them a name of your own. " +
+      "The input in use is shown even when it is not ticked."));
+    var body = make("div");
+    body.appendChild(make("div", "fg-settings-help", "Asking the receiver…"));
+    field.appendChild(body);
+
+    function names() { return values.names || {}; }
+
+    function setName(id, text, own) {
+      var next = Object.assign({}, names());
+      text = text.trim();
+      if (text && text !== own) { next[id] = text; } else { delete next[id]; }
+      values.names = Object.keys(next).length ? next : null;
+    }
+
+    function draw(inputs, why) {
+      body.textContent = "";
+      if (why) { body.appendChild(make("div", "fg-settings-help fg-settings-pick-note", why)); }
+      var listed = {};
+      inputs.forEach(function (input) { listed[input.id] = true; });
+      var offered = inputs.slice();
+      // Named or ticked earlier and not on the receiver's list now: still shown, so they can be changed.
+      Object.keys(names()).concat(values.shown || []).forEach(function (id) {
+        if (!listed[id]) { listed[id] = true; offered.push({ id: id, name: id, missing: true }); }
+      });
+      if (!offered.length) { return; }
+      var all = offered.map(function (input) { return input.id; });
+
+      var tools = make("div", "fg-settings-inputs-tools");
+      var showAll = make("button", "fg-btn", "Show all");
+      var showNone = make("button", "fg-btn", "Show none");
+      showAll.type = showNone.type = "button";
+      tools.appendChild(showAll);
+      tools.appendChild(showNone);
+      body.appendChild(tools);
+
+      var rows = make("div", "fg-settings-inputs-list");
+      var boxes = [];
+      offered.forEach(function (input) {
+        var row = make("div", "fg-settings-input");
+        row.dataset.input = input.id;
+        if (input.missing) { row.dataset.missing = "true"; }
+        var box = make("input");
+        box.type = "checkbox";
+        box.setAttribute("aria-label", "Show " + input.name);
+        var own = make("span", "fg-settings-input-own", input.name);
+        if (input.missing) { own.title = "Not found on the receiver now"; }
+        var name = make("input", "fg-settings-input-name");
+        name.type = "text";
+        name.maxLength = 40;
+        name.placeholder = input.name;
+        name.value = names()[input.id] || "";
+        name.setAttribute("aria-label", "Name for " + input.name);
+        name.addEventListener("input", function () { setName(input.id, name.value, input.name); });
+        box.addEventListener("change", function () {
+          var shown = (values.shown || all).filter(function (id) { return id !== input.id; });
+          if (box.checked) { shown.push(input.id); }
+          // Every input ticked is the same as no choice: one the receiver gains later is offered too.
+          values.shown = all.every(function (id) { return shown.indexOf(id) !== -1; }) ? null
+            : all.filter(function (id) { return shown.indexOf(id) !== -1; });
+          tick();
+        });
+        row.appendChild(box);
+        row.appendChild(own);
+        row.appendChild(name);
+        rows.appendChild(row);
+        boxes.push({ id: input.id, box: box, row: row });
+      });
+      body.appendChild(rows);
+
+      function tick() {
+        boxes.forEach(function (pair) {
+          var on = !values.shown || values.shown.indexOf(pair.id) !== -1;
+          pair.box.checked = on;
+          pair.row.dataset.shown = on ? "true" : "false";
+        });
+      }
+      showAll.addEventListener("click", function () { values.shown = null; tick(); });
+      showNone.addEventListener("click", function () { values.shown = []; tick(); });
+      tick();
+    }
+
+    fetch("/api/devices/yamaha/inputs", { cache: "no-store" })
+      .then(function (response) { return response.json(); })
+      .catch(function () { return { ok: false, inputs: [], error: "Could not reach Foreground." }; })
+      .then(function (answer) {
+        draw(answer.inputs || [], answer.ok ? "" : (answer.error || "The receiver could not be asked."));
+      });
+    return field;
   }
 
   // -- the open panel ------------------------------------------------------
@@ -967,6 +1068,9 @@
     connections.forEach(function (connection) {
       typed[connection.id] = {};
       connection.fields.forEach(function (field) { typed[connection.id][field.key] = field.value; });
+      Object.keys(connection.extras || {}).forEach(function (key) {
+        typed[connection.id][key] = JSON.parse(JSON.stringify(connection.extras[key]));   // null when not set
+      });
       if (connection.id === openConnection) { selected = connection; }
     });
     schedule = JSON.parse(JSON.stringify({ show: view.sleep.show, times: view.sleep.times }));

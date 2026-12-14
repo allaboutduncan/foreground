@@ -1,5 +1,6 @@
 /* The Yamaha receiver's panel on the control page: power, input, volume and mute, sound program, tone.
    Everything goes through Foreground (/api/devices/yamaha); the page never talks to the receiver.
+   The inputs come as the settings page left them: only the ones chosen, under the user's names.
    The section carries data-yam: "on", "standby", "offline" or "loading". */
 (function () {
   "use strict";
@@ -110,6 +111,7 @@
         items.forEach(function (item) {
           var option = make("option", "", item.name);
           option.value = item.id;
+          if (item.hidden) { option.dataset.hidden = "true"; }   // in use, though not chosen for the list
           select.appendChild(option);
         });
         listKeys[select.className] = key;

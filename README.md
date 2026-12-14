@@ -233,6 +233,17 @@ Control a Yamaha AV receiver from the control page: power, input, volume and mut
 
 1. On the settings page pick **Yamaha receiver**, enter its IP address (such as `192.168.1.20`), press **Test connection** and **Save**. The test names the model that answered.
 2. Open `/control`. The receiver's panel is there, and follows the receiver every 3 seconds, so a change made with its remote shows too.
+3. Optional: back on the settings page, under **Inputs**, untick the inputs you never use and give any input a name of your own, such as `Phono` for `AV4`, then **Save**. The control page's Input list then offers only the ticked inputs, under your names. The input the receiver is on is always shown, ticked or not. The receiver is still sent its own input, so nothing changes on the receiver itself. **Show none** and **Show all** untick or tick the whole list at once.
+
+In `foreground.yaml` that is:
+
+```yaml
+connections:
+  yamaha:
+    url: 192.168.1.20
+    names: {AV4: Phono}        # the receiver's id: your name; the ids are the ones the settings page lists
+    shown: [AV4, HDMI1, Spotify]   # left out: every input
+```
 
 Foreground speaks both of Yamaha's network APIs and picks the one the receiver answers: MusicCast units (most from 2016 on, such as the RX-V485 and later) use Yamaha Extended Control, and older RX-V and RX-A units use the XML API at `/YamahaRemoteControl/ctrl`. The inputs, sound programs and ranges are the receiver's own, read once and again every 10 minutes; tone is offered only when the receiver has it. The page never talks to the receiver: Foreground does, so the address stays on the server. To switch the receiver on over the network while it is in standby, turn on **Network Standby** in the receiver's own setup menu.
 

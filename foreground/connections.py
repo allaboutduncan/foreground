@@ -10,6 +10,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
+from typing import Callable
 from datetime import date, datetime, timedelta
 
 # Module level so tests can replace it.
@@ -225,10 +226,14 @@ class Kind:
     fields: tuple[Field, ...]
     client: type
     default_port: int
+    # Settings a connection keeps besides its text fields (the receiver's input names), and their parser:
+    # (raw connection, problems, where) -> the usable ones. They are not passed to the client.
+    extra_keys: tuple[str, ...] = ()
+    parse_extras: Callable[[dict, list, str], dict] | None = None
 
 
 from .roku import PORT as ROKU_PORT, Roku  # noqa: E402
-from .yamaha import PORT as YAMAHA_PORT, Yamaha  # noqa: E402
+from .yamaha import EXTRA_KEYS as YAMAHA_EXTRAS, PORT as YAMAHA_PORT, Yamaha, parse_inputs  # noqa: E402
 
 CONNECTIONS: dict[str, Kind] = {
     "home_assistant": Kind(
@@ -258,6 +263,8 @@ CONNECTIONS: dict[str, Kind] = {
         ),
         client=Yamaha,
         default_port=YAMAHA_PORT,
+        extra_keys=YAMAHA_EXTRAS,
+        parse_extras=parse_inputs,
     ),
     "roku": Kind(
         name="Roku TV",
@@ -306,6 +313,8 @@ def parse(raw: object, problems: list[str]) -> dict[str, dict]:
                 problems.append(f"connections: {name}: {exc}")
                 sound = False
         if sound:
+            if kind.parse_extras is not None:
+                fields.update(kind.parse_extras(value, problems, f"connections: {name}"))   # a bad one is left out
             found[name] = fields
     return found
 
