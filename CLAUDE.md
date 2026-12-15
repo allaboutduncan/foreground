@@ -53,7 +53,7 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 | `foreground/static/milkdrop/` | Butterchurn (MilkDrop in WebGL 2, vendored), 16 chosen presets, `milkdrop.js` (`window.FgMilkdrop`: render loop, made-up beat, preset rotation), `LICENSE.md` |
 | `foreground/static/themes/` | One stylesheet per theme: `dusk.css`, `instrument.css`, `marquee.css` |
 | `foreground/static/fonts/` | Bundled theme fonts (OFL) and their `LICENSES.md` |
-| `foreground/widgets/` | Built-in widgets: clock, iframe, weather, stocks, calendar, cameras, lastfm, jellyfin, spotify, now-playing, collection, status, stream, slideshow, lights, visualizer |
+| `foreground/widgets/` | Built-in widgets: clock, iframe, weather, stocks, calendar, cameras, lastfm, jellyfin, spotify, now-playing, collection, status, stream, slideshow, lights, visualizer, claude-usage |
 | `tests/fixtures/widgets/` | Test widgets, including two that fail on purpose |
 | `tests/mqtt_fake.py` | A small MQTT broker and a govee2mqtt stand-in for the Lights tests |
 
@@ -313,6 +313,16 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
   `visualizer` (`sleep.py` SHOWS) loads the same scripts lazily from `sleep.js`, calm presets, no beat, dimmed by
   `--fg-sleep-visualizer-opacity`, and falls back to the Starfield without WebGL 2. Presets were picked by hand from
   butterchurn-presets 2.4.7's `presets/converted/*.json` into `presets.js` (`{lively, calm}`).
+- `claude-usage` shows the Claude plan's 5-hour and weekly limits from Claude Code's status line JSON (`rate_limits.five_hour`,
+  `.seven_day`: `used_percentage`, `resets_at` in epoch seconds; Pro/Max only, after a session's first answer). `foreground-usage.sh`
+  (bash + curl, LF endings, served at `/api/widgets/claude-usage/foreground-usage.sh`), set as the status line on the user's
+  computer with Foreground's address and `EVENT_TOKEN` as arguments, posts it as a `statusline` event in the background and prints
+  `5h N% · week N%` (or runs `FOREGROUND_STATUSLINE`). No Anthropic credential reaches Foreground, by Phillip's choice (2026-12-15),
+  over polling the undocumented OAuth usage endpoint. The handler cuts the event's dict down in place to what is kept (no folders,
+  no cost), so the bus never carries the rest. Windows match when `resets_at` agree within 120 s and keep the highest percent; a
+  later reset replaces, an earlier one is ignored. Kept in `data/claude-usage/usage.json`. The status line gives no running token
+  total, so the session shows tokens in context; "Active" is `cost.total_api_duration_ms`. Backgrounds `clay`, `paper`, `night`
+  use `--fg-claude-*` tokens (set once in `theme.css`) and the bundled Source Serif 4; `theme` is a plain card. Classes `cu-`.
 - Adding a theme: add `static/themes/<name>.css`, then add the name to `THEMES`, `THEME_INFO`
   and `THEME_SWATCHES` in `config.py`. `tests/test_themes.py` checks palettes and fonts.
 - Old configs with `theme: dark|light|auto` are read as the appearance; keep that working.
@@ -367,6 +377,9 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - A second Spotify poll waits for the first; with Spotify slow, a forced poll can queue behind the timer's.
 
 ## Never verified
+
+- The Claude usage widget has only run against status line JSON shaped like Claude Code's documentation, never against a real
+  Claude Code session; the reporter has not run in Git Bash on Windows.
 
 - The visualizer has only run in headless Chromium (software WebGL), never on the Pi 4's GPU or the TV. The frame rate it
   holds there at each `quality` is not known.

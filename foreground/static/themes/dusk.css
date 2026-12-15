@@ -221,3 +221,11 @@ html[data-widget="cameras"] .cam-badge { border-radius: 999px; }
 html[data-widget="cameras"] .cam-feed::after { border-radius: inherit; }
 html[data-widget="cameras"][data-view="fullscreen"] .cam-feed { border-radius: 0; }
 html[data-widget="cameras"] .cam-empty { font-weight: 500; }
+
+/* ---- claude-usage ---- */
+/* On Claude's own backgrounds only the weights change; the "theme" background takes Dusk's look. */
+html[data-widget="claude-usage"] .cu-percent { font-weight: 400; letter-spacing: -0.02em; }
+html[data-widget="claude-usage"] .cu-label, html[data-widget="claude-usage"] .cu-plan { font-weight: 500; }
+html[data-widget="claude-usage"][data-cu-bg="theme"] .cu-percent { font-weight: 300; letter-spacing: -0.04em; }
+html[data-widget="claude-usage"][data-cu-bg="theme"] .cu-limit[data-level="high"] { --cu-fill: var(--fg-warn); }
+html[data-widget="claude-usage"][data-cu-bg="theme"] .cu-limit[data-level="full"] { --cu-fill: var(--fg-bad); }

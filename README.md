@@ -6,7 +6,7 @@ It runs as one Docker container. Widgets are folders, so you can add your own.
 
 - **Display page** at `/`, for the TV or monitor.
 - **Control page** at `/control`, for a phone or computer on the same network.
-- **Thirteen built-in widgets:** clock, weather, stocks, calendar, cameras, Spotify, Last.fm, Jellyfin, now playing, focus, web page (iframe), stream and slideshow.
+- **Thirteen built-in widgets:** clock, weather, stocks, calendar, cameras, Spotify, Last.fm, Jellyfin, now playing, focus, web page (iframe), stream and slideshow, and more such as Claude usage, lights and a visualizer.
 - **Three themes** (Dusk, Instrument, Marquee), each in dark and light, plus a `custom.css` for your own styling.
 
 ## Quick start
@@ -148,6 +148,7 @@ widgets:
 | `status` | Shown as **Focus**. Busy, in a meeting, a status of your own, a timer, or free. Goes fullscreen when you are busy, in a meeting, or have set a status. See [Focus](#focus). | `busy_entity`, `busy_match`, `busy_states`, `meeting_calendars`, `focus_keywords`, `lost_contact_seconds` |
 | `lights` | Colours your lights to match the cover of what is playing (record player, Spotify, Jellyfin or Last.fm), can put lights with a microphone in their music mode while a record plays, and puts them back when the music stops. The card shows the colour and which track it came from; the broker and the lights are set on the settings page. Needs an MQTT broker with [govee2mqtt](https://github.com/wez/govee2mqtt). See [Lights](#lights). | `sync`, `lights`, `music_lights`, `music_mode`, `sources`, `fade_seconds`, `idle_seconds` |
 | `visualizer` | MilkDrop music visualizations (through [Butterchurn](https://github.com/jberg/butterchurn)) that take the screen while Spotify or a record plays, with the track's title and artist. For a record it can stand in only when there are no lyrics to show. See [Visualizer](#visualizer). | `spotify` (off by default), `records` (`off` by default, `no-lyrics` or `always`), `mood` (`lively` or `calm`), `preset_seconds`, `quality` (`low`, `medium` or `high`), `caption` |
+| `claude-usage` | How much of your Claude plan you have used, as Claude Code reports it: the 5-hour and weekly limits with their reset times, and the latest Claude Code session (tokens in context, cache hit rate, time spent working). On one of three Claude backgrounds, or a plain card in your theme. Needs a status line script on each computer you use Claude Code on. See [Claude usage](#claude-usage). | `background` (`clay`, `paper`, `night` or `theme`), `plan` (the name shown, `Max` by default), `show_session` |
 | `iframe` | Any http or https page | `url` (required), `refresh`, `title` |
 | `stream` | A camera or video from an address: an MJPEG stream, a snapshot reloaded on a timer, or a video the browser can play. Shows "No signal" and retries every 10 seconds when it cannot be loaded. | `url` (required), `kind` (`auto`, `image` or `video`), `fit` (`contain` or `cover`), `refresh`, `title` |
 | `slideshow` | Images from `data/slideshow/images` | `folder`, `interval`, `shuffle` |
@@ -351,6 +352,12 @@ curl -X POST $HOST/api/events/status \
 | Event | Data | Meaning |
 | --- | --- | --- |
 | `levels` | `{"rate": 20, "frames": [{"l": "<base64>", "r": "<base64>", "hi": 0.12}]}` | The live sound, from record-pi. Each frame is 23 ms of sound: `l` and `r` are 128 signed bytes in base64, each channel's waveform averaged down (full scale is 127), and `hi` (0 to 1) is how much treble there is, added back as noise. `rate` is frames a second; a batch's frames are shown that far apart. Frames that are not 128 bytes are skipped. The events go to the page as they are and do not take the screen. |
+
+**`claude-usage`**
+
+| Event | Data | Meaning |
+| --- | --- | --- |
+| `statusline` | The JSON Claude Code gives its status line, as it is | Sent by `foreground-usage.sh`. Foreground keeps `rate_limits.five_hour` and `rate_limits.seven_day` (`used_percentage`, `resets_at`), the session's id, name and model, its tokens in context, `prompt_cache.hit_ratio` and its time spent waiting on Claude, and drops the rest (folders, cost) before the event reaches any page. |
 
 **`status`** (the Focus widget): one event, `status`. Every field is optional. Send it on every change and at least once a minute. After 3 minutes of silence the widget shows "unknown" and lets go of the screen. You only need this event if something other than Home Assistant reports for you; see [Focus](#focus).
 
@@ -619,6 +626,29 @@ The `visualizer` widget plays [MilkDrop](https://www.geisswerks.com/milkdrop/) p
 **On a Raspberry Pi 4.** The Pi 4's graphics chip runs Butterchurn's WebGL 2, but not at full 1080p: `quality` draws the picture at 40% (`low`), 60% (`medium`, the default) or 100% (`high`) of the screen and scales it up, at up to 30 frames a second. On the card it draws only while music plays, at 15 frames a second and low quality, and it stops whenever another widget holds the screen. If the picture stutters on the TV, pick `low`; Chromium also needs its GPU on (check `chrome://gpu` shows WebGL2 as hardware accelerated). `mood: calm` picks the slow presets the sleep screen uses.
 
 The caption (cover, source, title and artist) fades out 20 seconds after each new track on the full screen, so nothing stands still on the TV. `caption: false` hides it.
+
+### Claude usage
+
+The `claude-usage` widget shows how much of your Claude plan's limits you have used, like the Usage panel in Claude: the 5-hour limit and the weekly limit for all models, each with a bar and when it resets, and the latest Claude Code session.
+
+**Where the numbers come from.** Claude Code gives its [status line](https://code.claude.com/docs/en/statusline) command a description of the session, and for Pro and Max plans that includes the 5-hour and weekly limits (`rate_limits`). A small script, `foreground-usage.sh`, set as Claude Code's status line on your own computer, posts it to Foreground. Nothing on the Foreground side signs in to Anthropic, and your Claude sign-in never leaves your computer.
+
+**Setting it up.** On the settings page, add the Claude usage widget, save, and follow **Set up Claude Code** under it. That page gives the two steps with your Foreground's address filled in:
+
+1. Save the script: `curl -o ~/.claude/foreground-usage.sh http://<foreground>:8080/api/widgets/claude-usage/foreground-usage.sh` (in Git Bash on Windows).
+2. In `~/.claude/settings.json`: `"statusLine": {"type": "command", "command": "bash ~/.claude/foreground-usage.sh http://<foreground>:8080 <EVENT_TOKEN>"}`.
+
+The script needs bash and curl, posts in the background so a sleeping Foreground never holds up Claude Code, and prints a short status line of its own (`5h 6% · week 11%`). If you already have a status line, put its command in `FOREGROUND_STATUSLINE` (in the `env` block of `settings.json`) and it keeps showing instead.
+
+**What to expect.**
+
+- The numbers change when Claude Code runs its status line, which is after each answer. While you are not using Claude Code they stay as they were, with "Updated ... ago" under them; after an hour they are dimmed. Usage in the Claude apps or on claude.ai counts toward the same limits but shows here only after Claude Code next answers.
+- Once a window's reset time passes with no report since, its bar empties and says when it reset.
+- Several sessions, or several computers, can report at once: each window keeps the highest figure reported for it, and the session shown is the one that reported last.
+- Claude Code does not report a running total of tokens for the session, so the session's first figure is the tokens in its context now. "Active" is the time spent waiting on Claude's answers.
+- Claude Code reports nothing until its first answer in a session, and nothing for plans without these limits.
+
+**Backgrounds.** `clay` (Claude's terracotta, with a large spark), `paper` (Claude's warm cream, clay bars) and `night` (near-black with a clay glow) look the same in every theme, with figures in a bundled serif. `theme` is a plain card in your Foreground theme, with the bar turning to the theme's caution colour at 80% and its alert colour at 100%.
 
 ### Companions
 

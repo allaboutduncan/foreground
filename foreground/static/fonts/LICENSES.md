@@ -1,6 +1,6 @@
 # Bundled fonts
 
-The themes use these typefaces. They are bundled so the display works without internet access.
+The themes, and the `claude-usage` widget's backgrounds, use these typefaces. They are bundled so the display works without internet access.
 The files are the Latin subsets published by the Fontsource project, unmodified.
 
 | Family | Used by | Copyright |
@@ -12,6 +12,7 @@ The files are the Latin subsets published by the Fontsource project, unmodified.
 | Barlow | Marquee | Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow) |
 | Barlow Condensed | Marquee | Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow) |
 | Space Mono | Marquee | Copyright 2016 The Space Mono Project Authors (https://github.com/googlefonts/spacemono) |
+| Source Serif 4 | The `claude-usage` widget | Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source' |
 
 Every family above is licensed under the SIL Open Font License, Version 1.1, reproduced below.
 

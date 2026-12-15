@@ -85,6 +85,25 @@
   --fg-viz-scrim: linear-gradient(to top, rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0));
   --fg-viz-text: #FFFFFF;
   --fg-viz-text-muted: rgba(255, 255, 255, 0.78);
+
+  /* The claude-usage widget's three backgrounds use Claude's own colours in every theme and appearance:
+     clay (terracotta), paper (warm cream) and night (near-black), with the serif its numbers are set in. */
+  --fg-claude-clay: #D97757;
+  --fg-claude-clay-deep: #B8532F;
+  --fg-claude-clay-light: #E89A7C;
+  --fg-claude-paper: #FAF9F5;
+  --fg-claude-paper-deep: #EFEBDF;
+  --fg-claude-ink: #141413;
+  --fg-claude-ink-muted: #73726C;
+  --fg-claude-ink-line: rgba(20, 20, 19, 0.12);
+  --fg-claude-night: #1A1918;
+  --fg-claude-night-raised: #2B2A27;
+  --fg-claude-glow: rgba(217, 119, 87, 0.32);
+  --fg-claude-on-clay-muted: rgba(250, 249, 245, 0.8);
+  --fg-claude-on-clay-line: rgba(250, 249, 245, 0.28);
+  --fg-claude-on-night-muted: rgba(250, 249, 245, 0.62);
+  --fg-claude-on-night-line: rgba(250, 249, 245, 0.16);
+  --fg-claude-serif: "Source Serif 4", Georgia, "Times New Roman", serif;
 }
 
 :root:where([data-theme="dark"]) { color-scheme: dark; }

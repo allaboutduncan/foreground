@@ -1,0 +1,10 @@
+id: claude-usage
+name: Claude usage
+version: 0.1.0
+author: Foreground
+# Claude Code's status line posts its JSON here (foreground-usage.sh); the setup page shows how.
+setup: {label: Set up Claude Code, path: setup}
+settings:
+  background: {type: str, default: clay, choices: [clay, paper, night, theme], label: Background, help: "clay: Claude's terracotta. paper: Claude's warm cream. night: dark with a clay glow. theme: a plain card in the Foreground theme."}
+  plan: {type: str, default: Max, label: Plan name, help: "Shown after Plan usage limits. Claude Code does not say which plan you have."}
+  show_session: {type: bool, default: true, label: Show the latest Claude Code session, help: "Tokens in its context, cache hit rate and time spent working."}

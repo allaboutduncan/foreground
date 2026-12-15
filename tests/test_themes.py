@@ -167,7 +167,7 @@ def test_each_theme_bundles_its_fonts_and_loads_nothing_from_the_internet(theme)
 
 def test_font_licences_ship_with_the_fonts():
     text = (STATIC / "fonts" / "LICENSES.md").read_text()
-    for family in ("Figtree", "DM Mono", "IBM Plex Sans", "IBM Plex Mono", "Barlow", "Barlow Condensed", "Space Mono"):
+    for family in ("Figtree", "DM Mono", "IBM Plex Sans", "IBM Plex Mono", "Barlow", "Barlow Condensed", "Space Mono", "Source Serif 4"):
         assert family in text
     assert "SIL Open Font License" in text
 
