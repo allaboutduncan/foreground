@@ -18,7 +18,7 @@ SHOWS = ("black", "logo", "starfield", "visualizer")
 DEFAULT_SHOW = "black"
 SHOW_INFO = {  # id -> (name, description)
     "black": ("Black", "A black screen."),
-    "logo": ("Logo", "The Foreground name drifting around the screen."),
+    "logo": ("Logo", "The Foreground logo drifting around the screen."),
     "starfield": ("Starfield", "A slowly drifting field of stars on a night sky."),
     "visualizer": ("Visualizer", "Slow MilkDrop patterns, dimmed, drifting without music."),
 }

@@ -477,7 +477,7 @@ def test_preview_link_follows_the_choice(page, make_live):
     preview = panel.locator(".fg-schedule-preview")
     expect(preview).to_have_attribute("href", re.compile(r"/\?sleep=logo$"))
     expect(preview).to_have_attribute("target", "_blank")
-    expect(panel.locator(".fg-schedule-show-note")).to_have_text("The Foreground name drifting around the screen.")
+    expect(panel.locator(".fg-schedule-show-note")).to_have_text("The Foreground logo drifting around the screen.")
 
 
 @pytest.mark.parametrize("theme", ["dusk", "instrument", "marquee"])

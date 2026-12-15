@@ -180,7 +180,7 @@ Built-in priorities: `status` (Focus) 80, `cameras` 70, `visualizer` 55, `now-pl
 If the display is a TV you would otherwise switch off by hand, the schedule keeps the screen dark at set times. During a sleep time the screen shows one of four things:
 
 - **Black**: a plain black screen.
-- **Logo**: the word "Foreground" drifting slowly and bouncing off the edges, changing colour at each bounce.
+- **Logo**: the Foreground logo drifting slowly and bouncing off the edges. The soft glow behind it changes colour at each bounce.
 - **Starfield**: a slowly drifting field of stars on a night sky.
 - **Visualizer**: MilkDrop's calm presets, dimmed, drifting slowly with no music (a new pattern every five minutes). It needs WebGL 2 in the display's browser; without it the Starfield is shown. It works whether or not the `visualizer` widget is placed. It keeps the TV's graphics chip busy all night, unlike the other three.
 

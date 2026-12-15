@@ -51,3 +51,28 @@ def test_sleep_script_holds_no_literal_colours():
 
     script = (Path(foreground.__file__).parent / "static" / "sleep.js").read_text()
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(", script), "use theme tokens, not literal colours"
+
+
+ICON_LINKS = ('rel="icon" href="/favicon.ico"', 'href="/static/brand/icon-32.png"',
+              'href="/static/brand/icon-192.png"', 'rel="apple-touch-icon" href="/static/brand/apple-touch-icon.png"')
+
+
+@pytest.mark.parametrize("path", ["/", "/control", "/settings",
+                                  "/api/widgets/spotify/connect", "/api/widgets/claude-usage/setup"])
+def test_every_page_names_the_favicons(builtin_client, path):
+    html = builtin_client.get(path).get_data(as_text=True)
+    for link in ICON_LINKS:
+        assert link in html, f"{path}: {link}"
+
+
+def test_the_favicon_and_icons_are_served(client):
+    r = client.get("/favicon.ico")
+    assert r.status_code == 200 and r.mimetype in ("image/vnd.microsoft.icon", "image/x-icon") and r.data[:4] == b"\0\0\1\0"
+    for name in ("icon-32.png", "icon-192.png", "apple-touch-icon.png", "foreground-logo.png"):
+        r = client.get(f"/static/brand/{name}")
+        assert r.status_code == 200 and r.data[:8] == b"\x89PNG\r\n\x1a\n", name
+
+
+def test_the_sleep_logo_is_the_foreground_logo(client):
+    html = client.get("/").get_data(as_text=True)
+    assert re.search(r'<div class="fg-sleep-logo"><img src="/static/brand/foreground-logo.png" alt="Foreground"', html)

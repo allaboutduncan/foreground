@@ -40,7 +40,9 @@ def test_opening_the_display_mid_sleep_is_asleep(page, make_live, sleep_clock): 
     expect(page.locator("html")).to_have_attribute("data-sleep", "logo")
     expect(page.locator(".fg-sleep")).to_be_visible()
     expect(page.locator(".fg-sleep-logo")).to_be_visible()
-    expect(page.locator(".fg-sleep-logo")).to_have_text("Foreground")
+    picture = page.locator(".fg-sleep-logo img")
+    expect(picture).to_have_attribute("alt", "Foreground")
+    page.wait_for_function("() => document.querySelector('.fg-sleep-logo img').naturalWidth > 0")
     expect(page.locator(".fg-sleep-sky")).to_be_hidden()
 
 
