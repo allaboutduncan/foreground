@@ -289,3 +289,14 @@ html[data-widget="cameras"] .cam-badge { border-radius: 0; font-weight: 500; }
 html[data-widget="cameras"] .cam-lost { font-family: var(--fg-font-mono); letter-spacing: 0.1em; text-transform: uppercase; }
 html[data-widget="cameras"][data-view="fullscreen"] .cam-feed { border: 0; }
 html[data-widget="cameras"] .cam-empty { font-family: var(--fg-font-mono); font-size: min(5.2vh, 3.6vw); letter-spacing: 0.1em; text-transform: uppercase; }
+
+/* ---- claude-usage ---- */
+/* Square bars and monospaced figures, on every background; the "theme" background also takes the lime accent. */
+html[data-widget="claude-usage"] .cu-percent, html[data-widget="claude-usage"] .cu-stat dd { font-weight: 500; }
+html[data-widget="claude-usage"] .cu-bar { border-radius: 0; }
+html[data-widget="claude-usage"] .cu-reset, html[data-widget="claude-usage"] .cu-updated { font-family: var(--fg-font-mono); }
+html[data-widget="claude-usage"] .cu-head, html[data-widget="claude-usage"] .cu-session-title, html[data-widget="claude-usage"] .cu-stat dt { font-family: var(--fg-font-mono); letter-spacing: 0.08em; text-transform: uppercase; font-size: min(4.4vh, 3vw); }
+html[data-widget="claude-usage"][data-view="fullscreen"] .cu-head, html[data-widget="claude-usage"][data-view="fullscreen"] .cu-session-title, html[data-widget="claude-usage"][data-view="fullscreen"] .cu-stat dt { font-size: 2.6vh; }
+html[data-widget="claude-usage"][data-cu-bg="theme"] .cu-percent, html[data-widget="claude-usage"][data-cu-bg="theme"] .cu-stat dd { font-family: var(--fg-font-mono); }
+html[data-widget="claude-usage"][data-cu-bg="theme"] .cu-limit[data-level="high"] { --cu-fill: var(--fg-warn); }
+html[data-widget="claude-usage"][data-cu-bg="theme"] .cu-limit[data-level="full"] { --cu-fill: var(--fg-bad); }

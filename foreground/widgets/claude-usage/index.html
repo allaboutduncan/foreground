@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en" data-cu-state="loading" data-cu-bg="clay">
+<head>
+<meta charset="utf-8">
+<title>Claude usage</title>
+<style>
+  /* The serif the Claude backgrounds set their numbers in. Bundled, like every theme font. */
+  @font-face { font-family: "Source Serif 4"; font-style: normal; font-weight: 400; font-display: swap; src: url("/static/fonts/source-serif-4-latin-400.woff2") format("woff2"); }
+  @font-face { font-family: "Source Serif 4"; font-style: normal; font-weight: 500; font-display: swap; src: url("/static/fonts/source-serif-4-latin-500.woff2") format("woff2"); }
+
+  /* Layout and the three Claude backgrounds. Per-theme details come from the theme stylesheet, which styles the
+     "theme" background fully and only type on the others. Colours are tokens from theme.css (--fg-claude-*). */
+  body { position: relative; overflow: hidden; }
+  :root { --cu-font: var(--fg-font-display); --cu-fill: var(--fg-accent); --cu-track: var(--fg-border); }
+
+  /* Each Claude background points the text tokens at its own colours, like the weather backdrop does. */
+  html[data-cu-bg="clay"] {
+    --fg-text: var(--fg-claude-paper); --fg-text-muted: var(--fg-claude-on-clay-muted); --fg-border: var(--fg-claude-on-clay-line);
+    --cu-fill: var(--fg-claude-paper); --cu-track: var(--fg-claude-on-clay-line); --cu-spark: var(--fg-claude-clay-light);
+    --cu-bg: radial-gradient(120% 120% at 100% 100%, var(--fg-claude-clay-deep), var(--fg-claude-clay) 60%);
+    --cu-font: var(--fg-claude-serif); --fg-shadow: none;
+  }
+  html[data-cu-bg="paper"] {
+    --fg-text: var(--fg-claude-ink); --fg-text-muted: var(--fg-claude-ink-muted); --fg-border: var(--fg-claude-ink-line);
+    --cu-fill: var(--fg-claude-clay); --cu-track: var(--fg-claude-ink-line); --cu-spark: var(--fg-claude-clay);
+    --cu-bg: linear-gradient(160deg, var(--fg-claude-paper), var(--fg-claude-paper-deep));
+    --cu-font: var(--fg-claude-serif); --fg-shadow: none;
+  }
+  html[data-cu-bg="night"] {
+    --fg-text: var(--fg-claude-paper); --fg-text-muted: var(--fg-claude-on-night-muted); --fg-border: var(--fg-claude-on-night-line);
+    --cu-fill: var(--fg-claude-clay); --cu-track: var(--fg-claude-on-night-line); --cu-spark: var(--fg-claude-clay);
+    --cu-bg: radial-gradient(90% 90% at 100% 0%, var(--fg-claude-glow), transparent 70%), linear-gradient(170deg, var(--fg-claude-night-raised), var(--fg-claude-night));
+    --cu-font: var(--fg-claude-serif); --fg-shadow: none;
+  }
+  html[data-widget]:not([data-cu-bg="theme"]) body { background: var(--cu-bg); color: var(--fg-text); }
+
+  .cu-spark { position: absolute; color: var(--cu-spark); pointer-events: none; }
+  html[data-cu-bg="clay"] .cu-spark { width: 74vmin; height: 74vmin; right: -26vmin; bottom: -30vmin; opacity: 0.4; }
+  html[data-cu-bg="paper"] .cu-spark { width: 13vmin; height: 13vmin; right: 6vmin; top: 6vmin; }
+  html[data-cu-bg="night"] .cu-spark { width: 60vmin; height: 60vmin; right: -16vmin; top: -18vmin; opacity: 0.22; }
+  html[data-cu-bg="theme"] .cu-spark { width: 11vmin; height: 11vmin; right: 6vmin; top: 6vmin; color: var(--fg-accent); }
+  .cu-spark line { stroke: currentColor; stroke-linecap: round; }
+
+  .cu-body { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: safe center; gap: 4.5vmin; padding: 7vmin 8vmin; }
+  .cu-head { display: flex; align-items: baseline; gap: 0.45em; font-size: min(6.5vh, 4.4vw); color: var(--fg-text-muted); white-space: nowrap; overflow: hidden; padding-right: 14vmin; }
+  .cu-plan { color: var(--fg-text); font-weight: 600; }
+  .cu-plan:empty, .cu-plan:empty + .cu-dot { display: none; }
+  .cu-limits { display: flex; flex-direction: column; gap: 4.5vmin; }
+  .cu-limit { display: flex; flex-direction: column; gap: 1.6vmin; min-width: 0; }
+  .cu-limit-top { display: flex; align-items: baseline; justify-content: space-between; gap: 1em; }
+  .cu-label { font-size: min(6.5vh, 4.6vw); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cu-percent { font-family: var(--cu-font); font-size: min(12vh, 8vw); line-height: 1; font-variant-numeric: tabular-nums; }
+  .cu-bar { height: max(6px, 2.2vmin); border-radius: 999px; background: var(--cu-track); overflow: hidden; }
+  .cu-fill { height: 100%; width: 0; border-radius: inherit; background: var(--cu-fill); transition: width 0.8s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .cu-reset { font-size: min(5.2vh, 3.6vw); color: var(--fg-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cu-limit[data-level="full"] .cu-percent { font-weight: 600; }
+  /* A window that has reset since the last report: its usage is not known, so the bar is empty and dimmed. */
+  .cu-limit[data-reset="true"] .cu-percent, .cu-limit[data-reset="true"] .cu-bar { opacity: 0.45; }
+  .cu-limit[data-missing="true"] { display: none; }
+
+  .cu-session { display: flex; flex-direction: column; gap: 1.6vmin; padding-top: 3.4vmin; border-top: 1px solid var(--fg-border); }
+  .cu-session-title { font-size: min(5.2vh, 3.6vw); color: var(--fg-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cu-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2vmin; margin: 0; }
+  .cu-stat { display: flex; flex-direction: column; gap: 0.4vmin; min-width: 0; }
+  .cu-stat dt { font-size: min(4.6vh, 3.2vw); color: var(--fg-text-muted); white-space: nowrap; }
+  .cu-stat dd { margin: 0; font-family: var(--cu-font); font-size: min(7.5vh, 5vw); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .cu-updated { font-size: min(4.4vh, 3vw); color: var(--fg-text-muted); }
+  html[data-cu-stale="true"] .cu-limits { opacity: 0.7; }
+
+  .cu-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vmin; padding: 9vmin; text-align: center; }
+  .cu-empty-title { font-family: var(--cu-font); font-size: min(9vh, 6vw); }
+  .cu-empty-help { font-size: min(5.4vh, 3.8vw); color: var(--fg-text-muted); max-width: 30em; }
+  html:not([data-cu-state="usage"]) .cu-body { display: none; }
+  html[data-cu-state="usage"] .cu-empty, html[data-cu-state="loading"] .cu-empty { display: none; }
+
+  /* A short card keeps the two limits; the session and the time of the report need more room. */
+  @media (max-height: 340px) {
+    .cu-session { display: none; }
+    .cu-body, .cu-limits { gap: 4vmin; }
+  }
+  @media (max-height: 220px) {
+    .cu-updated, .cu-reset { display: none; }
+  }
+
+  html[data-view="fullscreen"] .cu-body { gap: 5vh; padding: 7vh 8vw; }
+  html[data-view="fullscreen"] .cu-head { font-size: 4vh; padding-right: 12vw; }
+  html[data-view="fullscreen"] .cu-limits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6vw; }
+  html[data-view="fullscreen"] .cu-limit { gap: 2.2vh; }
+  html[data-view="fullscreen"] .cu-limit-top { flex-direction: column; align-items: flex-start; gap: 1.4vh; }
+  html[data-view="fullscreen"] .cu-label { font-size: 4.2vh; }
+  html[data-view="fullscreen"] .cu-percent { font-size: 15vh; }
+  html[data-view="fullscreen"] .cu-bar { height: 1.6vh; }
+  html[data-view="fullscreen"] .cu-reset { font-size: 3.4vh; }
+  html[data-view="fullscreen"] .cu-session { gap: 2vh; padding-top: 4vh; }
+  html[data-view="fullscreen"] .cu-session-title { font-size: 3.2vh; }
+  html[data-view="fullscreen"] .cu-stats { gap: 4vw; }
+  html[data-view="fullscreen"] .cu-stat dt { font-size: 2.8vh; }
+  html[data-view="fullscreen"] .cu-stat dd { font-size: 6vh; }
+  html[data-view="fullscreen"] .cu-updated { font-size: 2.6vh; }
+  html[data-view="fullscreen"] .cu-empty-title { font-size: 6vh; }
+  html[data-view="fullscreen"] .cu-empty-help { font-size: 3.2vh; }
+  html[data-view="fullscreen"][data-cu-bg="clay"] .cu-spark { width: 70vh; height: 70vh; right: -14vh; bottom: -20vh; }
+  html[data-view="fullscreen"][data-cu-bg="paper"] .cu-spark,
+  html[data-view="fullscreen"][data-cu-bg="theme"] .cu-spark { width: 9vh; height: 9vh; right: 8vw; top: 9vh; }
+  html[data-view="fullscreen"][data-cu-bg="night"] .cu-spark { width: 64vh; height: 64vh; right: -12vh; top: -20vh; }
+
+  @media (prefers-reduced-motion: reduce) { .cu-fill { transition: none; } }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<svg class="cu-spark" viewBox="-50 -50 100 100" aria-hidden="true"></svg>
+<main class="cu-body">
+  <header class="cu-head"><span class="cu-title">Plan usage limits</span><span class="cu-dot">·</span><span class="cu-plan"></span></header>
+  <div class="cu-limits">
+    <section class="cu-limit" data-limit="five_hour">
+      <div class="cu-limit-top"><span class="cu-label">5-hour limit</span><span class="cu-percent"></span></div>
+      <div class="cu-bar"><div class="cu-fill"></div></div>
+      <div class="cu-reset"></div>
+    </section>
+    <section class="cu-limit" data-limit="seven_day">
+      <div class="cu-limit-top"><span class="cu-label">Weekly · all models</span><span class="cu-percent"></span></div>
+      <div class="cu-bar"><div class="cu-fill"></div></div>
+      <div class="cu-reset"></div>
+    </section>
+  </div>
+  <section class="cu-session" hidden>
+    <div class="cu-session-title"></div>
+    <dl class="cu-stats">
+      <div class="cu-stat" data-stat="tokens"><dt>In context</dt><dd></dd></div>
+      <div class="cu-stat" data-stat="cache"><dt>Cache hit</dt><dd></dd></div>
+      <div class="cu-stat" data-stat="active"><dt>Active</dt><dd></dd></div>
+    </dl>
+  </section>
+  <div class="cu-updated"></div>
+</main>
+<div class="cu-empty">
+  <div class="cu-empty-title">Waiting for Claude Code</div>
+  <div class="cu-empty-help">Set Claude Code's status line to Foreground's reporter. The settings page links to the steps. Usage shows after Claude's next answer.</div>
+</div>
+<script src="/static/sdk.js"></script>
+<script>
+  Foreground.ready(function (info) {
+    var root = document.documentElement;
+    var settings = info.settings || {};
+    var BACKGROUNDS = ["clay", "paper", "night", "theme"];
+    var REFRESH_MS = 30 * 1000;           // for "Updated ... ago" and windows that reset while nobody reports
+    var STALE_SECONDS = 60 * 60;          // limits older than this are dimmed
+    var SESSION_CURRENT_SECONDS = 15 * 60; // after this it is the "Last session"
+    var last = null;
+    var offset = 0;                       // server clock minus this browser's clock, in seconds
+
+    root.dataset.cuBg = BACKGROUNDS.indexOf(settings.background) >= 0 ? settings.background : "clay";
+    document.querySelector(".cu-plan").textContent = typeof settings.plan === "string" ? settings.plan.trim() : "";
+
+    /* A twelve-rayed spark, uneven like a hand-cut star. */
+    (function drawSpark() {
+      var svg = document.querySelector(".cu-spark");
+      var lengths = [44, 36, 41, 33, 45, 38, 42, 34, 44, 37, 40, 35];
+      for (var i = 0; i < lengths.length; i++) {
+        var angle = (i / lengths.length) * Math.PI * 2 + 0.12;
+        var line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        line.setAttribute("x1", (Math.cos(angle) * 2).toFixed(2));
+        line.setAttribute("y1", (Math.sin(angle) * 2).toFixed(2));
+        line.setAttribute("x2", (Math.cos(angle) * lengths[i]).toFixed(2));
+        line.setAttribute("y2", (Math.sin(angle) * lengths[i]).toFixed(2));
+        line.setAttribute("stroke-width", i % 2 ? "7" : "8.5");
+        svg.appendChild(line);
+      }
+    })();
+
+    function now() { return Date.now() / 1000 + offset; }
+
+    function clockText(date) {
+      return date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+    }
+
+    /* "at 12:20 PM" today, "Wed 4:00 PM" within the week, "Dec 22, 4:00 PM" beyond. */
+    function whenText(seconds) {
+      var date = new Date((seconds - offset) * 1000);
+      var today = new Date();
+      if (date.toDateString() === today.toDateString()) return "at " + clockText(date);
+      var days = (date - today) / 86400000;
+      if (days > -6 && days < 6) return date.toLocaleDateString(undefined, { weekday: "short" }) + " " + clockText(date);
+      return date.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + ", " + clockText(date);
+    }
+
+    function tokensText(n) {
+      if (typeof n !== "number") return "–";
+      if (n < 1000) return String(n);
+      if (n < 1000000) return (n / 1000).toFixed(1).replace(/\.0$/, "") + "K";
+      return (n / 1000000).toFixed(1).replace(/\.0$/, "") + "M";
+    }
+
+    function durationText(ms) {
+      if (typeof ms !== "number") return "–";
+      var s = Math.round(ms / 1000);
+      if (s < 60) return s + "s";
+      var m = Math.floor(s / 60);
+      if (m < 60) return m + "m " + (s % 60) + "s";
+      return Math.floor(m / 60) + "h " + (m % 60) + "m";
+    }
+
+    function agoText(seconds) {
+      var age = Math.max(0, now() - seconds);
+      if (age < 60) return "just now";
+      if (age < 3600) return Math.round(age / 60) + " min ago";
+      if (age < 86400) return Math.round(age / 3600) + " h ago";
+      return Math.round(age / 86400) + " d ago";
+    }
+
+    function showLimit(name, window) {
+      var section = document.querySelector('.cu-limit[data-limit="' + name + '"]');
+      section.dataset.missing = String(!window);
+      if (!window) return;
+      var reset = window.resets_at <= now();
+      var percent = reset ? 0 : Math.round(window.percent);
+      section.dataset.reset = String(reset);
+      section.dataset.level = percent >= 100 ? "full" : percent >= 80 ? "high" : "ok";
+      section.querySelector(".cu-percent").textContent = reset ? "–" : percent + "%";
+      section.querySelector(".cu-fill").style.width = Math.min(100, Math.max(0, percent)) + "%";
+      section.querySelector(".cu-reset").textContent = (reset ? "Reset " : "Resets ") + whenText(window.resets_at);
+    }
+
+    function showSession(session) {
+      var box = document.querySelector(".cu-session");
+      box.hidden = !session || settings.show_session === false;
+      if (box.hidden) return;
+      var current = now() - session.seen_at < SESSION_CURRENT_SECONDS;
+      var title = current ? "This session" : "Last session";
+      if (session.model) title += " · " + session.model;
+      box.querySelector(".cu-session-title").textContent = title;
+      box.querySelector('[data-stat="tokens"] dd').textContent = tokensText(session.context_tokens);
+      box.querySelector('[data-stat="cache"] dd').textContent =
+        typeof session.cache_hit === "number" ? Math.round(session.cache_hit * 100) + "%" : "–";
+      box.querySelector('[data-stat="active"] dd').textContent = durationText(session.api_ms);
+    }
+
+    function render() {
+      if (!last) return;
+      var windows = last.windows || {};
+      var any = windows.five_hour || windows.seven_day;
+      if (!any && !last.session) { root.dataset.cuState = "waiting"; return; }
+      root.dataset.cuState = "usage";
+      showLimit("five_hour", windows.five_hour);
+      showLimit("seven_day", windows.seven_day);
+      showSession(last.session);
+      root.dataset.cuStale = String(!!last.reported_at && now() - last.reported_at > STALE_SECONDS);
+      document.querySelector(".cu-updated").textContent = last.reported_at ? "Updated " + agoText(last.reported_at) : "";
+    }
+
+    function refresh() {
+      Foreground.api("state").then(function (state) {
+        last = state;
+        if (typeof state.now === "number") offset = state.now - Date.now() / 1000;
+        render();
+      }).catch(function () { if (!last) root.dataset.cuState = "waiting"; });
+    }
+
+    Foreground.on("changed", refresh);
+    setInterval(function () { if (root.dataset.view !== "hidden") render(); }, REFRESH_MS);
+    setInterval(refresh, 5 * 60 * 1000);
+    refresh();
+  });
+</script>
+</body>
+</html>

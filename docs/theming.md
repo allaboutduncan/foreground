@@ -149,6 +149,23 @@ MilkDrop draws its own bright colours in every theme and appearance, so the `vis
 | `--fg-viz-text` | The caption's title |
 | `--fg-viz-text-muted` | The caption's source and artist |
 
+### Claude usage tokens
+
+The `claude-usage` widget's three backgrounds use Claude's own colours, the same in every theme and appearance. They are set once in `theme.css`; a theme or `custom.css` can override them. On those backgrounds the widget points `--fg-text`, `--fg-text-muted` and `--fg-border` at these tokens inside its own page. The fourth background, `theme`, uses the theme's tokens.
+
+| Token | Meaning |
+| --- | --- |
+| `--fg-claude-clay`, `--fg-claude-clay-deep` | The clay background, a gradient into the deep one at a corner; the bars on paper and night |
+| `--fg-claude-clay-light` | The large spark on the clay background |
+| `--fg-claude-paper`, `--fg-claude-paper-deep` | The paper background, a gradient; the text and bars on clay and night |
+| `--fg-claude-ink`, `--fg-claude-ink-muted` | Primary and secondary text on paper |
+| `--fg-claude-ink-line` | Bar tracks and lines on paper |
+| `--fg-claude-night`, `--fg-claude-night-raised` | The night background, a gradient |
+| `--fg-claude-glow` | The clay glow in a corner of the night background |
+| `--fg-claude-on-clay-muted`, `--fg-claude-on-clay-line` | Secondary text, and bar tracks and lines, on clay |
+| `--fg-claude-on-night-muted`, `--fg-claude-on-night-line` | Secondary text, and bar tracks and lines, on night |
+| `--fg-claude-serif` | The serif the percentages and figures are set in on the three Claude backgrounds: Source Serif 4, bundled |
+
 The display page also uses a few internal variables that it sets itself. They are not meant to be overridden: `--fg-columns`, `--fg-rows`, `--fg-shift-x` and `--fg-shift-y`.
 
 ## Stable hooks
@@ -255,6 +272,7 @@ Each built-in widget uses its own prefix. These are safe to target from `custom.
 | `now-playing` | `.np-cover` (holding `.np-record`, the disc, with `.np-grooves`, `.np-record-label` holding `.np-art`, and `.np-spindle`; `.np-sheen`, the still reflection over it; and `.np-sleeve`, the album art as a whole cover, holding `.np-sleeve-img`, shown only fullscreen by the `record_image` setting), `.np-text`, `.np-meta` (holding `.np-label`, `.np-ago`, `.np-unconfirmed`), `.np-title` (the title without its credits, shrunk by the page to fit two lines; an inline `font-size` is the page's), `.np-credit` (credits taken off the title, such as `feat. Anthe` or `2011 Remaster`, joined with ` · `), `.np-artist`, `.np-album`, `.np-empty`, `.np-recent`, `.np-history-title`, `.np-history` (rows holding `.np-h-title`, `.np-h-artist`, `.np-h-ago`), `.np-lyrics` (holding `.np-lines`, which holds one `.np-line` per line of lyrics; each line's `data-state` is `past`, `current` or `next`). `<html>` carries `data-np-lyrics` (`off`, `loading`, `none`, `synced` or `plain`) `data-np-sync` (`on` while the page knows where in the track playback is, else `off`) `data-np-image` (the `record_image` setting: `spinning`, `cover` or `combo`), `data-np-art` (`on` while there is album art that loaded) and `data-np-spin` (`on` while the record turns: a track is shown and a track or `audio` event came in the last 5 minutes, else `off`). |
 | `status` | `.status-tag`, `.status-word`, `.status-detail` (holding `.status-line1`, `.status-line2`), plus `data-status` on `<html>`: `busy`, `meeting`, `focus`, `timer`, `done`, `free` or `unknown`. The state's colour is the variable `--status-color`. Its panel on the control page (`html[data-panel="status"]`) has `.status-panel-text`, `.status-panel-color`, `.status-panel-minutes`, `.status-panel-screen`, `.status-panel-set`, `.status-panel-clear`, `.status-panel-now`, `.status-panel-presets`, `.status-panel-timer-minutes`, `.status-panel-timer-label`, `.status-panel-start`, `.status-panel-left`, `.status-panel-pause`, `.status-panel-resume`, `.status-panel-stop` and `.status-panel-error`. |
 | `lights` | `.lt-body` (holding `.lt-swatch`, the colour the lights take, and `.lt-text` with `.lt-label`, `.lt-word`, `.lt-detail` (the track and where it plays) and `.lt-count`). The colour is the variable `--lt-color` on `<html>`, set only while there is one. `<html>` carries `data-lights`: `synced` (lights carry the colour, or are in their music mode), `ready` (a colour, but no chosen light is on), `idle` (nothing playing), `off` (sync switched off), `unset` (no broker set up), `offline` (the broker cannot be reached) or `loading`. It has no control panel: its broker and lights are set on the settings page. |
+| `claude-usage` | `.cu-spark` (the twelve-rayed star, an SVG; large on clay and night, small in a corner on paper and theme), `.cu-body` (holding `.cu-head` with `.cu-title`, `.cu-dot` and `.cu-plan`, then `.cu-limits`, `.cu-session` and `.cu-updated`), `.cu-limits` (two `.cu-limit`, side by side when fullscreen), `.cu-limit` (holding `.cu-limit-top` with `.cu-label` and `.cu-percent`, then `.cu-bar` with `.cu-fill`, then `.cu-reset`; `data-limit` is `five_hour` or `seven_day`, `data-level` is `ok`, `high` (80% or more) or `full`, `data-reset` is `true` once its reset time has passed with no report since, and `data-missing` is `true` while Claude Code has not reported it), `.cu-session` (holding `.cu-session-title` and `.cu-stats`, a `dl` of three `.cu-stat` with `data-stat` `tokens`, `cache` or `active`; hidden on a short card), `.cu-empty` (holding `.cu-empty-title` and `.cu-empty-help`). The bar colours are the variables `--cu-fill` and `--cu-track`, and the figures' face is `--cu-font`. `<html>` carries `data-cu-bg` (`clay`, `paper`, `night` or `theme`), `data-cu-state` (`usage`, `waiting` or `loading`) and `data-cu-stale` (`true` when the last report is over an hour old). Its setup page uses the settings page's classes plus `.cu-setup-status` (with `data-heard`), `.cu-setup-steps`, `.cu-setup-code` and `.cu-setup-note`. |
 | `iframe` | `.embed`, `.embed-error` |
 | `stream` | `.stream-media` (the one `<img>` or `<video>`), `.stream-error`, plus on `<html>`: `data-fit` (`contain` or `cover`) and `data-stream` (`loading`, `playing` or `error`) |
 | `slideshow` | `.slideshow-image`, `.slideshow-empty` |
@@ -276,6 +294,8 @@ Each theme bundles its typefaces, so the display needs no internet access. The f
 | Dusk | Figtree, DM Mono |
 | Instrument | IBM Plex Sans, IBM Plex Mono |
 | Marquee | Barlow, Barlow Condensed, Space Mono |
+
+The `claude-usage` widget also bundles Source Serif 4 for its Claude backgrounds.
 
 ## Rules for widget authors
 

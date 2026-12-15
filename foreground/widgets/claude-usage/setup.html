@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-style="dusk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Set up Claude usage</title>
+<link rel="stylesheet" href="/static/theme.css">
+<link rel="stylesheet" href="/static/control.css">
+<link rel="stylesheet" href="/static/settings.css">
+<style>
+  /* Layout only. Colours, fonts and radii come from the theme. */
+  .cu-setup-steps { margin: 0; padding-left: 1.4em; display: grid; gap: var(--fg-gap); }
+  .cu-setup-code { display: block; margin-top: 6px; padding: 8px 10px; overflow-wrap: anywhere; white-space: pre-wrap; user-select: all;
+    font-family: var(--fg-font-mono); font-size: 0.9rem; background: var(--fg-surface-raised); border: 1px solid var(--fg-border); border-radius: var(--fg-radius); }
+  .cu-setup-status { font-weight: 600; }
+  .cu-setup-status[data-heard="true"] { color: var(--fg-good); }
+  .cu-setup-note { color: var(--fg-text-muted); font-size: 0.9rem; }
+</style>
+</head>
+<body>
+<main class="fg-control fg-settings">
+  <header class="fg-control-header">
+    <h1>Set up Claude usage</h1>
+    <a class="fg-control-link" href="/settings">Settings</a>
+  </header>
+  <section class="fg-settings-card">
+    <p class="cu-setup-status" aria-live="polite">Nothing heard from Claude Code yet.</p>
+    <p class="cu-setup-note">Claude Code tells its status line how much of your plan's 5-hour and weekly limits you have used. A small script, set as that status line on each computer you use Claude Code on, passes it to Foreground. Your Claude sign-in never leaves your computer. Pro and Max plans only.</p>
+    <ol class="cu-setup-steps">
+      <li>
+        Save the script into your Claude folder (<code>~/.claude</code>, or <code>%USERPROFILE%\.claude</code> on Windows). From a terminal (Git Bash on Windows):
+        <code class="cu-setup-code cu-setup-download"></code>
+      </li>
+      <li>
+        Add this to <code>~/.claude/settings.json</code>, with <code>YOUR_EVENT_TOKEN</code> replaced by the <code>EVENT_TOKEN</code> from Foreground's <code>docker-compose.yml</code>. Keep any other settings in the file.
+        <code class="cu-setup-code cu-setup-settings"></code>
+        <div class="cu-setup-note">Already have a status line? Put its command in <code>FOREGROUND_STATUSLINE</code> in the file's <code>env</code> block, such as <code>"env": {"FOREGROUND_STATUSLINE": "bash ~/.claude/statusline.sh"}</code>, and it keeps showing.</div>
+      </li>
+      <li>
+        Ask Claude Code anything. Once it answers, this page says when it last heard from Claude Code, and the widget shows your usage. It updates whenever Claude Code does, so it rests while you are not using it.
+      </li>
+    </ol>
+  </section>
+</main>
+<script>
+  (function () {
+    "use strict";
+    var root = document.documentElement;
+    var el = function (name) { return document.querySelector(name); };
+    var base = window.location.origin;
+
+    function addStylesheet(href) {
+      var link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = href;
+      document.head.appendChild(link);
+    }
+    fetch("/api/state", { cache: "no-store" }).then(function (r) { return r.json(); }).catch(function () { return {}; }).then(function (state) {
+      var style = /^[a-z0-9-]+$/.test(state.theme || "") ? state.theme : "dusk";
+      var light = state.appearance === "light" ||
+        (state.appearance === "auto" && window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches);
+      root.dataset.style = style;
+      root.dataset.theme = light ? "light" : "dark";
+      addStylesheet("/static/themes/" + style + ".css");
+      addStylesheet("/custom.css");
+    });
+
+    el(".cu-setup-download").textContent =
+      "curl -o ~/.claude/foreground-usage.sh " + base + "/api/widgets/claude-usage/foreground-usage.sh";
+    el(".cu-setup-settings").textContent = JSON.stringify({
+      statusLine: { type: "command", command: "bash ~/.claude/foreground-usage.sh " + base + " YOUR_EVENT_TOKEN" }
+    }, null, 2);
+
+    function check() {
+      fetch("/api/widgets/claude-usage/state", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (state) {
+        if (!state.reported_at) return;
+        var status = el(".cu-setup-status");
+        status.dataset.heard = "true";
+        status.textContent = "Last heard from Claude Code at " + new Date(state.reported_at * 1000).toLocaleString() + ".";
+      }).catch(function () {});
+    }
+    check();
+    setInterval(check, 5000);
+  })();
+</script>
+</body>
+</html>

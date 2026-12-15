@@ -291,3 +291,12 @@ html[data-widget="cameras"] .cam-label, html[data-widget="cameras"] .cam-lost { 
 html[data-widget="cameras"] .cam-badge { border-radius: 0; font-weight: 700; }
 html[data-widget="cameras"][data-cam-focus] .cam-label { line-height: 0.92; }
 html[data-widget="cameras"] .cam-empty { font-family: var(--fg-font-display); font-size: min(8.3vh, 6vw); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+
+/* ---- claude-usage ---- */
+/* Condensed capitals for the labels and square bars on every background; big condensed figures on the "theme" one. */
+html[data-widget="claude-usage"] .cu-label, html[data-widget="claude-usage"] .cu-head, html[data-widget="claude-usage"] .cu-session-title { font-family: var(--fg-font-display); font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; }
+html[data-widget="claude-usage"] .cu-bar { border-radius: 0; }
+html[data-widget="claude-usage"] .cu-percent { font-weight: 500; }
+html[data-widget="claude-usage"][data-cu-bg="theme"] .cu-percent, html[data-widget="claude-usage"][data-cu-bg="theme"] .cu-stat dd { font-family: var(--fg-font-display); font-weight: 700; line-height: 0.92; }
+html[data-widget="claude-usage"][data-cu-bg="theme"] .cu-limit[data-level="high"] { --cu-fill: var(--fg-warn); }
+html[data-widget="claude-usage"][data-cu-bg="theme"] .cu-limit[data-level="full"] { --cu-fill: var(--fg-bad); }
