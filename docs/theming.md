@@ -130,7 +130,7 @@ The display's sleep screens (see "Sleep schedule" in the README) are dark in bot
 | `--fg-sleep-bg` | Behind every sleep screen; all of the Black screen. Pure black in every theme. |
 | `--fg-sleep-sky-from`, `--fg-sleep-sky-to` | The Starfield's night sky, a gradient from top to bottom |
 | `--fg-sleep-star` | The Starfield's stars |
-| `--fg-sleep-logo-1`, `--fg-sleep-logo-2`, `--fg-sleep-logo-3`, `--fg-sleep-logo-4` | The Logo's colours, taken in turn at each bounce. Each theme uses its dark accent, good, warn and bad, so the Logo looks the same in the light appearance. |
+| `--fg-sleep-logo-1`, `--fg-sleep-logo-2`, `--fg-sleep-logo-3`, `--fg-sleep-logo-4` | The colours of the glow behind the Logo, taken in turn at each bounce; the logo itself keeps its own colours. Each theme uses its dark accent, good, warn and bad, so the Logo looks the same in the light appearance. |
 
 The starfield is drawn on a canvas, which reads its three colours once each time it is shown.
 
@@ -208,7 +208,7 @@ These class names and attributes do not change between releases, so your CSS kee
 | `.fg-sleep` | The sleep layer. It covers everything else while the screen is asleep and nothing holds it, and fades in and out. |
 | `.fg-sleep-sky` | The canvas the Starfield is drawn on, inside `.fg-sleep`. Shown only for the Starfield. |
 | `.fg-sleep-milk` | Holds the canvas the Visualizer sleep screen is drawn on, inside `.fg-sleep`. Shown only for the Visualizer, at `--fg-sleep-visualizer-opacity`. |
-| `.fg-sleep-logo` | The drifting "Foreground" wordmark, inside `.fg-sleep`. Shown only for the Logo. It is moved with `transform` and coloured from the `--fg-sleep-logo-*` tokens, so style its font, not its position or colour. |
+| `.fg-sleep-logo` | The drifting Foreground logo, inside `.fg-sleep`: one `<img>` (`/static/brand/foreground-logo.png`, transparent). Shown only for the Logo. It is moved with `transform`, and its `color`, taken from the `--fg-sleep-logo-*` tokens, tints the glow behind the picture, so style the picture's size (`.fg-sleep-logo img`, 32vh tall), not its position or colour. |
 | `data-sleep` on `<html>` | `black`, `logo`, `starfield` or `visualizer` while a sleep screen is shown; absent when awake and during a takeover. A browser without WebGL 2 shows the Starfield for the Visualizer, and then says `starfield`. |
 
 To show the header strip in another theme, add to `custom.css`:

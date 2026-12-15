@@ -1,4 +1,4 @@
-/* Sleep screens on the display: black, a drifting wordmark, a starfield or the MilkDrop visualizer.
+/* Sleep screens on the display: black, the drifting Foreground logo, a starfield or the MilkDrop visualizer.
    display.js decides when; this file only draws. window.fgSleep.show(kind) and .hide(). */
 (function () {
   "use strict";
@@ -49,7 +49,7 @@
     stopResize = function () { window.removeEventListener("resize", fn); };
   }
 
-  /* The wordmark moves in a straight line and bounces off the edges, taking the next colour each time. */
+  /* The logo moves in a straight line and bounces off the edges; its halo takes the next colour each time. */
   function startLogo() {
     var colour = 1;
     var x = 0;

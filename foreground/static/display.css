@@ -169,18 +169,25 @@ html[data-sleep="visualizer"] .fg-sleep-milk {
   display: block;
 }
 
+/* The Foreground logo, a picture on transparency. Its own colours never change; the soft halo behind it
+   takes the next --fg-sleep-logo-* colour at each bounce (sleep.js sets color, the halo uses currentColor). */
 .fg-sleep-logo {
   display: none;
   position: absolute;
   top: 0;
   left: 0;
-  font-family: var(--fg-font-display);
-  font-size: 8vh;
-  font-weight: 700;
-  line-height: 1;
-  white-space: nowrap;
+  line-height: 0;
   color: var(--fg-sleep-logo-1);
+  filter: drop-shadow(0 0 3vh color-mix(in srgb, currentColor 45%, transparent));
+  transition: color 1.2s ease;
   will-change: transform;
+}
+
+.fg-sleep-logo img {
+  display: block;
+  height: 32vh;
+  width: auto;
+  user-select: none;
 }
 
 html[data-sleep="logo"] .fg-sleep-logo {

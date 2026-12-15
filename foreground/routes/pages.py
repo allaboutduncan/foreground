@@ -1,6 +1,8 @@
 """HTML pages, widget files and the user's stylesheet."""
 from __future__ import annotations
 
+from pathlib import Path
+
 from flask import Blueprint, Response, abort, current_app, render_template, send_from_directory
 
 bp = Blueprint("pages", __name__)
@@ -47,6 +49,12 @@ def control():
 @bp.get("/settings")
 def settings():
     return _page("settings.html")
+
+
+@bp.get("/favicon.ico")
+def favicon():
+    """Browsers ask for /favicon.ico on pages that name no icon, such as a widget opened on its own."""
+    return send_from_directory(Path(current_app.static_folder) / "brand", "favicon.ico", mimetype="image/vnd.microsoft.icon")
 
 
 @bp.get("/widgets/<widget_id>/")

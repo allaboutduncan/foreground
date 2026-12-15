@@ -52,6 +52,7 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 | `foreground/static/` | `theme.css` (base tokens), `sdk.js` (widget SDK), `sleep.js` (the display's sleep screens), display, control and settings page JS and CSS, `devices/` (one script per device panel on the control page) |
 | `foreground/static/milkdrop/` | Butterchurn (MilkDrop in WebGL 2, vendored), 16 chosen presets, `milkdrop.js` (`window.FgMilkdrop`: render loop, made-up beat, preset rotation), `LICENSE.md` |
 | `foreground/static/themes/` | One stylesheet per theme: `dusk.css`, `instrument.css`, `marquee.css` |
+| `foreground/static/brand/` | The Foreground logo (`foreground-logo.png`, transparent, the Logo sleep screen) and the favicons made from its icon; `/favicon.ico` is served from here |
 | `foreground/static/fonts/` | Bundled theme fonts (OFL) and their `LICENSES.md` |
 | `foreground/widgets/` | Built-in widgets: clock, iframe, weather, stocks, calendar, cameras, lastfm, jellyfin, spotify, now-playing, collection, status, stream, slideshow, lights, visualizer, claude-usage |
 | `tests/fixtures/widgets/` | Test widgets, including two that fail on purpose |
