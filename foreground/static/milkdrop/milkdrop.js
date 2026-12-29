@@ -3,6 +3,7 @@
    display's Visualizer sleep screen.
 
      var player = FgMilkdrop.start(canvas, {mood: "lively", quality: "medium", presetSeconds: 40, fps: 30});
+     player.setOptions({preset: "Geiss - Aurora"});   // one preset, kept; "cycle" (the default) changes them by mood
      player.setPlaying(true);    // a steady beat; false is a quiet drift
      player.setOptions({quality: "low", fps: 15});
      player.feed({rate: 20, frames: [{l: "<base64>", r: "<base64>", hi: 0.1}]});   // the live sound, from record-pi
@@ -170,7 +171,7 @@
 
   function start(canvas, options) {
     var settings = {
-      mood: "lively", quality: "medium", presetSeconds: 40, blendSeconds: 5, fps: 30, playing: true,
+      mood: "lively", preset: "cycle", quality: "medium", presetSeconds: 40, blendSeconds: 5, fps: 30, playing: true,
     };
     var lib = engine();
     var presets = window.fgMilkdropPresets || {};
@@ -192,14 +193,29 @@
       return Object.keys(set);
     }
 
+    /* The set the one kept preset is in, or null while they change. */
+    function kept() {
+      return Object.keys(presets).map(function (mood) { return presets[mood]; }).filter(function (set) {
+        return Object.prototype.hasOwnProperty.call(set, settings.preset);
+      })[0] || null;
+    }
+
     function pick(blend) {
+      var own = kept();
+      if (own) {
+        if (shown !== settings.preset) { load(own, settings.preset, blend); }
+        return;
+      }
       var list = names();
       if (!list.length) {
         return;
       }
       var choices = list.filter(function (name) { return name !== shown; });
       var name = (choices.length ? choices : list)[Math.floor(Math.random() * (choices.length || list.length))];
-      var set = presets[settings.mood] || presets.lively;
+      load(presets[settings.mood] || presets.lively, name, blend);
+    }
+
+    function load(set, name, blend) {
       try {
         visualizer.loadPreset(set[name], blend);
         shown = name;
@@ -280,8 +296,9 @@
       hearing: function () { return live.at(performance.now()) !== null; },
       setOptions: function (changes) {
         var mood = settings.mood;
+        var preset = settings.preset;
         setOptions(changes);
-        if (settings.mood !== mood) {
+        if (settings.mood !== mood || settings.preset !== preset) {
           lastPreset = performance.now();
           pick(settings.blendSeconds);
         }
@@ -304,5 +321,5 @@
     };
   }
 
-  window.FgMilkdrop = { supported: supported, start: start, moods: ["lively", "calm"] };
+  window.FgMilkdrop = { supported: supported, start: start, Live: Live, moods: ["lively", "calm"] };
 })();
