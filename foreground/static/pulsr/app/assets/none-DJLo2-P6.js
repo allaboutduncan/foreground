@@ -1,0 +1,1 @@
+var e={name:`none`};export{e as default};

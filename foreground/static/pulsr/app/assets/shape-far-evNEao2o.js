@@ -1,0 +1,1 @@
+import{_i as e,dr as t}from"./three.nodes-5qG1xwe8.js";var n=(e,t)=>t.flow.lessThan(.5).and(e.z.greaterThan(.001)),r=(r,i,a)=>e(n(r,i),a.sub(1).div(t(i.rows.sub(1),1)),r.far);export{r as t};

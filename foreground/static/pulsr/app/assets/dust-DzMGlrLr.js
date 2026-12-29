@@ -1,0 +1,1 @@
+import{i as e,r as t,t as n}from"./dust-DlqCHL0n.js";import{t as r}from"./line-flock-BbHd0hQo.js";import{t as i}from"./line-sheet-BqnLod-R.js";var a=3,o=.3,s={side:-1,reach:.5,shadow:t},c={name:`dust`,home:!0,build:t=>r(t,n,{step:a,finish:e,tinted:o,cast:s}),surface:{...i,step:a}};export{c as default};

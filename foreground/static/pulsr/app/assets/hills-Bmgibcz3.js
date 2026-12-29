@@ -1,0 +1,1 @@
+export{t as default,n as landAt}from"./hills-yLZDYa0k.js";

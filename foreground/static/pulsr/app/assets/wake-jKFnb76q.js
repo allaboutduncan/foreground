@@ -1,0 +1,1 @@
+import{Ti as e,Zi as t,hr as n}from"./three.nodes-5qG1xwe8.js";import{s as r,t as i}from"./colour-DAhvVq3l.js";var a=.5,o={name:`wake`,colour:({t:o,row:s,stops:c,light:l})=>{let u=e(.45,.8,t(s.born.beat));return n(r(c,o),i(l),u.mul(a))}};export{o as default};

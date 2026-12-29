@@ -1,0 +1,1 @@
+import{Ti as e,hr as t}from"./three.nodes-5qG1xwe8.js";import{a as n,i as r,t as i}from"./colour-DAhvVq3l.js";var a={name:`haze`,colour:({t:a,far:o,stops:s,background:c,light:l,signals:u})=>{let d=r(r(c,s[0],.35),r(c,s[2],.35),u.energy.mul(.6)),f=t(n(s,a),d,o.pow(1.2).mul(.85)),p=e(.75,1,a).mul(.45).mul(l.oneMinus());return t(f,i(l),p)}};export{a as default};

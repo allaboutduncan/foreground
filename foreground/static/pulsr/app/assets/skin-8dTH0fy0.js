@@ -1,0 +1,1 @@
+import{n as e}from"./flock-1WS2oodZ.js";import{t}from"./line-flock-BbHd0hQo.js";import{t as n}from"./line-sheet-BqnLod-R.js";var r=3,i=.6,a={name:`skin`,home:!0,build:n=>t(n,e,{step:r,tinted:i}),surface:{...n,step:r}};export{a as default};

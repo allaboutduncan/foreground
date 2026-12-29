@@ -1,0 +1,1 @@
+import{hr as e}from"./three.nodes-5qG1xwe8.js";import{n as t,t as n}from"./line-sheet-BqnLod-R.js";var r=3,i={name:`lacquer`,home:!0,build:n=>t(n,t=>n.scene?.dress?{colour:n.scene.dress(t),curtain:!1}:{colour:e(n.ground,t.tint,t.fade)},{step:r}),surface:{...n,step:r}};export{i as default};

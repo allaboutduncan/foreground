@@ -1,0 +1,1 @@
+var e={name:`solid`,build:e=>({colour:e.faded(e.tint)})};export{e as default};

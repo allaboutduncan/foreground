@@ -1,0 +1,1 @@
+import{_i as e,ea as t}from"./three.nodes-5qG1xwe8.js";var n=.3,r=.7,i={name:`teletext`,colour:({t:i})=>e(i.lessThan(n),t(0,1,1),e(i.lessThan(r),t(1,1,0),t(1,0,0)))};export{i as default};

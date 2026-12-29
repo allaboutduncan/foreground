@@ -298,3 +298,21 @@ def test_the_page_feeds_levels_to_the_player_and_checks_what_it_is_sent():
     assert 'Foreground.on("levels"' in page and "data-viz-live" in page
     engine = (PACKAGE / "static" / "milkdrop" / "milkdrop.js").read_text()
     assert "feed: function (batch)" in engine and "LIVE_POINTS = 128" in engine and "window.atob" in engine
+
+
+# -- pulsr ------------------------------------------------------------------------------------------
+
+PULSR = PACKAGE / "static" / "pulsr"
+PULSR_COMMIT = "5b3203cf07efc57cce7c3d125de1f8657601728d"
+
+
+def test_pulsr_is_bundled_with_its_licences(make_builtin_app):
+    assert (PULSR / "app" / "wallpaper.html").is_file()
+    scripts = list((PULSR / "app" / "assets").glob("wallpaper-*.js"))
+    assert len(scripts) == 1
+    assert (PULSR / "app" / "THIRD_PARTY_LICENSES.txt").is_file()
+    licence = (PULSR / "LICENSE.md").read_text(encoding="utf-8")
+    assert "MIT License" in licence and "1337raspberry" in licence and PULSR_COMMIT in licence
+    answer = make_builtin_app().test_client().get(f"/static/pulsr/app/assets/{scripts[0].name}")
+    assert answer.status_code == 200
+    assert answer.mimetype in ("text/javascript", "application/javascript")   # a module script of any other type is refused
