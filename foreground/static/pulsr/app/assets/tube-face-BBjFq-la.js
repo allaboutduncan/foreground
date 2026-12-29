@@ -1,1 +1,0 @@
-import{$i as e,H as t,dr as n,gn as r,mr as i}from"./three.nodes-5qG1xwe8.js";var a=.03,o=.075,s=[.028,.038],c=(c,l)=>{let u=i(l.x,l.y),d=l.div(u).mul(.5).sub(a),f=c.sub(.5).mul(l).div(u).div(d),p=f.mul(f.yx.mul(f.yx).mul(e(...s)).add(1)),m=t(p.mul(d)).sub(d).add(o);return{at:p,off:r(n(m,0)).add(i(n(m.x,m.y),0)).sub(o),half:d}};export{c as t};

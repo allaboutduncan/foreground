@@ -1,1 +1,0 @@
-var e={name:`none`,objects:[`sparks`]};export{e as default};

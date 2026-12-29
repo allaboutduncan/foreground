@@ -1,1 +1,0 @@
-import{ht as e}from"./three.nodes-5qG1xwe8.js";import{s as t}from"./colour-DAhvVq3l.js";var n=[.8,1.4],r={name:`swell`,colour:({t:r,stops:i,signals:a})=>t(i,e(r.mul(a.energy.mul(n[1]-n[0]).add(n[0])),0,1))};export{r as default};

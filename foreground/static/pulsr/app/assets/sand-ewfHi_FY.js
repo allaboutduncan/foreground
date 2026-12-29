@@ -1,1 +1,0 @@
-import{l as e}from"./flock-1WS2oodZ.js";import{t}from"./line-flock-BbHd0hQo.js";import{t as n}from"./line-sheet-BqnLod-R.js";var r=3,i={name:`sand`,build:n=>t(n,e,{step:r}),surface:{...n,step:r}};export{i as default};

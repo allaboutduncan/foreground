@@ -1,1 +1,0 @@
-import{$i as e,jr as t,ta as n}from"./three.nodes-5qG1xwe8.js";var r=(e,r)=>{let i=r.projectionInverse.mul(n(e.mul(2).sub(1),1,1));return t(r.world.mul(n(i.xyz.div(i.w),0)).xyz)},i=(t,r)=>{let i=r.viewProjection.mul(n(t,1)),a=i.xy.div(i.w).mul(.5).add(.5);return e(a.x,a.y.oneMinus())};export{r as n,i as t};

@@ -1,1 +1,0 @@
-import{ea as e}from"./three.nodes-5qG1xwe8.js";var t={name:`flat`,widens:!0,place:({along:t,height:n,row:r,WIDTH:i,wide:a})=>e(t.sub(.5).mul(i).mul(a),n,r.z),faces:({WIDTH:e})=>[{origin:[-e/2,0,0],along:[e,0,0],back:[0,0,-1],up:[0,1,0]}]};export{t as default};

@@ -1,1 +1,0 @@
-var e=null,t=t=>e&&Object.hasOwn(e,t)?e[t]:t;function n({says:t=null},n){if(!t)return n();let r=n=>{let r=e;e=t;try{return n()}finally{e=r}},i=r(n);for(let e of i)for(let t of[`frame`,`ready`,`setRows`]){let n=e[t];n&&(e[t]=(...t)=>r(()=>n.apply(e,t)))}return i}export{t as n,n as t};

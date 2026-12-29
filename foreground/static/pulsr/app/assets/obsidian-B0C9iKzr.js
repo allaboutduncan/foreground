@@ -1,1 +1,0 @@
-import{hr as e}from"./three.nodes-5qG1xwe8.js";import{n as t,t as n}from"./line-sheet-BqnLod-R.js";var r=3,i={name:`obsidian`,home:!0,build:n=>t(n,t=>({colour:n.scene?.dress?n.scene.dress(t):e(n.ground,t.tint,t.fade),curtain:!1}),{step:r,inside:!0}),surface:{...n,step:r}};export{i as default};

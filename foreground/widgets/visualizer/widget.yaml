@@ -7,11 +7,10 @@ priority: 55              # above Now Playing (50), so it can stand in for the r
 settings:
   spotify: {type: bool, default: false, label: Show while Spotify plays, help: "Needs the Spotify widget connected."}
   records: {type: str, default: "off", choices: ["off", no-lyrics, always], label: Show while a record plays, help: "off: never for records. no-lyrics: only when Now Playing has no lyrics to show for the track (none found, or its lyrics setting is off), so lyrics still win when there are some. always: in place of Now Playing, lyrics or not."}
-  engine: {type: str, default: butterchurn, choices: [butterchurn, pulsr], label: Visualizer, help: "butterchurn: MilkDrop presets. pulsr: lines and landscapes drawn from the sound of the record. While Spotify plays it is always Butterchurn."}
   preset:                 # the names in static/milkdrop/presets.js; a test holds the two together
     type: str
     default: cycle
-    label: Butterchurn preset
+    label: Preset
     help: "cycle: change every few seconds, among the presets picked below. A name: stay on that one."
     choices:
       - cycle
@@ -31,8 +30,7 @@ settings:
       - "Aderrasi - Songflower (Moss Posy)"
       - "Geiss - Cosmic Dust 2 - cloud journey"
       - "Aderrasi - Causeway of Dreams (Point Mix)"
-  pulsr_look: {type: str, default: cycle, choices: [cycle, division, borealis, bside, camino, diorama, dmg, harmonics, lighthole, llama, polygraph, sillyscope, struggler, sumi, tspin, ttyworld, vlookup], label: pulsr look, help: "cycle: change every few seconds. A name: stay on that one."}
-  mood: {type: str, default: lively, choices: [lively, calm], label: Butterchurn presets to cycle, help: "lively: busy, colourful MilkDrop presets. calm: slow ones, the same set the Visualizer sleep screen uses."}
-  preset_seconds: {type: int, default: 40, label: Seconds per preset, help: "How long each one stays while they cycle, for Butterchurn and pulsr alike."}
+  mood: {type: str, default: lively, choices: [lively, calm], label: Presets to cycle, help: "lively: busy, colourful MilkDrop presets. calm: slow ones, the same set the Visualizer sleep screen uses."}
+  preset_seconds: {type: int, default: 40, label: Seconds per preset, help: "How long each one stays while they cycle."}
   quality: {type: str, default: medium, choices: [low, medium, high], label: Picture quality, help: "How finely it is drawn. A Raspberry Pi 4 keeps up best with low or medium; high draws every pixel of the screen."}
   caption: {type: bool, default: true, label: Show the track's title and artist}

@@ -1,1 +1,0 @@
-import{u as e}from"./flock-1WS2oodZ.js";import{t}from"./line-flock-BbHd0hQo.js";import{t as n}from"./line-sheet-BqnLod-R.js";import{t as r}from"./snow-lRGYsDL2.js";var i=3,a=.25,o={name:`snow`,home:!0,build:n=>t(n,e,{step:i,finish:r,tinted:a}),surface:{...n,step:i}};export{o as default};

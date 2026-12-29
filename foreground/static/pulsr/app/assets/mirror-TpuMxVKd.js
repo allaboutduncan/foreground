@@ -1,1 +1,0 @@
-import{$i as e}from"./three.nodes-5qG1xwe8.js";import{n as t,t as n}from"./filter-ground-CkhioAjG.js";var r={name:`mirror`,build:r=>{let{colour:i,uv:a}=r,o=t=>e(t.x.sub(.5).abs().oneMinus().sub(.5),t.y),s=n(r);return t(i.sample(o(a)),e=>s(o(e)))}};export{r as default};

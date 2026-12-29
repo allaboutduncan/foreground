@@ -1,1 +1,0 @@
-export{n as default,t as duckGeometry}from"./ducks-DqWPoyj-.js";

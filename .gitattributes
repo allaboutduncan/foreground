@@ -8,5 +8,3 @@ Dockerfile text eol=lf
 *.gif binary
 *.webp binary
 *.woff2 binary
-# pulsr's build, kept byte for byte.
-foreground/static/pulsr/app/** -text linguist-vendored

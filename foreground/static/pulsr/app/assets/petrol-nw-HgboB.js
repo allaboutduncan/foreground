@@ -1,1 +1,0 @@
-import{a as e,n as t}from"./line-metal-oiyTLzET.js";var n={name:`petrol`,build:t=>e(t,{film:!0}),surface:t};export{n as default};

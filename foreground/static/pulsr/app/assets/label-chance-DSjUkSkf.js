@@ -1,1 +1,0 @@
-var e=(e,t=0)=>{let n=Math.sin(e*127.1+t*311.7+74.7)*43758.5453;return n-Math.floor(n)};export{e as t};

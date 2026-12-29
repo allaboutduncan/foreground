@@ -1,1 +1,0 @@
-import{Zs as e,ea as t}from"./three.nodes-5qG1xwe8.js";import{n,o as r}from"./object-kit-C5mYdT6P.js";var i=[.8,.55,.7,.5,.65,.6],a=.55,o=.85,s={name:`balls`,most:i.length,needs:`surface`,build:s=>n(s,new e(1,40,24),r(s,{colour:t(o),gloss:1}),i,{bounce:a})};export{s as default};

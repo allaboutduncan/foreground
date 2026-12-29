@@ -170,108 +170,12 @@ def test_nonsense_levels_are_ignored(display):
     expect(f.locator("html")).to_have_attribute("data-viz", "playing")
 
 
-# -- pulsr in place of Butterchurn --------------------------------------------------------------------
-
-PULSR_CONFIG = """
-widgets:
-  - {id: clock, col: 1, row: 1}
-  - {id: now-playing, col: 2, row: 1}
-  - {id: visualizer, col: 3, row: 1, settings: {records: always, quality: low, engine: pulsr, pulsr_look: sumi}}
-"""
-
-
-@pytest.fixture
-def pulsr_display(page, make_live):
-    page.live = make_live(config_text=PULSR_CONFIG, widget_dirs=[PACKAGE_DIR / "widgets"])
-    page.set_viewport_size({"width": 1280, "height": 720})
-
-    def open_it():
-        page.goto(page.live.url)
-        page.wait_for_function("window.fgStreamOpen === true")
-        return page
-
-    page.open_it = open_it
-    return page
-
-
-def test_pulsr_draws_a_record_when_chosen(pulsr_display):
-    page = pulsr_display.open_it()
-    play(page)
-    f = frame(page)
-    expect(f.locator("iframe.viz-pulsr")).to_have_attribute("data-preset", "sumi", timeout=30000)
-    expect(f.locator("html")).to_have_attribute("data-viz-engine", "pulsr")
-    expect(f.locator("html")).to_have_attribute("data-viz", "playing")
-    expect(f.locator("canvas.viz-canvas")).to_have_count(0)
-    expect(f.locator(".viz-title")).to_have_text("So What")
-    page.wait_for_timeout(1000)
-    assert colourful(f.locator("iframe.viz-pulsr").screenshot())
-
-
-def test_pulsr_moves_to_the_live_sound(pulsr_display):
-    page = pulsr_display.open_it()
-    play(page)
-    f = frame(page)
-    expect(f.locator("iframe.viz-pulsr[data-preset]")).to_have_count(1, timeout=30000)
-    for step in range(10):
-        page.live.post_event("visualizer", "levels", levels(step / 10))
-        page.wait_for_timeout(100)
-    expect(f.locator("html")).to_have_attribute("data-viz-live", "true")
-    expect(f.locator("html")).to_have_attribute("data-viz-live", "false", timeout=3000)
-
-
-def test_the_inner_page_is_kept_when_the_view_changes(pulsr_display):
-    page = pulsr_display.open_it()
-    page.live.post_event("now-playing", "track", {"title": "So What", "artist": "Miles Davis"})
-    expect(page.locator(CARD % "visualizer")).to_have_attribute("data-state", "fullscreen")
-    f = frame(page)
-    inner = f.locator("iframe.viz-pulsr")
-    expect(inner).to_have_attribute("data-preset", "sumi", timeout=30000)
-    inner.evaluate("e => { e.contentWindow.kept = true; }")
-    requests.post(page.live.url + "/api/control/dismiss", timeout=5)
-    expect(page.locator(CARD % "visualizer")).to_have_attribute("data-state", "card")
-    page.wait_for_timeout(500)
-    assert inner.evaluate("e => e.contentWindow.kept") is True
-    requests.post(page.live.url + "/api/control/show", json={"instance_id": "visualizer"}, timeout=5).raise_for_status()
-    expect(page.locator(CARD % "visualizer")).to_have_attribute("data-state", "fullscreen")
-    assert inner.evaluate("e => e.contentWindow.kept") is True
-
-
-def test_spotify_is_drawn_by_butterchurn(pulsr_display):
-    page = pulsr_display
-    answer = {"playing": True, "source": "spotify", "title": "Pelota", "artist": "Khruangbin", "image": None, "live": False}
-    page.route("**/api/widgets/visualizer/state*", lambda route: route.fulfill(json=answer))
-    page.open_it()
-    f = frame(page)
-    bus = page.live.app.extensions["foreground"].bus
-    for source, engine in (("spotify", "butterchurn"), ("now-playing", "pulsr"), ("spotify", "butterchurn")):
-        answer["source"] = source
-        bus.publish("visualizer", "changed", {})
-        expect(f.locator("html")).to_have_attribute("data-viz-engine", engine)
-        expect(f.locator(".viz-canvas")).to_have_count(1)
-        expect(f.locator("iframe.viz-pulsr")).to_have_count(1 if engine == "pulsr" else 0)
-
-
-def test_butterchurn_takes_over_when_pulsr_cannot_start(pulsr_display):
-    page = pulsr_display
-    page.add_init_script("window.fgPulsrFailMs = 1500;")
-    page.route("**/pulsr/app/**", lambda route: route.abort())
-    page.open_it()
-    play(page)
-    f = frame(page)
-    expect(f.locator("html")).to_have_attribute("data-viz-engine", "pulsr")
-    expect(f.locator("html")).to_have_attribute("data-viz-engine", "butterchurn", timeout=8000)
-    expect(f.locator("canvas.viz-canvas[data-preset]")).to_have_count(1)
-    play(page, title="Blue in Green")
-    expect(f.locator(".viz-title")).to_have_text("Blue in Green")
-    page.wait_for_timeout(500)
-    expect(f.locator("html")).to_have_attribute("data-viz-engine", "butterchurn")
-
-
-def test_one_butterchurn_preset_can_be_kept(page, make_live):
-    config = CONFIG.replace("quality: low", 'quality: low, preset: "Geiss - Waterfall"')
+def test_one_preset_can_be_kept(page, make_live):
+    config = CONFIG.replace("quality: low", 'quality: low, preset_seconds: 5, preset: "Geiss - Waterfall"')
     page.live = make_live(config_text=config, widget_dirs=[PACKAGE_DIR / "widgets"])
     page.goto(page.live.url)
     page.wait_for_function("window.fgStreamOpen === true")
     play(page)
     expect(frame(page).locator("canvas.viz-canvas")).to_have_attribute("data-preset", "Geiss - Waterfall")
-    expect(frame(page).locator("html")).to_have_attribute("data-viz-engine", "butterchurn")
+    page.wait_for_timeout(7000)                      # past preset_seconds, 5
+    expect(frame(page).locator("canvas.viz-canvas")).to_have_attribute("data-preset", "Geiss - Waterfall")

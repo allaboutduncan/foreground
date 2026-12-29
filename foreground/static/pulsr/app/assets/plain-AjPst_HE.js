@@ -1,1 +1,0 @@
-var e={name:`plain`};export{e as default};

@@ -1,1 +1,0 @@
-var e=[{label:`SUB BASS`,from:50,to:128},{label:`BASS`,from:128,to:271},{label:`MIDRANGE`,from:271,to:1497},{label:`TREBLE`,from:1497,to:16e3},{label:`COMPOSITE`,from:50,to:16e3}],t=.27,n=.78,r=.46,i=.905,a=.885,o=e.length+t,s=.288,c=.926;export{i as a,r as c,s as i,n as l,e as n,c as o,t as r,a as s,o as t};

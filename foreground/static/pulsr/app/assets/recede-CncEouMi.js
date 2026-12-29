@@ -1,1 +1,0 @@
-import{hr as e}from"./three.nodes-5qG1xwe8.js";import{s as t}from"./colour-DAhvVq3l.js";var n=.8,r={name:`recede`,colour:({t:r,far:i,stops:a,background:o})=>e(t(a,r),o,i.pow(1.2).mul(n))};export{r as default};

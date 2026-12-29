@@ -1,1 +1,0 @@
-import{Ti as e,ea as t,hr as n}from"./three.nodes-5qG1xwe8.js";import{r}from"./colour-DAhvVq3l.js";import{t as i}from"./frets-CAygR_RM.js";var a=.012,o=.25,s={name:`frets`,colour:({along:s,light:c})=>{let l=r(i[0]);for(let t=1;t<5;t++)l=n(l,r(i[t]),e(t/5-a/2,t/5+a/2,s));return n(l,t(0),c.mul(o))}};export{s as default};

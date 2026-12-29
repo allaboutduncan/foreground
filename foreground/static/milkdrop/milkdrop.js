@@ -321,5 +321,5 @@
     };
   }
 
-  window.FgMilkdrop = { supported: supported, start: start, Live: Live, moods: ["lively", "calm"] };
+  window.FgMilkdrop = { supported: supported, start: start, moods: ["lively", "calm"] };
 })();

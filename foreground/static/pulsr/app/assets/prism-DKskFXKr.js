@@ -1,1 +1,0 @@
-import{Bt as e,hr as t,ht as n}from"./three.nodes-5qG1xwe8.js";import{a as r}from"./colour-DAhvVq3l.js";var i={name:`prism`,colour:({along:i,t:a,u:o,stops:s,background:c,light:l})=>{let u=n(i.sub(o.span.oneMinus().mul(.5)).div(o.span),0,1).pow(e(1).div(o.axisCurve)),d=r(s,u);return t(t(c,d,t(.4,.8,l)),d,a.pow(.6))}};export{i as default};

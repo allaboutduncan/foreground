@@ -1,1 +1,0 @@
-import{hr as e}from"./three.nodes-5qG1xwe8.js";var t={name:`area`,build:t=>{let n=e(t.tint,t.ink,.3),r=e(t.tint,t.background,e(.3,.1,t.up));return{colour:t.faded(n),width:.8,curtain:{colour:t.faded(r)}}}};export{t as default};

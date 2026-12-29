@@ -1,1 +1,0 @@
-var e=[`#1fc640`,`#e8262b`,`#f5d90a`,`#2a7df0`,`#f28a1c`],t=16/5,n=1.3,r=.5,i=.55,a=20480;export{r as a,i,t as n,a as o,n as r,e as t};

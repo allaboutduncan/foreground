@@ -1,1 +1,0 @@
-import{s as e}from"./colour-DAhvVq3l.js";var t={name:`none`,colour:({t,stops:n})=>e(n,t)};export{t as default};

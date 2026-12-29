@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-viz="idle" data-viz-engine="" data-viz-live="false">
+<html lang="en" data-viz="idle" data-viz-live="false">
 <head>
 <meta charset="utf-8">
 <title>Visualizer</title>
@@ -57,10 +57,8 @@
 <script src="/static/milkdrop/butterchurn.min.js"></script>
 <script src="/static/milkdrop/presets.js"></script>
 <script src="/static/milkdrop/milkdrop.js"></script>
-<script src="/static/pulsr/pulsr.js"></script>
 <script>
-  // MilkDrop presets drawn by Butterchurn, or pulsr's looks. The backend decides when music plays; this page draws.
-  // pulsr is for records: while Spotify leads, Butterchurn draws. It also takes over when pulsr cannot start.
+  // MilkDrop presets drawn by Butterchurn. The backend decides when music plays; this page draws.
   // With record-pi sending the live sound (`levels` events), the presets move to the record itself.
   // It draws full screen always (a Show with nothing playing gets a quiet drift), and on the card
   // only while music plays, smaller and slower. Hidden behind another widget, it stops.
@@ -76,9 +74,6 @@
     var view = info.view;
     var playing = false;
     var player = null;
-    var engine = "";              // what is drawing: butterchurn, pulsr or nothing
-    var source = null;
-    var pulsrFailed = false;      // until this page is loaded again
     var shownKey = null;
     var captionTimer = null;
     var supported = window.FgMilkdrop && window.FgMilkdrop.supported();
@@ -89,39 +84,11 @@
       return;
     }
 
-    function chosen() {
-      return settings.engine === "pulsr" && source !== "spotify" && !pulsrFailed ? "pulsr" : "butterchurn";
-    }
-
-    function begin() {
-      engine = chosen();
-      if (engine === "pulsr") {
-        var wanted = options();
-        wanted.failAfterMs = window.fgPulsrFailMs;      // set by the browser tests only
-        wanted.onFail = function () {
-          pulsrFailed = true;
-          run();
-        };
-        return window.FgPulsr.start(stage, wanted);
-      }
-      var canvas = document.createElement("canvas");   // a fresh one: a stopped player gives its context back
-      canvas.className = "viz-canvas";
-      stage.appendChild(canvas);
-      return window.FgMilkdrop.start(canvas, options());
-    }
-
-    function end() {
-      player.stop();
-      player = null;
-      engine = "";
-      stage.textContent = "";
-    }
-
     function options() {
       var full = view === "fullscreen";
       return {
         mood: settings.mood === "calm" ? "calm" : "lively",
-        preset: (chosen() === "pulsr" ? settings.pulsr_look : settings.preset) || "cycle",
+        preset: settings.preset || "cycle",
         quality: full ? (["low", "medium", "high"].indexOf(settings.quality) >= 0 ? settings.quality : "medium") : "low",
         fps: full ? 30 : 15,
         presetSeconds: Number(settings.preset_seconds) || 40,
@@ -131,14 +98,19 @@
 
     function run() {
       var wanted = view === "fullscreen" || (view === "card" && playing);
-      if (player && (!wanted || engine !== chosen())) { end(); }
       if (wanted && !player) {
-        player = begin();
+        var canvas = document.createElement("canvas");   // a fresh one: a stopped player gives its context back
+        canvas.className = "viz-canvas";
+        stage.appendChild(canvas);
+        player = window.FgMilkdrop.start(canvas, options());
+      } else if (!wanted && player) {
+        player.stop();
+        player = null;
+        stage.textContent = "";
       } else if (player) {
         player.setOptions(options());
       }
       if (player) { player.setPlaying(playing); }
-      root.dataset.vizEngine = engine;
       root.dataset.viz = player ? (playing ? "playing" : "quiet") : "idle";
     }
 
@@ -152,8 +124,7 @@
 
     function show(state) {
       playing = state && state.playing === true;
-      source = playing ? state.source : null;
-      root.dataset.vizSource = source || "";
+      root.dataset.vizSource = playing ? state.source : "";
       if (playing) {
         document.querySelector(".viz-source").textContent = SOURCES[state.source] || "";
         document.querySelector(".viz-title").textContent = state.title || "";
