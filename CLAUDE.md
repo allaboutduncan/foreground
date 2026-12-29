@@ -51,6 +51,7 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 | `foreground/routes/pages.py` | Display page, control page, widget files, `custom.css` |
 | `foreground/static/` | `theme.css` (base tokens), `sdk.js` (widget SDK), `sleep.js` (the display's sleep screens), display, control and settings page JS and CSS, `devices/` (one script per device panel on the control page) |
 | `foreground/static/milkdrop/` | Butterchurn (MilkDrop in WebGL 2, vendored), 16 chosen presets, `milkdrop.js` (`window.FgMilkdrop`: render loop, made-up beat, preset rotation), `LICENSE.md` |
+| `foreground/static/pulsr/` | `app/` (pulsr's wallpaper build, vendored, never edited), `pulsr.js` (`window.FgPulsr`: the same player interface as `FgMilkdrop`, on that build), `LICENSE.md` (the pinned commit and how to upgrade) |
 | `foreground/static/themes/` | One stylesheet per theme: `dusk.css`, `instrument.css`, `marquee.css` |
 | `foreground/static/brand/` | The Foreground logo (`foreground-logo.png`, transparent, the Logo sleep screen) and the favicons made from its icon; `/favicon.ico` is served from here |
 | `foreground/static/fonts/` | Bundled theme fonts (OFL) and their `LICENSES.md` |
@@ -314,6 +315,12 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
   `visualizer` (`sleep.py` SHOWS) loads the same scripts lazily from `sleep.js`, calm presets, no beat, dimmed by
   `--fg-sleep-visualizer-opacity`, and falls back to the Starfield without WebGL 2. Presets were picked by hand from
   butterchurn-presets 2.4.7's `presets/converted/*.json` into `presets.js` (`{lively, calm}`).
+- The visualizer's `engine` is `butterchurn` or `pulsr`; `preset` and `pulsr_look` are `cycle` or one name, and their choices in
+  `widget.yaml` must match `presets.js` and `LOOKS` (a test checks). pulsr draws records only: the page uses Butterchurn while
+  the source is `spotify`, and after pulsr drew nothing for 30 s (until the page reloads). `pulsr.js` opens
+  `app/wallpaper.html?webgl` in an iframe, works 64 bands an ear out of each `levels` frame and pushes them into
+  `window.pulsrWallpaper.ring`, pulsr's debugging hook, not a promised interface: `tests/e2e/test_pulsr.py` fails if an
+  upgrade drops it. pulsr reloads its own page when the graphics are lost, so the player looks the inner window up on every tick.
 - `claude-usage` shows the Claude plan's 5-hour and weekly limits from Claude Code's status line JSON (`rate_limits.five_hour`,
   `.seven_day`: `used_percentage`, `resets_at` in epoch seconds; Pro/Max only, after a session's first answer). `foreground-usage.sh`
   (bash + curl, LF endings, served at `/api/widgets/claude-usage/foreground-usage.sh`), set as the status line on the user's
@@ -382,7 +389,7 @@ Run the unit suite before every commit. Run the browser suite when touching anyt
 - The Claude usage widget has only run against status line JSON shaped like Claude Code's documentation, never against a real
   Claude Code session; the reporter has not run in Git Bash on Windows.
 
-- The visualizer has only run in headless Chromium (software WebGL), never on the Pi 4's GPU or the TV. The frame rate it
+- The visualizer, pulsr included, has only run in headless Chromium or Chrome on a desktop, never on the Pi 4's GPU or the TV. The frame rate it
   holds there at each `quality` is not known.
 
 - The cameras widget has only run against a stand-in for Home Assistant, never a real one or a real doorbell. The

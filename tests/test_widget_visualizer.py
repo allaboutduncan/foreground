@@ -81,6 +81,17 @@ def test_manifest_settings():
     assert m.settings["records"].choices == ("off", "no-lyrics", "always") and m.settings["records"].default == "off"
     assert m.settings["mood"].choices == ("lively", "calm") and m.settings["quality"].choices == ("low", "medium", "high")
     assert m.settings["preset_seconds"].default == 40 and m.settings["caption"].default is True
+    assert m.settings["engine"].choices == ("butterchurn", "pulsr") and m.settings["engine"].default == "butterchurn"
+    assert m.settings["preset"].default == "cycle" and m.settings["pulsr_look"].default == "cycle"
+
+
+def test_preset_choices_match_the_bundles():
+    m = load_manifest(WIDGET)
+    presets = (PACKAGE / "static" / "milkdrop" / "presets.js").read_text()
+    packed = json.loads(presets.split("window.fgMilkdropPresets = ", 1)[1].rstrip().rstrip(";"))
+    assert m.settings["preset"].choices == ("cycle", *packed["lively"], *packed["calm"])
+    looks = re.search(r"var LOOKS = \[(.*?)\]", (PULSR / "pulsr.js").read_text(encoding="utf-8"), re.S).group(1)
+    assert m.settings["pulsr_look"].choices == ("cycle", *re.findall(r'"([a-z0-9]+)"', looks))
 
 
 def test_sits_above_now_playing_and_below_cameras_and_focus():
@@ -262,10 +273,11 @@ def test_is_themed_and_documented():
         assert 'html[data-widget="visualizer"] .viz-source' in (PACKAGE / "static" / "themes" / f"{theme}.css").read_text()
     theming = (PACKAGE.parent / "docs" / "theming.md").read_text()
     for hook in (".viz-caption", ".viz-title", ".viz-artist", ".viz-source", ".viz-art", ".viz-idle", "data-viz",
-                 "--fg-viz-text", "--fg-viz-scrim", ".fg-sleep-milk", "visualizer"):
+                 "data-viz-engine", ".viz-pulsr", "--fg-viz-text", "--fg-viz-scrim", ".fg-sleep-milk", "visualizer"):
         assert hook in theming, hook
     readme = (PACKAGE.parent / "README.md").read_text()
     assert "| `visualizer` |" in readme and "?sleep=visualizer" in readme and "Butterchurn" in readme
+    assert "`pulsr_look`" in readme and "https://github.com/1337raspberry/pulsrweb" in readme
     claude = (PACKAGE.parent / "CLAUDE.md").read_text()
     assert re.search(r"visualizer 55", claude)
 
