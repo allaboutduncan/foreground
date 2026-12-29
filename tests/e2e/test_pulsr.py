@@ -175,3 +175,34 @@ def test_a_named_milkdrop_preset_is_held(bench):
     }""")
     bench.wait_for_timeout(7000)
     assert bench.locator("canvas").get_attribute("data-preset") == "Geiss - Aurora"
+
+
+def test_cycling_goes_on_after_a_look_that_cannot_be_made(bench):
+    said = []
+    bench.on("console", lambda message: said.append(message.text))
+    start(bench, preset="cycle", presetSeconds=5, failAfterMs=3000)
+    drawn(bench)
+    first = bench.evaluate("look()")
+    bench.route("**/pulsr/app/assets/**", lambda route: route.abort())     # the next look's files do not arrive
+    for _ in range(150):
+        if any("could not be made" in text for text in said):
+            break
+        bench.wait_for_timeout(100)
+    else:
+        pytest.fail("no look failed")
+    bench.unroute("**/pulsr/app/assets/**")
+    stuck = bench.evaluate("look()")
+    bench.wait_for_function("(stuck) => look() && look() !== stuck", arg=stuck, timeout=20000)
+    assert first and bench.evaluate("failures") == 0
+
+
+def test_a_page_that_dies_after_drawing_is_reported_once(bench):
+    start(bench, preset="sumi", failAfterMs=2000)
+    drawn(bench)
+    bench.wait_for_function("player.preset() === 'sumi'")
+    bench.route("**/assets/wallpaper-*.js", lambda route: route.abort())
+    bench.evaluate("inner().location.reload()")
+    bench.wait_for_function("window.failures === 1", timeout=8000)
+    assert bench.evaluate("player.preset()") is None
+    bench.wait_for_timeout(2500)
+    assert bench.evaluate("failures") == 1

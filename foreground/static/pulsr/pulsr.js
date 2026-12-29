@@ -134,11 +134,12 @@
     var look = null;              // the look asked for
     var changedAt = null;         // when the look on screen came on
     var told = null;              // the inner page's pulsrWallpaper that has the options; a new one has none
-    var startedAt = performance.now();
-    var drawn = false;
+    var askedAt = 0;              // when the look was asked for
+    var lastShownAt = performance.now();   // when pulsr last had a look on, or was started
     var failed = false;
 
     function choose() {
+      askedAt = performance.now();
       if (LOOKS.indexOf(settings.preset) >= 0) {
         look = settings.preset;
         return;
@@ -193,16 +194,23 @@
         shown = undefined;                      // the page is between two loads
       }
       if (shown) {
-        drawn = true;
+        lastShownAt = now;
         if (frame.dataset.preset !== shown) {
           frame.dataset.preset = shown;
           changedAt = now;
         }
-        if (settings.preset === "cycle" && shown === look && now - changedAt > settings.presetSeconds * 1000) {
+        // On to the next when this one has had its time, or when pulsr could not make the one asked for.
+        var due = shown === look
+          ? now - changedAt > settings.presetSeconds * 1000
+          : now - askedAt > Math.max(settings.presetSeconds * 1000, settings.failAfterMs);
+        if (settings.preset === "cycle" && due) {
           choose();
           retell();
         }
-      } else if (!drawn && !failed && now - startedAt > settings.failAfterMs) {
+        return;
+      }
+      delete frame.dataset.preset;
+      if (!failed && now - lastShownAt > settings.failAfterMs) {   // never started, or its page came back dead
         failed = true;
         if (settings.onFail) { settings.onFail(); }
       }
